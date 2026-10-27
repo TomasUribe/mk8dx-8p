@@ -139,7 +139,9 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 | `7E76B8` | `ViewConfig::fillRace`: split `+0xCC`, per local player i: entry i `{slot=i, kind=1, target=kart of player i}`; `7E7AF8` rebuilds slot map `+0xB0` | proven |
 | `7E7950` | view config modes (1/7 single, 2 four fixed, 3 race fill, 4/5, 6 two) | proven |
 | `C9200` | camera target: view entry kind 1/3, `entry.target` → racer object → position | proven |
-| `C8328` | camera system ctor: 4 look-at cameras + 4 projections | proven (structure), roles inferred |
+| `C8328` | camera manager ctor (0xB00 B, created by `C7B74` at `cameraScene+0x1F8`): 4 look-at cameras (`+0x5B0/+0x610/+0x670/+0x6D0`) + 4 projections (`+0x730..`, ctor `61BD1C`) | proven (structure), roles inferred |
+| `C8F48` | `viewTargetRacer(view)`: `entry.target` (kind 1/3), unless a scene override at `scene+0x228` (replay/spectate) answers; 19 callers (HUD, kart, sound…) | proven |
+| `C9380` | per-view target info used by the per-view loop at `112440` (kart-camera region `110000..116000`) | proven (call), meaning open |
 
 ## Racers (character / kart parts)
 
