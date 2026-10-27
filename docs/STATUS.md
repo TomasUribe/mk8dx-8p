@@ -1,5 +1,14 @@
 # Status log (newest first)
 
+## 2026-10-27: question: independent views for every player?
+
+Answer given (see below, not built): fill cost equals 4 views (8 x 480x540 = 4 x 960x540); extra cost is scene
+submission (the main thread works ~6 of 16.7 ms per frame at 5 players, so the CPU probably has room; the GPU is
+the unknown). Needs the engine's fixed 4-view arrays extended (render slots, camera pointers, output cameras, HUD
+pages, clip views): days of RE. First measure GPU headroom without code: capture the same stock 4-player race
+docked, handheld and overclocked and compare per-view picture rates with `tools/analyze_run.py <run> <capture> 4`
+(30 -> 60 means fill-bound, room for independent views at lower resolution; 30 -> 30 means it is not).
+
 ## 2026-10-27 (no hardware): 0.9.10 probes for the next run; research notes
 
 - Looked for a split-mode frame throttle: the 31 non-HUD readers of the view config's split mode only select HUD /

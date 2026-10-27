@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Summarise a hardware run in one command.
 
-  tools/analyze_run.py hardware-runs/<run dir> [capture.mp4]
+  tools/analyze_run.py hardware-runs/<run dir> [capture.mp4 [players]]
 
 Reads <run dir>/log.txt (and config.txt, bisect-results.txt if present): version, flags, how far each race
 got (loading hang or racing), hud58 / grid58 / load guard / bisect lines, button presses. With a capture
@@ -16,6 +16,8 @@ from pathlib import Path
 
 def cells(players):
     """Cell rects (x0, y0, x1, y1) as fractions of the screen, y down, for players 1..N (layout.hpp, y flipped)."""
+    if players <= 4:   # the stock 2 x 2 split (also 1-3 players use its cells)
+        return [((p % 2) * 0.5, (p // 2) * 0.5, (p % 2) * 0.5 + 0.5, (p // 2) * 0.5 + 0.5) for p in range(max(players, 1))]
     cols = 3 if players <= 6 else 4
     cw = 1.0 / cols
     out = []
@@ -91,7 +93,9 @@ def summarise_video(video, players):
     fps = cap.get(cv2.CAP_PROP_FPS) or 60.0
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    players = players if 5 <= players <= 8 else 5
+    if len(sys.argv) > 3:
+        players = int(sys.argv[3])   # tools/analyze_run.py <run> <capture> <players>: e.g. 4 for a stock 4-player race
+    players = players if 1 <= players <= 8 else 5
     rects = cells(players)
     print("== video %s: %dx%d at %.1f fps, assuming %d players (%d cells)" % (Path(video).name, w, h, fps, players, len(rects)))
     prev = None
