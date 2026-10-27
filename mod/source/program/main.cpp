@@ -12,7 +12,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.7.1"
+#define MK8P_VERSION "0.7.2"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -493,11 +493,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d hudalt=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d hudalt=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.hudalt);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.hudalt);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));

@@ -1,4 +1,4 @@
-# run 12 fallback A: same with the per-frame rebinding method (bind58)
+# run 12 fallback: as run12 with the per-frame rebinding method
 unlock
 split4
 trace
@@ -13,4 +13,6 @@ copypicks
 camprobe
 crashlog
 bind58
+slow58
+phase58
 p5=yoshi

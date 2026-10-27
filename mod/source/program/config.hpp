@@ -37,6 +37,8 @@ namespace mk8p::config {
         bool views58 = false;  /* quadrant v shows player v+1 (left half) and player v+5 (right half), see share.hpp */
         bool bind58 = false;   /* views58 by rebinding the views every frame (fallback method) */
         bool flip58 = false;   /* views58 with the halves' cameras swapped (if they come out on the wrong side) */
+        bool slow58 = false;   /* views58 switches every two shown frames (run 12: state is taken every other frame) */
+        bool phase58 = false;  /* slow58 pairs start on an odd shown-frame count */
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
     };
 

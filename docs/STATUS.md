@@ -1,5 +1,27 @@
 # Status log (newest first)
 
+## 2026-10-27: run 12 (0.6.0 `share4`): both halves player 5; 0.7.2 pairs frames
+
+Evidence: `hardware-runs/20261027-121504/` (log, local) and the user ("p4 was
+still not visible, I had 2 p5"). No crash.
+
+- **proven** (log): the renderer uses the camera manager's per-view output
+  cameras directly: "view cams" = "render cams" = `mgr+0x5B0 + v*0x60`,
+  projections `mgr+0x730 + v*0xC0` (menu ticks). During the race intro the
+  views point at other cameras (type-0 requests).
+- **user**: player 4's quarter showed player 5 in both halves. With the rect
+  alternating every shown frame (proven in run 10) and the binding alternating
+  every logic frame, the only consistent explanation with run 11's "content
+  changes every other frame" is that the camera / scene state used for drawing
+  is taken every other frame, always on the kart-5 parity (odd shown-frame
+  count at race-logic time). 0.7.0's `views58` switching per shown frame
+  would show the same.
+- 0.7.2: `slow58` switches every two shown frames (each half ~15 new pictures
+  a second), `phase58` starts the pairs on odd counts (run 12's capture
+  frames); `camprobe` now also counts `CameraMgr::calc` calls. Deployed with
+  `configs/run12.txt` (views58 slow58 phase58, `p5=yoshi`); variants in
+  TESTING.md "Run 12b".
+
 ## 2026-10-27 (no hardware): 0.7.1 picks for players 5-8 from the config
 
 - RE: the game's character and kart part id tables (`412B5C`, `40C5F4`);

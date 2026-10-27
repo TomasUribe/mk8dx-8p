@@ -33,4 +33,6 @@ namespace mk8p::share {
     /* For camprobe: half used by the last camera update, and frames where camera and rect disagreed. */
     u32 LastCameraHalf();
     u32 Mismatches();
+    /* CameraMgr::calc calls (camprobe compares the rate with shown frames). */
+    u32 CameraCalcs();
 }

@@ -1,4 +1,4 @@
-# run 12 experiment: views58 plus the HUD alternating between both players of a quadrant (hudalt)
+# run 12 experiment: as run12 plus the HUD alternating between both players of a quarter
 unlock
 split4
 trace
@@ -13,5 +13,7 @@ copypicks
 camprobe
 crashlog
 views58
+slow58
+phase58
 hudalt
 p5=yoshi

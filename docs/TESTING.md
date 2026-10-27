@@ -12,32 +12,33 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
-## Run 12 (0.7.0): screens for players 5-8 (shared quarters)
+## Run 12b (0.7.2): screens for players 5-8 (shared quarters)
 
 Quarter i shows player i in its left half and player i+4 in its right half,
 for every player 5-8 in the race (5 players: only player 1's quarter is
-split; 8 players: all four). Players 1-4 keep their HUD in their half;
-players 5-8 have none yet.
+split; 8 players: all four). The halves take turns every two frames, so each
+updates ~15 times a second (choppier than the rest). Players 1-4 keep their
+HUD in their half; players 5-8 have none yet. Player 5 is **Yoshi**
+(`p5=yoshi`).
 
 1. From the project folder, with the card mounted:
    `scripts/deploy-sd.sh --config configs/run12.txt "/media/$USER/SWITCH SD"`
 2. As many controllers as you have (5+), pick that many players, **VS Race**.
    Record.
-3. Player 5 should be **Yoshi** (`p5=yoshi` in the config; the other extra
-   players still copy players 1-4). In the race, drive player 1 and player 5
-   (and any others) and look at the split quarter(s):
-   - left half = player i's kart, right half = player i+4's? Or swapped?
-     Or both halves the same kart?
-   - does either half flicker, jump between karts, or look wrong?
+3. Drive player 1 and player 5 (and any others) and look at the split
+   quarter(s): left half = player i, right half = player i+4? Swapped? The
+   same kart in both? Does a half flicker between two karts?
 4. Quit, power off, card back to the PC.
 
-Variants, if there's time for more than one boot (each: deploy with
-`--config`, same steps):
-- the two players come out on the wrong sides: `configs/run12-flip.txt`
-- both halves show the same kart, or the game crashes: `configs/run12-bind.txt`
-  (the other way of switching cameras)
-- `configs/run12-hud.txt`: also alternates the HUD between the two players
-  of a quarter (experiment; it may flicker or look odd)
+If it's wrong, the matching variant (deploy with `--config`, same steps):
+
+| what you see | try |
+|---|---|
+| each half flickers between two karts | `configs/run12-even.txt` |
+| right players, wrong sides | `configs/run12-flip.txt` |
+| the same kart in both halves, or a crash | `configs/run12-bind.txt` |
+| works; try a HUD for the right halves too | `configs/run12-hud.txt` (experiment) |
+| (diagnostic) switching every frame | `configs/run12-fast.txt` |
 
 ## Run 11 (0.5.5): items for player 5
 

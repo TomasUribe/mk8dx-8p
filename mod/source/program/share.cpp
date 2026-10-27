@@ -43,6 +43,22 @@ namespace mk8p::share {
 
         u32 Flip() { return config::Get().flip58 ? 1u : 0u; }
 
+        /*
+         * The half for a shown-frame count. Run 12 (0.6.0 share4, 2026-10-27): switching every shown frame
+         * showed player 5 in both halves: the 4-way split draws every frame but takes the camera / scene
+         * state for drawing only every other frame (run 11: content changes ~30/s), and those frames always
+         * had the kart-5 binding. `slow58` switches every two shown frames (~15 pictures/s per half), the
+         * pair starting on an odd count with `phase58` (where run 12's state was taken), else on an even one.
+         */
+        u32 HalfFor(u32 draws) {
+            const auto& f = config::Get();
+            if (!f.slow58)
+                return draws & 1;
+            return ((draws + (f.phase58 ? 1u : 0u)) >> 1) & 1;
+        }
+
+        u32 s_CamCalcs = 0;
+
         /* Kart k's camera as bindViews would pick it (the alternate one when its flag is set). */
         u8* KartCamera(u8* mgr, s32 k, bool& active) {
             u8* e = CamEntry(mgr, k);
@@ -84,6 +100,7 @@ namespace mk8p::share {
     bool InOwnBind() { return s_OwnBind; }
     u32 LastCameraHalf() { return s_CamHalf; }
     u32 Mismatches() { return s_Mismatch; }
+    u32 CameraCalcs() { return s_CamCalcs; }
     void SetViewConfig(u8* cfg) { s_ViewCfg = cfg; }
 
     bool Shared(s32 v) { return On() && v >= 0 && v < Extra(); }
@@ -115,7 +132,7 @@ namespace mk8p::share {
         if (!On() || re == nullptr || Extra() == 0)
             return;
         u32 draws = s_Draws;
-        u32 half = draws & 1;
+        u32 half = HalfFor(draws);
         const auto& f = config::Get();
         f32 sc = At<f32>(re, game::ReScale);
         bool any = false;
@@ -159,10 +176,11 @@ namespace mk8p::share {
      */
     void AfterCameraCalc(u8* mgr) {
         const auto& f = config::Get();
+        s_CamCalcs++;
         if (!f.views58 || mgr == nullptr || Extra() == 0)
             return;
         s_DrawsAtCam = s_Draws;
-        s_CamHalf = (s_DrawsAtCam & 1) ^ Flip();
+        s_CamHalf = HalfFor(s_DrawsAtCam) ^ Flip();
         if (s_CamHalf == 0)
             return;
         auto apply = reinterpret_cast<void (*)(u8*, u32, u8*)>(Base() + game::CamApplyView);
@@ -193,7 +211,7 @@ namespace mk8p::share {
         const auto& f = config::Get();
         if (!On() || Extra() == 0)
             return;
-        u32 half = (s_Draws & 1) ^ Flip();
+        u32 half = HalfFor(s_Draws) ^ Flip();
 
         /* Fallback (run 12's method): rebind every frame, kart v+4's camera entry standing in for v's. */
         if (f.bind58 && !f.views58) {

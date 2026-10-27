@@ -116,7 +116,7 @@ namespace mk8p::views {
     }
 
     void PerRaceFrame(bool newRace) {
-        static u32 s_Frames = 0, s_Ticks = 0, s_SyncAtStart = 0, s_DrawsAtStart = 0, s_MismatchAtStart = 0;
+        static u32 s_Frames = 0, s_Ticks = 0, s_SyncAtStart = 0, s_DrawsAtStart = 0, s_MismatchAtStart = 0, s_CalcsAtStart = 0;
         share::BeforeRaceFrame();
         if (!config::Get().camprobe)
             return;
@@ -126,6 +126,7 @@ namespace mk8p::views {
             s_SyncAtStart = s_SyncFrames;
             s_DrawsAtStart = share::ShownFrames();
             s_MismatchAtStart = share::Mismatches();
+            s_CalcsAtStart = share::CameraCalcs();
         }
         /* About once a second for the first ~40 ticks of a race (two lines per tick). */
         if (s_Frames++ % 60 != 0 || s_Ticks >= 40 || config::g_RequestedPlayers < 5)
@@ -155,9 +156,9 @@ namespace mk8p::views {
                 np += snprintf(pos + np, sizeof(pos) - np, " %d:none", k + 1);
             }
         }
-        LOG("camprobe %u (race frames %u, camera syncs %u, shown frames %u, camera/rect half mismatches %u): kart pos%s",
-            s_Ticks, s_Frames - 1, s_SyncFrames - s_SyncAtStart, share::ShownFrames() - s_DrawsAtStart,
-            share::Mismatches() - s_MismatchAtStart, pos);
+        LOG("camprobe %u (race frames %u, camera syncs %u, camera calcs %u, shown frames %u, camera/rect half mismatches %u): kart pos%s",
+            s_Ticks, s_Frames - 1, s_SyncFrames - s_SyncAtStart, share::CameraCalcs() - s_CalcsAtStart,
+            share::ShownFrames() - s_DrawsAtStart, share::Mismatches() - s_MismatchAtStart, pos);
         LOG("  camera pos%s", eye);
         /* The plumbing between bound kart cameras and the renderer (first 10 ticks). */
         if (s_Ticks <= 10) {

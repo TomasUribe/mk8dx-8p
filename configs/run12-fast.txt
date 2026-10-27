@@ -1,0 +1,16 @@
+# run 12 diagnostic: switching every shown frame (expected: the same kart in both halves, like 0.6.0)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+p5=yoshi

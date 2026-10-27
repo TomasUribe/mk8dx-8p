@@ -1,4 +1,4 @@
-# run 12 variant: views58 with the two players' halves swapped (if run12 shows them the wrong way round)
+# run 12 variant: as run12 with the players swapped between the halves
 unlock
 split4
 trace
@@ -13,5 +13,7 @@ copypicks
 camprobe
 crashlog
 views58
+slow58
+phase58
 flip58
 p5=yoshi
