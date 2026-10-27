@@ -1,0 +1,13 @@
+# run 7 (0.5.0): view experiments on top of the working 4+1 setup
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+view5
+halfviews
+viewprobe
+crashlog

@@ -25,6 +25,9 @@ namespace mk8p::config {
         bool keep58 = false;   /* with more than 4 players picked, ignore disconnects of controllers No5-No8 */
         bool inputtrace = false; /* in races: log controller 1 buttons -> action flags -> kart 0 input on change */
         bool drive58 = false;  /* players 5-8 drive CPU karts 4..7 with controllers No5-No8 */
+        bool view5 = false;    /* experiment: player 4's screen follows kart 5 (player 5) */
+        bool halfviews = false; /* experiment: the 4 quadrant views use the left half of their quadrant */
+        bool viewprobe = false; /* log the view configuration and screen slots at race start */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */

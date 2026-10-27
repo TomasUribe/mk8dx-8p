@@ -99,11 +99,42 @@ namespace mk8p::game {
     constexpr Site KartToControllerIdx  { "kartIndex->controllerIndex", 0x8ACF8C, 0xF81E0FF3 };
     constexpr Site ControllerByIdx      { "controllerIndex->controller", 0x8ACF3C, 0xF81E0FF3 };
 
+    /*
+     * View configuration (sys+0x7F8, 0x128 B): 5 view entries of 0x18 B at +0x38:
+     *   +0x00 id, +0x04 screen slot (0-3, -1), +0x08 kind (1 = racer view), +0x0C ?, +0x10 ?,
+     *   +0x14 target racer = kart index the view follows.
+     * +0xB0[4] screen slot -> entry, +0xCC split (0 = 1 view, 1 = 2, 2 = 4).
+     * ViewFill (7E76B8) fills it at race start (one entry per local player).
+     */
+    constexpr Site ViewFill             { "ViewConfig::fillRace",     0x7E76B8, 0xD10283FF };
+    constexpr ptrdiff_t ViewEntries       = 0x38;
+    constexpr ptrdiff_t ViewEntrySize     = 0x18;
+    constexpr ptrdiff_t ViewEntrySlot     = 0x04;
+    constexpr ptrdiff_t ViewEntryKind     = 0x08;
+    constexpr ptrdiff_t ViewEntryTarget   = 0x14;
+    constexpr ptrdiff_t ViewSlotMap       = 0xB0;
+    constexpr ptrdiff_t ViewSplit         = 0xCC;
+
+    /*
+     * Render engine views: ViewSetup (3CBD94) copies the view configuration into 4 screen slots
+     * (+0x9BC stride 0x20: entry index, 3D layer index +0x04, 2D layer +0x08, rect index +0x14),
+     * then ApplyLayout (3CD194) writes rect[slot.rect] (table +0xA38, 16 B {x0,y0,x1,y1}, 13 rects,
+     * built from the screen size by 3C9E30; full screen = rect 1 at +0xA48) into each layer.
+     * Quadrant rects: 4 {0,h/2,w/2,h}, 5 {w/2,h/2,w,h}, 6 {0,0,w/2,h/2}, 7 {w/2,0,w,h/2}.
+     */
+    constexpr Site ViewSetup            { "RenderEngine::setupViews", 0x3CBD94, 0xD10103FF };
+    constexpr Site ApplyLayout          { "RenderEngine::applyLayout", 0x3CD194, 0x6DBA2BEB };
+    constexpr ptrdiff_t ReSlots           = 0x9BC;
+    constexpr ptrdiff_t ReSlotSize        = 0x20;
+    constexpr ptrdiff_t ReRects           = 0xA38;
+    constexpr ptrdiff_t ReLayout          = 0xBD8;
+
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
+        ViewFill, ViewSetup, ApplyLayout,
     };
 
     constexpr u32 InstNop = 0xD503201F;

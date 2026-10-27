@@ -5,10 +5,11 @@
 #include "game.hpp"
 #include "npad.hpp"
 #include "sd_log.hpp"
+#include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.4.0"
+#define MK8P_VERSION "0.5.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -375,6 +376,22 @@ namespace {
         }
     };
 
+    /* ---- views (8-screen milestone experiments) ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(ViewFill) {
+        static void Callback(u8* cfg) {
+            Orig(cfg);
+            views::AfterViewFill(cfg);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(ApplyLayout) {
+        static void Callback(u8* re, u64 flag) {
+            views::BeforeApplyLayout(re);
+            Orig(re, flag);
+        }
+    };
+
     /* ---- startup ---- */
 
     void OnFsReady() {
@@ -382,10 +399,10 @@ namespace {
         bool hadConfig = config::Load();
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
-            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d",
+            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
-            f.skipapplet, f.keep58, f.inputtrace, f.drive58);
+            f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -415,6 +432,10 @@ namespace {
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
+        if (f.view5 || f.viewprobe)
+            ViewFill::InstallAtOffset(game::ViewFill.offset);
+        if (f.halfviews || f.viewprobe)
+            ApplyLayout::InstallAtOffset(game::ApplyLayout.offset);
         if (f.keep58)
             DisconnectNpad::InstallAtFuncPtr(nn::hid::DisconnectNpad);
         if (f.skipapplet && !f.trace)

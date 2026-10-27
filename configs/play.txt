@@ -1,0 +1,8 @@
+# everyday setup: 5-8 players drive CPU karts 5-8, no experiments, light logging
+unlock
+split4
+cap4
+npad8
+keep58
+drive58
+crashlog
