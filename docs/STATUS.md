@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.9.1 `grid58`; hud58 race-end path checked
+
+- **proven** (static): the race scene closes every page it opened by id
+  range (`8B3B3C`: ids scene+0x20..+0x24 whose owner is the scene), so
+  hud58's extra page goes away with the race; the UI manager's draw table is
+  its active-page set (`72DD5C` walks only non-0xFF entries).
+- Not settled: whether pages out of the table still update every frame (if
+  not, player 5's HUD lags; the run will show).
+- `grid58`: with 8 players, the Switch 2 order (players 1-4 on top, 5-8 below
+  in 4 columns) instead of split quarters.
+- Player colours: the Switch 1 HUD has colour animations for players 1-4
+  only; player 5's item box ring stays player 1's colour.
+
 ## 2026-10-27 (no hardware): 0.9.0 `hud58`, a HUD for players 5-8
 
 The user was away; work done statically, verified on the PC only (51 code

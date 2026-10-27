@@ -122,6 +122,36 @@ namespace mk8p::share {
             out[3] = y0 + h * 0.5f;
         }
 
+        /*
+         * grid58: the Switch 2 8-player layout (TARGET-LAYOUT.md), 4 columns x 2 rows of the full-screen rect:
+         * slot v (player v+1) in the top row, column v; player v+5 below it. y grows upwards (rect 4, player
+         * 1's quadrant, is {0,h/2,w/2,h}).
+         */
+        bool Grid() { return config::Get().grid58 && Extra() == 4; }
+
+        void Cell(u8* re, s32 v, u32 row, f32 (&out)[4]) {
+            f32* full = Rect(re, 1);
+            f32 w = full[2] - full[0], h = full[3] - full[1];
+            out[0] = full[0] + w * 0.25f * static_cast<f32>(v);
+            out[1] = full[1] + (row == 0 ? h * 0.5f : 0.0f);
+            out[2] = out[0] + w * 0.25f;
+            out[3] = out[1] + h * 0.5f;
+        }
+
+        /* Where slot v draws: its quadrant's left / right half, or with grid58 its top / bottom cell. */
+        void ShareRect(u8* re, s32 v, s32 r, u32 half, f32 (&out)[4]) {
+            if (Grid()) {
+                Cell(re, v, half, out);
+                return;
+            }
+            Quadrant(re, r, true, out);
+            if (half) {
+                f32 w = out[2] - out[0];
+                out[0] += w;
+                out[2] += w;
+            }
+        }
+
         void SetLayerRect(u8* layer, const f32 (&r)[4], f32 sc) {
             At<f32>(layer, game::LayerRect + 0x0) = sc * r[0];
             At<f32>(layer, game::LayerRect + 0x4) = sc * r[1];
@@ -187,7 +217,7 @@ namespace mk8p::share {
             s32 r = At<s32>(Slot(re, v), 0x14);
             if (r < 4 || r > 7 || !Shared(v))
                 continue;
-            Quadrant(re, r, true, q);
+            ShareRect(re, v, r, 0, q);
             std::memcpy(Rect(re, r), q, sizeof(q));
         }
     }
@@ -221,12 +251,7 @@ namespace mk8p::share {
                     continue;
                 any = true;
                 f32 rc[4];
-                Quadrant(re, r, true, rc);
-                if (viewHalf) {
-                    f32 w = rc[2] - rc[0];
-                    rc[0] += w;
-                    rc[2] += w;
-                }
+                ShareRect(re, v, r, viewHalf, rc);
                 SetLayerRect(l3, rc, sc);
                 u8* vb = At<u8*>(l3, game::LayerViewBlock);
                 if (vb != nullptr) {

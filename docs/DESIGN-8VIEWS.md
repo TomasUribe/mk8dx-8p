@@ -184,10 +184,25 @@ How the 4-player race HUD is built:
    page on left-half frames, player v+5's on right-half frames, neither on
    blank58's hidden frames. The quarter's 2D layer follows the half.
 
+Checked statically since: the scene closes its pages by id from its lowest
+to its highest opened id where the page's owner is the scene (`8B3B3C`), so
+the extra page is closed with the others at the race end; and the draw
+table is the UI's set of active pages (`72DD5C`, cursor navigation, walks
+only entries that aren't 0xFF).
+
 Unknowns for the hardware run: whether the draw table is what the UI draws
 from (else both HUDs overlap in the left half, or the extra never shows),
 whether hidden pages still update every frame, and the item box ring colour
 (player v+1's: the copied entry keeps player v+1's player index).
+
+## `grid58` (0.9.1): the Switch 2 grid for 8 players
+
+With all four quarters shared (8 players), `grid58` gives slot v the cell
+"top row, column v" for player v+1 and "bottom row, column v" for player
+v+5 instead of the quarter's two halves: the official 4×2 order. Same cell
+size (480×540 at 1080p), same pairing, HUD and camera logic. With 5-7
+players the unshared quarters would overlap the grid, so it only applies at
+8.
 
 ## Steps
 
