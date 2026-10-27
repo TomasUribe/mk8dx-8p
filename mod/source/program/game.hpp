@@ -183,9 +183,19 @@ namespace mk8p::game {
     constexpr ptrdiff_t UnitGhostFlag     = 0xE7;
     /* RenderEngine calc, once per race logic frame (run 8: 60/s like KartCalcAI, from 3C495C). */
     constexpr Site RenderSyncCameras    { "RenderEngine::syncCameras", 0x3CC218, 0xFC1A0FE8 };
-    /* RenderEngine::draw_ (vtable method; this = render engine, u32*): runs the calc of the 14 fixed
-     * layers (664F80, which copies layer.rect into the layer context). */
-    constexpr Site RenderDraw           { "RenderEngine::draw_",      0x3C6A20, 0xD10143FF };
+    /* (RenderEngine::draw_ 3C6A20 is a sead task vtable method; run 9: never called in races.) */
+    /* gsys::SystemTask "Draw(invokeDrawTV)" (task, drawCtx): draws the TV image, once per shown frame
+     * (only caller 7044D0, the "Draw(TV)" step). */
+    constexpr Site InvokeDrawTV         { "SystemTask::invokeDrawTV", 0x705B4C, 0xD10483FF };
+
+    /*
+     * Driver unit ctor (unit, kart index, kart, racer info, f32): from the racer info type (+0xD54)
+     * it sets +0xD0 (type 0 human), +0xD2/+0xD3 (type 1 CPU), +0xD4 (type 3); human units also get a
+     * 0x120 component (150498, unit[0x14]); the stats setup (170738) uses the CPU stat row 0x14 when
+     * +0xD2 is set, else the parts' stats. The kart camera ctor (117DE8) runs afterwards.
+     */
+    constexpr Site DriverUnitCtor       { "DriverUnit::ctor",         0x16FA58, 0xD10403FF };
+    constexpr ptrdiff_t RacerInfoType     = 0xD54;  /* racer info: 0 human, 1 CPU, 2 ghost, 3 ? */
 
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
@@ -194,7 +204,7 @@ namespace mk8p::game {
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
-        KartCamCtor, RenderDraw,
+        KartCamCtor, InvokeDrawTV, DriverUnitCtor,
     };
 
     constexpr u32 InstNop = 0xD503201F;

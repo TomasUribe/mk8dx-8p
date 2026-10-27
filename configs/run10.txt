@@ -1,0 +1,19 @@
+# run 10 (0.5.4): karts 5-8 built as human units (human58: camera, stats, items);
+# alt4 paced by shown frames (invokeDrawTV)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+view5
+halfviews
+alt4
+camprobe
+viewprobe
+racerprobe
+copypicks
+crashlog

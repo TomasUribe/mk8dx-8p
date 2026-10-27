@@ -153,7 +153,9 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 | `117DE8` | kart camera ctor `(kartCam, kart)`: active flag `+0xC8` starts 1, cleared if unit `+0xD2` (CPU) or `+0xE7` (ghost), forced 1 if unit `+0xE9`; when active (and mode 2) it also creates a 0x338 helper (`3AF77C`) at `+0xD0` | proven |
 | `16FB20` | driver unit ctor: `unit+0xD2 = (racer config type == 1)` | proven |
 | `1730B4` | `unit.setCpu(b)`: writes `+0xD3` and `+0xD2` together | proven |
-| `3C6A20` | `RenderEngine::draw_(re, u32*)` (vtable): runs the calc of the 14 fixed layers (`664F80`, copies `layer.rect` into the context) | proven |
+| `3C6A20` | `RenderEngine::draw_(re, u32*)` (sead task vtable): runs the calc of the 14 fixed layers (`664F80`, copies `layer.rect` into the context); **never called in races** (run 9) | proven |
+| `705B4C` | `gsys::SystemTask` "Draw(invokeDrawTV)" `(task, drawCtx)`: draws the TV image, once per shown frame; only caller `7044D0` ("Draw(TV)") | proven (code), rate in run 10 |
+| `16FA58` | driver unit ctor `(unit, kart index, kart, racer info, f32)`: `+0xD0 = type==0`, `+0xD2 = +0xD3 = type==1`, `+0xD4 = type==3` (type = `info+0xD54`); human units get a 0x120 component (`150498`, `unit[0x14]`); stats via `170738` (CPU stat row `0x14` when `+0xD2`) | proven |
 
 Run 7 (`view5`): view 4 retargeted to kart 5 showed a still, high camera
 with no kart in it. Run 8 (`camprobe`): karts 5–8's cameras are registered

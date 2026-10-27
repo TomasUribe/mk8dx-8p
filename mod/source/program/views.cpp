@@ -32,12 +32,10 @@ namespace mk8p::views {
 
         f32* Rect(u8* re, s32 idx) { return reinterpret_cast<f32*>(re + game::ReRects + idx * 0x10); }
 
-        /* syncCameras calls (race logic frames) and draw_ calls, for comparing rates. */
+        /* syncCameras calls (race logic frames) and invokeDrawTV calls (shown frames). The draw count
+         * is written on the draw thread and read by the calc. */
         u32 s_SyncFrames = 0;
-        u32 s_Draws = 0;
-        /* alt4 pacing: true when draw_ runs on every logic frame (then only every other one reaches
-         * the screen, so the half switches every second draw_); measured over windows of 64 draws. */
-        bool s_DrawEveryFrame = false;
+        volatile u32 s_Draws = 0;
         u8 s_SavedCpuFlag = 0;
 
         /* The camera manager's entry for kart k (camera, alternate camera, ?, use-alternate flag). */
@@ -60,29 +58,21 @@ namespace mk8p::views {
         }
     }
 
-    void BeforeSyncCameras(u8*) {
-        s_SyncFrames++;
+    void OnDrawTV() {
+        s_Draws = s_Draws + 1;
     }
 
     /*
      * Run 7 toggled per race logic frame and run 8 per syncCameras call: both run 60 times a second
-     * while the 4-way split shows ~30 frames, so every shown frame saw the same half.
+     * while the 4-way split shows ~30 frames, so every shown frame saw the same half (run 9's draw_
+     * hook never ran). Now every logic frame applies the half for the shown-frame count: the logic
+     * frames between two shown frames all write the same half, so each shown frame gets the next one.
      */
-    void BeforeDraw(u8* re) {
-        static u32 s_WinSync = 0, s_WinDraw = 0;
-        u32 draw = s_Draws++;
-        if (s_Draws - s_WinDraw >= 64) {
-            bool every = (s_SyncFrames - s_WinSync) * 2 <= (s_Draws - s_WinDraw) * 3;
-            if (every != s_DrawEveryFrame && config::Get().camprobe)
-                LOG("alt4 pacing: %u draws per %u logic frames -> switch every %s draw", s_Draws - s_WinDraw,
-                    s_SyncFrames - s_WinSync, every ? "second" : "");
-            s_DrawEveryFrame = every;
-            s_WinSync = s_SyncFrames;
-            s_WinDraw = s_Draws;
-        }
+    void BeforeSyncCameras(u8* re) {
+        s_SyncFrames++;
         if (re == nullptr || !config::Get().alt4 || config::g_RequestedPlayers < 5)
             return;
-        u32 frame = s_DrawEveryFrame ? draw >> 1 : draw;
+        u32 frame = s_Draws;
         /* Slot 3's quadrant from the full-screen rect, independent of halfviews' table edits. */
         u8* slot = re + game::ReSlots + 3 * game::ReSlotSize;
         s32 r = At<s32>(slot, 0x14);
@@ -196,7 +186,7 @@ namespace mk8p::views {
                 np += snprintf(pos + np, sizeof(pos) - np, " %d:none", k + 1);
             }
         }
-        LOG("camprobe %u (race frames %u, camera syncs %u, draws %u): kart pos%s", s_Ticks, s_Frames - 1,
+        LOG("camprobe %u (race frames %u, camera syncs %u, shown frames %u): kart pos%s", s_Ticks, s_Frames - 1,
             s_SyncFrames - s_SyncAtStart, s_Draws - s_DrawsAtStart, pos);
         LOG("  camera pos%s", eye);
     }

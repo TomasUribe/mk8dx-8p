@@ -10,7 +10,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.5.3"
+#define MK8P_VERSION "0.5.4"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -410,10 +410,19 @@ namespace {
         }
     };
 
-    HOOK_DEFINE_TRAMPOLINE(RenderDraw) {
-        static void Callback(u8* re, u32* arg) {
-            views::BeforeDraw(re);
-            Orig(re, arg);
+    /* Once per shown frame (the 4-way split shows ~30 of the 60 logic frames). */
+    HOOK_DEFINE_TRAMPOLINE(InvokeDrawTV) {
+        static u64 Callback(u8* task, u8* ctx) {
+            views::OnDrawTV();
+            return Orig(task, ctx);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(DriverUnitCtor) {
+        static void Callback(u8* unit, u32 kartIndex, u8* kart, u8* racerInfo, f32 scale) {
+            s32 saved = drive::BeforeUnitCtor(static_cast<s32>(kartIndex), racerInfo);
+            Orig(unit, kartIndex, kart, racerInfo, scale);
+            drive::AfterUnitCtor(static_cast<s32>(kartIndex), racerInfo, saved);
         }
     };
 
@@ -462,11 +471,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "alt4=%d camprobe=%d cam58=%d",
+            "alt4=%d camprobe=%d cam58=%d human58=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.alt4, f.camprobe, f.cam58);
+            f.alt4, f.camprobe, f.cam58, f.human58);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -502,10 +511,12 @@ namespace {
             ApplyLayout::InstallAtOffset(game::ApplyLayout.offset);
         if (f.alt4 || f.camprobe) {
             RenderSyncCameras::InstallAtOffset(game::RenderSyncCameras.offset);
-            RenderDraw::InstallAtOffset(game::RenderDraw.offset);
+            InvokeDrawTV::InstallAtOffset(game::InvokeDrawTV.offset);
         }
         if (f.cam58)
             KartCamCtor::InstallAtOffset(game::KartCamCtor.offset);
+        if (f.human58)
+            DriverUnitCtor::InstallAtOffset(game::DriverUnitCtor.offset);
         if (f.camprobe)
             CamBindViews::InstallAtOffset(game::CamBindViews.offset);
         if (f.racerprobe || f.copypicks)

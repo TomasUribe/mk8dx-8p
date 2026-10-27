@@ -12,6 +12,20 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 10 (0.5.4): kart 5 as a human kart (items), alt4 paced by shown frames
+
+1. From the project folder, with the card mounted:
+   `scripts/deploy-sd.sh --config configs/run10.txt "/media/$USER/SWITCH SD"`
+2. Same setup as before: 5 controllers, **5 players**, **VS Race**. Record.
+3. In the race, drive kart 5 with controller 5 and:
+   - pick up item boxes and press **L** (or ZL): is the item used now?
+   - bottom right: does it still follow kart 5, and do **both halves** of that
+     quarter update in turn now?
+   - does kart 5 feel like player 1's kart (same speed / handling)?
+4. Quit, power off, card back to the PC.
+5. If the game crashes when the race loads, redo it with
+   `configs/run10-cam58.txt` (run 9's setup plus the new alt4 pacing).
+
 ## Run 9 (0.5.3): player 4's view follows kart 5 with a real camera
 
 1. From the project folder, with the card mounted:

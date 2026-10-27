@@ -1,0 +1,19 @@
+# run 10 fallback (0.5.4): if human58 crashes - run 9 setup (cam58) with the new alt4 pacing
+# alt4 paced by shown frames (invokeDrawTV)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+cam58
+view5
+halfviews
+alt4
+camprobe
+viewprobe
+racerprobe
+copypicks
+crashlog

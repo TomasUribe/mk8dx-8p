@@ -20,4 +20,12 @@ namespace mk8p::drive {
 
     /* Fills `input` for a driven kart and returns true; false = let the game fill it. */
     bool FillInput(u8* unit, u8* input);
+
+    /*
+     * Driver unit ctor (`human58`): for karts 4..3+extra the racer info's type is shown as human (0)
+     * while the unit is built, so the unit, its camera and its stats are a player's. Returns the
+     * type to restore (-1 = untouched).
+     */
+    s32 BeforeUnitCtor(s32 kartIndex, u8* racerInfo);
+    void AfterUnitCtor(s32 kartIndex, u8* racerInfo, s32 savedType);
 }

@@ -49,6 +49,8 @@ namespace mk8p::drive {
 
         u8* s_Unit[MaxExtra] = {};
         s32 s_Extra = 0;
+        /* Karts whose unit `human58` built as human this race (bit per kart index). */
+        u32 s_BuiltHuman = 0;
         bool s_DriftHeld[MaxExtra] = {};
         u32 s_LastBits[MaxExtra] = {};
 
@@ -74,7 +76,7 @@ namespace mk8p::drive {
             if (k >= count || karts[k] == nullptr)
                 break;
             u8* unit = At<u8*>(karts[k], game::KartInfo);
-            if (unit == nullptr || unit[game::KartInfoIsCpu] == 0) {
+            if (unit == nullptr || (unit[game::KartInfoIsCpu] == 0 && (s_BuiltHuman & (1u << k)) == 0)) {
                 LOG("drive58: kart[%d] is not a CPU kart; stopping at %d extra players", k, slot);
                 break;
             }
@@ -131,5 +133,34 @@ namespace mk8p::drive {
                 st.buttons, bits, static_cast<s32>(At<f32>(input, InSteerX) * 1000.0f));
         }
         return true;
+    }
+
+    /*
+     * Run 9: a CPU-built unit keeps CPU behaviour wherever the game checks unit+0xD2 (CPU stat row,
+     * inactive camera, and controller 5's item presses only sounded the horn), so the unit is built
+     * as a human one instead. Under cap4 karts 4..7 are never local players' karts.
+     */
+    s32 BeforeUnitCtor(s32 k, u8* info) {
+        if (k == 0)
+            s_BuiltHuman = 0;   /* karts are built in order: a new race */
+        const auto& f = config::Get();
+        s32 extra = config::g_RequestedPlayers - 4;
+        if (!f.human58 || !f.drive58 || info == nullptr || extra <= 0)
+            return -1;
+        if (k < FirstKart || k >= FirstKart + extra || k >= FirstKart + MaxExtra)
+            return -1;
+        s32 type = At<s32>(info, game::RacerInfoType);
+        if (type != 1)
+            return -1;   /* only CPU racers */
+        At<s32>(info, game::RacerInfoType) = 0;
+        return type;
+    }
+
+    void AfterUnitCtor(s32 k, u8* info, s32 saved) {
+        if (saved < 0)
+            return;
+        At<s32>(info, game::RacerInfoType) = saved;
+        s_BuiltHuman |= 1u << k;
+        LOG("human58: kart %d's driver unit built as a human one (racer type %d restored)", k, saved);
     }
 }

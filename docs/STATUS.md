@@ -1,5 +1,32 @@
 # Status log (newest first)
 
+## 2026-10-27: run 9 (0.5.3, fixed build): **player 4's screen follows kart 5**
+
+Evidence: `hardware-runs/20261027-075136/` (log, local) and the user's 124 s
+capture. No crash.
+
+- **proven** (user + video + log): `cam58` + `view5`: kart 5's camera is built
+  active, view 4 is bound to it (`view 3: target kart 4 -> kart 4's A`, active
+  1), and the bottom-right view shows Funky Kong (kart 5, player 1's picks)
+  from a normal chase camera, driven by controller 5 all race. First time a
+  5th player has a screen.
+- **user**: items don't work for kart 5. It picks them up (HUD shows Blooper,
+  then triple mushrooms circling the kart), the item bit reaches the input
+  (`input 200` / `209`), but pressing L only sounds the horn.
+- **measured** (video): view 4's HUD shows kart 5's coins and items but its
+  rank stays "10th" (probably player 4's own kart, idle at the start).
+- **proven** (camprobe): `RenderEngine::draw_` (`3C6A20`) is never called in
+  races ("draws 0"), so `alt4` never switched. The shown frame is drawn by
+  `SystemTask::invokeDrawTV` (`705B4C`, "Draw(invokeDrawTV)").
+- Static RE: the driver unit ctor (`16FA58`) sets `+0xD0` / `+0xD2` / `+0xD3`
+  from the racer type; `+0xD2` (CPU) also selects the CPU stat row in the
+  stats setup (`170738`), so kart 5 drove with CPU stats, not its parts'.
+
+0.5.4: `human58` builds karts 5–8's units as human ones (racer type shown as
+0 during the unit ctor, then restored): human camera, parts stats, and most
+likely items; `drive58` accepts those karts. `alt4` counts shown frames in
+`invokeDrawTV` and the calc applies the half for that count.
+
 ## 2026-10-27: run 9 (0.5.3): abort at boot, out of hook trampolines
 
 Evidence: `hardware-runs/20261027-074222/log.txt` (crashlog caught it).
