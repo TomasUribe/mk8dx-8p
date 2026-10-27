@@ -77,11 +77,21 @@ namespace mk8p::game {
     constexpr ptrdiff_t UnitHumanSource   = 0x10;
     constexpr ptrdiff_t CtrlActionFlags   = 0x114;
     constexpr ptrdiff_t CtrlFlags8        = 0x8;
+    constexpr ptrdiff_t CtrlStickX        = 0x120; /* f32, -1..1 */
+    constexpr ptrdiff_t CtrlStickY        = 0x124; /* f32, -1..1 */
+    constexpr ptrdiff_t CtrlSteerMode     = 0x344; /* 1 / 2 switch on assist paths (input+5 / +6) */
+    constexpr ptrdiff_t CtrlTilt          = 0x35C; /* u8: motion steering (input+4) */
+    /* The human fill calls 7C8904(ctrl, &v): ctrl+0x358 = v, then ctrl->vtable[0x98](ctrl). */
+    constexpr size_t CtrlBlockSize        = 0x800;
+
+    constexpr Site KartToControllerIdx  { "kartIndex->controllerIndex", 0x8ACF8C, 0xF81E0FF3 };
+    constexpr Site ControllerByIdx      { "controllerIndex->controller", 0x8ACF3C, 0xF81E0FF3 };
 
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
+        KartToControllerIdx, ControllerByIdx,
     };
 
     constexpr u32 InstNop = 0xD503201F;

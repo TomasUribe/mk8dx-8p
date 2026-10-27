@@ -1,32 +1,19 @@
 #include "lib.hpp"
 
 #include "config.hpp"
+#include "drive58.hpp"
 #include "game.hpp"
+#include "npad.hpp"
 #include "sd_log.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.3.0"
+#define MK8P_VERSION "0.4.0-dev"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
 }
 
-namespace nn::hid {
-    struct NpadFullKeyState;
-    struct NpadJoyDualState;
-    struct NpadJoyLeftState;
-    struct NpadJoyRightState;
-    struct NpadHandheldState;
-    struct NpadStyleSet { u32 bits; };
-    NpadStyleSet GetNpadStyleSet(u32 const& id);
-    void GetNpadState(NpadFullKeyState* out, u32 const& id);
-    void GetNpadState(NpadJoyDualState* out, u32 const& id);
-    void GetNpadState(NpadJoyLeftState* out, u32 const& id);
-    void GetNpadState(NpadJoyRightState* out, u32 const& id);
-    void SetSupportedNpadIdType(u32 const* ids, unsigned long count);
-    void DisconnectNpad(u32 const& id);
-}
 
 /* nn::diag::detail::AbortImpl variants (bound by mangled name: exlaunch's nn::Result is a plain u32). */
 extern "C" void Mk8pAbortImplWithInfo() asm("_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_z");
@@ -262,25 +249,8 @@ namespace {
         }
     };
 
-    /* Layout shared by every nn::hid::Npad*State in SDK 4.x. */
-    struct NpadStateRaw {
-        s64 sampling;
-        u64 buttons;
-        s32 lx, ly, rx, ry;
-        u32 attributes;
-        u32 pad;
-    };
-
-    bool ReadNpad(u32 id, u32& style, NpadStateRaw& st) {
-        st = {};
-        style = nn::hid::GetNpadStyleSet(id).bits;
-        if (style & (1 << 0))      nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadFullKeyState*>(&st), id);
-        else if (style & (1 << 2)) nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadJoyDualState*>(&st), id);
-        else if (style & (1 << 3)) nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadJoyLeftState*>(&st), id);
-        else if (style & (1 << 4)) nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadJoyRightState*>(&st), id);
-        else return false;
-        return (st.attributes & 1) != 0;
-    }
+    using NpadStateRaw = npad::StateRaw;
+    inline bool ReadNpad(u32 id, u32& style, NpadStateRaw& st) { return npad::Read(id, style, st); }
 
     /* ---- race probe ---- */
 
@@ -334,9 +304,14 @@ namespace {
             static u32 s_Frame = 0;
 
             s32 count = At<s32>(director, game::DirectorKartCount);
-            if (director != s_Director || count != s_Count) {
+            bool newRace = director != s_Director || count != s_Count;
+            if (newRace) {
                 s_Director = director;
                 s_Count = count;
+                drive::OnRaceStart(director, Base());
+            }
+            drive::Update();
+            if (newRace && config::Get().probe) {
                 LOG("race: KartDirector %p, %d karts (menu asked for %d players)", director, count, config::g_RequestedPlayers);
                 auto isHumanOrRemote = reinterpret_cast<bool (*)(u8*)>(Base() + game::KartIsHumanOrRemote.offset);
                 u8** karts = At<u8**>(director, game::DirectorKarts);
@@ -359,7 +334,7 @@ namespace {
                 TraceInput(director);
 
             /* Controllers No5-No8: log every change of buttons or style (stick moves are not logged). */
-            if (++s_Frame % 2 == 0) {
+            if (config::Get().probe && ++s_Frame % 2 == 0) {
                 for (u32 id = 4; id < 8; id++) {
                     u32 style;
                     NpadStateRaw st;
@@ -375,6 +350,22 @@ namespace {
         }
     };
 
+    /* ---- players 5-8: route their karts to mod-owned controllers ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(KartToControllerIdx) {
+        static s32 Callback(s32 kartIndex) {
+            s32 idx = drive::ControllerIndexForKart(kartIndex);
+            return idx >= 0 ? idx : Orig(kartIndex);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(ControllerByIdx) {
+        static u8* Callback(s32 idx) {
+            u8* fake = drive::FakeController(idx);
+            return fake != nullptr ? fake : Orig(idx);
+        }
+    };
+
     /* ---- startup ---- */
 
     void OnFsReady() {
@@ -382,10 +373,10 @@ namespace {
         bool hadConfig = config::Load();
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
-            "skipapplet=%d keep58=%d inputtrace=%d",
+            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
-            f.skipapplet, f.keep58, f.inputtrace);
+            f.skipapplet, f.keep58, f.inputtrace, f.drive58);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -409,8 +400,12 @@ namespace {
         if (f.ctrlfix)
             GetFreeController::InstallAtOffset(game::GetFreeController.offset);
 
-        if (f.probe || f.inputtrace)
+        if (f.probe || f.inputtrace || f.drive58)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
+        if (f.drive58) {
+            KartToControllerIdx::InstallAtOffset(game::KartToControllerIdx.offset);
+            ControllerByIdx::InstallAtOffset(game::ControllerByIdx.offset);
+        }
         if (f.keep58)
             DisconnectNpad::InstallAtFuncPtr(nn::hid::DisconnectNpad);
         if (f.skipapplet && !f.trace)

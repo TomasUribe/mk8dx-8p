@@ -23,6 +23,7 @@ namespace mk8p::config {
         bool skipapplet = false; /* with more than 4 players picked, skip the 4-player controller screen */
         bool keep58 = false;   /* with more than 4 players picked, ignore disconnects of controllers No5-No8 */
         bool inputtrace = false; /* in races: log controller 1 buttons -> action flags -> kart 0 input on change */
+        bool drive58 = false;  /* players 5-8 drive CPU karts 4..7 with controllers No5-No8 */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */

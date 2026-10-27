@@ -98,6 +98,13 @@ units for CPUs) is not located yet. Next: the AI unit class (vtable of
 | `8ACF3C` | controller index → controller manager entry (`sys->[0x7F0]`, 4 entries) | proven |
 | `7C6xxx..7CFxxx` | controller class computes `+0x114` action flags (23 writers, control-scheme dependent) | proven (writers) |
 
+Controller fields read by the human fill (`179990`): `+0x114` action flags,
+`+0x344` mode, `+0x35C` tilt byte, `+0x370` (read-modify-write), `+0x380/+0x38C/+0x398`
+(only when mode == 1). Stick via `179EC8`: `ctrl+0x120/+0x124` (f32) → clamped into
+`input+0x0C..+0x18`; with `input+4` set it uses gyro (`7C8924`) instead. `7C8904(ctrl, &v)`
+always runs: `ctrl+0x358 = v`, then `ctrl->vtable[+0x98](ctrl)` (virtual call).
+`8ACF8C` callers: `3FD00`, `3FD38`, `179960` (human fill), `8781AC`.
+
 Plan for driving karts 4..7: clear `+0xD3` on those units, hook `8ACF8C` to
 return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 4..7, filled each frame from `nn::hid` No5–No8 with the mapping from run 4.

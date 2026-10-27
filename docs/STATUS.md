@@ -1,5 +1,14 @@
 # Status log (newest first)
 
+## 2026-10-26: drive58 drafted (repo only, not on the card)
+
+`mod/source/program/drive58.cpp`: per driven kart, clear the unit's CPU flag,
+hook `8ACF8C`/`8ACF3C` to hand the human fill a mod-owned controller block
+(vtable of no-op functions for the `+0x98` call), fill `+0x114`/`+0x8`/stick
+from `nn::hid` No5–No8 each frame. The button → action table is empty and
+`MappingVerified = false`, so it takes over nothing until run 4's trace fills
+it. The card still runs 0.3.0.
+
 ## 2026-10-26: 0.3.0 deployed for run 4
 
 - `skipapplet`: with more than 4 picked, `ShowControllerSupport` isn't shown;
