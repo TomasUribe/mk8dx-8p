@@ -1,0 +1,49 @@
+#pragma once
+
+#include <common.hpp>
+
+/*
+ * Offsets into MK8DX `main` (memory offsets, i.e. text starts at 0).
+ * Only valid for update v23 (v1507328), main build id 158C0C7399AABD7BF83795C2EF3484C7.
+ * Every site lists the instruction word we expect there; the mod verifies all of them
+ * before touching anything, so another game version just leaves the mod inert.
+ * How each site was found: docs/FINDINGS.md and docs/RE-NOTES.md.
+ */
+namespace mk8p::game {
+
+    struct Site {
+        const char* name;
+        uintptr_t offset;
+        u32 expected;
+    };
+
+    /* TitleSelect page event handler: (this, event*). event: +0x08 button id, +0x28 event type (2 = decide). */
+    constexpr Site TitleSelectOnEvent   { "TitleSelect::onEvent",     0x4D92E8, 0xD105C3FF };
+    /* Decide on ids 0x17..0x1A (5-8 players): `sub w8,w8,#0x17; cmp w8,#3; b.hi normal` -> Switch 2 dialog. */
+    constexpr Site Switch2GateSub       { "gate: sub w8,w8,#0x17",    0x4D9460, 0x51005D08 };
+    constexpr Site Switch2GateCmp       { "gate: cmp w8,#3",          0x4D9464, 0x71000D1F };
+    constexpr Site Switch2GateBranch    { "gate: b.hi normal",        0x4D9468, 0x54001708 };
+    constexpr uintptr_t Switch2GateNormalPath = 0x4D9748;
+    /* Player-count handler: `cmp w21,#4; b.gt skip_split_setup` (5-8 skip the split-mode write). */
+    constexpr Site SplitSetupCmp        { "split: cmp w21,#4",        0x4D9894, 0x710012BF };
+    constexpr Site SplitSetupBranch     { "split: b.gt skip",         0x4D9898, 0x5400048C };
+    /* `str w21, [x8, #0x1fa4]`: local player count into the race settings (x8). Split mode is at +0x1fa8. */
+    constexpr Site StorePlayerCount     { "store player count",       0x4D99A8, 0xB91FA515 };
+    constexpr ptrdiff_t SettingsPlayerCount = 0x1FA4;
+    constexpr ptrdiff_t SettingsSplitMode   = 0x1FA8;
+    /* Local player manager setup: (mgr, count, bool, bool). Iterates up to 12 player slots. */
+    constexpr Site PlayerMgrSetup       { "PlayerMgr::setup",         0x869180, 0xF81C0FF7 };
+    /* UI page transition: (this, target page). */
+    constexpr Site PageTransition       { "Page::transition",         0x8BA5FC, 0xB940E808 };
+
+    constexpr Site AllSites[] = {
+        TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
+        SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
+    };
+
+    constexpr u32 InstNop = 0xD503201F;
+
+    constexpr u32 InstBranch(uintptr_t from, uintptr_t to) {
+        return 0x14000000 | ((static_cast<u32>((to - from) >> 2)) & 0x03FFFFFF);
+    }
+}

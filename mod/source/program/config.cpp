@@ -1,0 +1,65 @@
+#include "config.hpp"
+
+#include <cstring>
+#include <string_view>
+#include <nn/fs.hpp>
+
+namespace mk8p::config {
+    namespace {
+        Flags s_Flags {};
+
+        constexpr const char DefaultText[] =
+            "# mk8dx-8p feature flags (whole words; delete a word to turn it off)\n"
+            "unlock\n"
+            "split4\n"
+            "trace\n";
+
+        void Apply(std::string_view tok) {
+            if (tok == "unlock") s_Flags.unlock = true;
+            else if (tok == "split4") s_Flags.split4 = true;
+            else if (tok == "trace") s_Flags.trace = true;
+        }
+
+        void Parse(const char* text, size_t len) {
+            size_t i = 0;
+            while (i < len) {
+                char c = text[i];
+                if (c == '#') {
+                    while (i < len && text[i] != '\n') i++;
+                    continue;
+                }
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ',') {
+                    i++;
+                    continue;
+                }
+                size_t start = i;
+                while (i < len && !std::strchr(" \t\r\n,#", text[i])) i++;
+                Apply(std::string_view(text + start, i - start));
+            }
+        }
+    }
+
+    const Flags& Get() { return s_Flags; }
+
+    bool Load() {
+        static char buf[0x800];
+        nn::fs::FileHandle h {};
+        if (nn::fs::OpenFile(&h, Path, nn::fs::OpenMode_Read) != 0) {
+            Parse(DefaultText, sizeof(DefaultText) - 1);
+            if (nn::fs::CreateFile(Path, sizeof(DefaultText) - 1) == 0 &&
+                nn::fs::OpenFile(&h, Path, nn::fs::OpenMode_Write) == 0) {
+                nn::fs::WriteFile(h, 0, DefaultText, sizeof(DefaultText) - 1,
+                                  nn::fs::WriteOption::CreateOption(nn::fs::WriteOptionFlag_Flush));
+                nn::fs::CloseFile(h);
+            }
+            return false;
+        }
+        long size = 0;
+        nn::fs::GetFileSize(&size, h);
+        size_t n = std::min<size_t>(size, sizeof(buf));
+        nn::fs::ReadFile(h, 0, buf, n);
+        nn::fs::CloseFile(h);
+        Parse(buf, n);
+        return true;
+    }
+}

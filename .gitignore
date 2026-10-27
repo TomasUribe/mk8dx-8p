@@ -1,0 +1,20 @@
+# never commit keys, game files or extracted game code
+*.keys
+*.nsp
+*.nsz
+*.xci
+*.nca
+*.ncz
+work/
+*.bin
+# build output
+mod/build/
+mod/deploy/
+mod/*.elf
+mod/*.nso
+mod/*.npdm
+mod/*.map
+mod/*.lst
+# console logs can be committed deliberately (git add -f) once checked
+hardware-runs/
+__pycache__/

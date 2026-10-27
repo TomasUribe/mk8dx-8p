@@ -1,0 +1,47 @@
+# Hardware test procedure
+
+One build, one boot, one result. Bring back the files, not a summary.
+
+## Before the run
+
+0. Once, before the first run: back up the MK8DX save with JKSV or Checkpoint.
+   The mod writes no save data itself, but the game may save menu choices made
+   while the mod is active.
+1. `scripts/build.sh && scripts/deploy-sd.sh "/media/$USER/SWITCH SD"`
+2. Check `sd:/mk8dx-8p/config.txt` holds the flags for this run. It's created
+   on first launch with `unlock split4 trace`.
+3. Eject the card, boot **emuMMC CFW**, stay offline.
+
+## Run 1 (M1)
+
+1. Launch Mario Kart 8 Deluxe. If the game doesn't start or closes with an
+   error at launch, note the error code and skip to "After the run".
+2. Have **5 or more controllers** ready if you can (Joy-Con count individually).
+   Fewer is fine; note how many.
+3. Title screen → the multiplayer player-count choice → pick **5**.
+4. Write down what appears at each step: the controller screen (how many
+   slots?), character select (how many cursors?), and the first error or freeze.
+   A phone photo of anything unusual helps.
+5. If it gets to a race, drive a little and note how many views appear.
+6. If the game closes with an error, press OK, then go back to HOME.
+7. Optional second boot: edit `config.txt`, remove `split4`, repeat with 5
+   players. One change per boot.
+
+## After the run
+
+Power off, put the card in the PC, then:
+
+```bash
+scripts/collect-run.sh "/media/$USER/SWITCH SD"
+```
+
+It copies `sd:/mk8dx-8p/log*.txt` and MK8DX crash reports
+(`atmosphere/crash_reports/*_0100152000022000.log`) into
+`hardware-runs/<timestamp>/`. Do this before launching the game again, because
+each launch rotates `log.txt` to `log.prev.txt`.
+
+## Undo
+
+`scripts/deploy-sd.sh --uninstall` (or delete
+`atmosphere/contents/0100152000022000/exefs/`). The stock game comes back on the
+next launch. Restore the save backup from step 0 if anything looks off.

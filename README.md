@@ -1,0 +1,79 @@
+# mk8dx-8p
+
+An experimental code mod that aims to bring **8-player local split screen** to
+**Mario Kart 8 Deluxe on the original Nintendo Switch** (Atmosphère CFW).
+
+The official free update gives 8-player split screen only to Switch 2. The
+Switch 1 build of that update (v23) has the 5–8 player buttons in its menu but
+refuses them with a "Switch 2 only" dialog. It contains no 8-view rendering at
+all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
+[docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
+mod has to build the missing pieces into the game, one milestone at a time.
+
+> **Status: milestone 1 (menu unlock + tracing) built, waiting for its first
+> hardware run.** Nothing beyond the menu works yet. See
+> [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/STATUS.md](docs/STATUS.md).
+
+## Requirements
+
+- A Switch running Atmosphère (CFW). The mod targets the **v23 update**
+  (`v1507328`, `main` build id `158C0C7399AABD7BF83795C2EF3484C7`). On any
+  other version it checks its code sites, finds a mismatch, logs it and does
+  nothing.
+- Your own copy of the game. This repo contains **no game code, assets or
+  keys**, only offsets and the mod's own code.
+- Play **offline**. Modified game code online is a ban risk.
+
+## Install
+
+```bash
+scripts/build.sh                      # devkitPro in Docker -> mod/deploy/
+scripts/deploy-sd.sh "/media/$USER/SWITCH SD"
+```
+
+This writes `atmosphere/contents/0100152000022000/exefs/{subsdk9,main.npdm}`.
+Remove that folder (`scripts/deploy-sd.sh --uninstall`) to get the stock game
+back.
+
+On first launch the mod creates `sd:/mk8dx-8p/config.txt` (feature flags) and
+writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
+
+| flag | effect |
+|---|---|
+| `unlock` | 5–8 players skip the "Switch 2 only" dialog in the title menu |
+| `split4` | 5–8 players get the split-screen setup the game uses for 3–4 |
+| `trace`  | log menu decisions, page transitions, controller-applet calls |
+
+## How it works
+
+[exlaunch](https://github.com/shadowninja108/exlaunch) (GPL-2.0) builds a
+`subsdk9` module that the game's loader runs before the game starts. It hooks
+`nn::fs::MountRom` to know when the filesystem is up, opens the SD log, checks
+every code site against the expected v23 instruction, then applies patches and
+hooks. `main.npdm` is generated from `mod/config.json`. It mirrors the game's
+own npdm (same program id, services, thread and memory settings) and adds the
+memory-mapping SVCs exlaunch needs plus SD-card access.
+
+## Repo layout
+
+| path | what |
+|---|---|
+| `mod/` | the exlaunch-based mod (`source/program/` is ours, the rest is exlaunch) |
+| `mod/source/program/game.hpp` | every game offset, with the instruction expected there |
+| `tools/` | PC tools: decrypt/extract exefs from your NSP/NSZ, RE helpers, site checker |
+| `docs/` | findings, RE notes, roadmap, test procedure, hardware-run log |
+| `scripts/` | build (Docker), deploy to SD, collect logs after a run |
+
+## PC tools
+
+```bash
+# decrypt the update's exefs with your own keys (needs: cryptography, zstandard)
+python3 tools/nxextract.py ~/prod.keys "MK8DX [v1507328].nsz" work/v23
+# check every offset in game.hpp against it
+python3 tools/check_sites.py mod/source/program/game.hpp work/v23/main.bin
+```
+
+## Licence
+
+GPL-2.0 (inherited from exlaunch). Mario Kart is a trademark of Nintendo. This
+project isn't affiliated with or endorsed by Nintendo.
