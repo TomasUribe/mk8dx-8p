@@ -331,11 +331,13 @@ namespace mk8p::hud {
             LOG("grid58: divider P_Partition_y %p: translate (%d,%d) size (%d,%d) x1000, flags %02x -> %s", pane,
                 static_cast<s32>(t[0] * 1000.0f), static_cast<s32>(t[1] * 1000.0f), static_cast<s32>(sz[0] * 1000.0f),
                 static_cast<s32>(sz[1] * 1000.0f), pane[game::PaneFlags],
-                players == 5 && s_Movable ? "spare-cell filler" : "hidden");
+                "hidden");
         }
         if (s_Pane == nullptr)
             return;
-        if (players == 5 && s_Movable) {
+        /* Run 20 / 20b: with the pane moved over the spare cell every frame, the race never finished loading
+         * (main thread stopped right after the UI setup); run 19 only hid a pane and loaded. Hidden for now. */
+        if (false && players == 5 && s_Movable) {
             /* Layout units, from the screen centre, y up. */
             f32* t = reinterpret_cast<f32*>(s_Pane + game::PaneTranslate);
             f32* sz = reinterpret_cast<f32*>(s_Pane + game::PaneSize);

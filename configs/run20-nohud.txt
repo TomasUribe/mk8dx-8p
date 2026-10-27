@@ -1,4 +1,4 @@
-# run 20b fallback (0.9.5): run 20 without hud58
+# run 20c fallback (0.9.6): run 20c without hud58
 unlock
 split4
 trace

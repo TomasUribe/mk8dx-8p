@@ -1,4 +1,4 @@
-# run 20b (0.9.5): steady58 (3 frames per half), HUD switched by layout root panes, vertical divider over the spare cell
+# run 20c (0.9.6): steady58, HUD switched by root panes, vertical divider hidden (moving it hung the load in 20 and 20b)
 unlock
 split4
 trace

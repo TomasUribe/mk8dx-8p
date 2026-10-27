@@ -1,5 +1,16 @@
 # Status log (newest first)
 
+## 2026-10-27: run 20b (0.9.5): same hang; 0.9.6 hides the divider instead
+
+Evidence: `hardware-runs/20261027-160902/` (log, local). Same last line as
+run 20 (hud58 opening player 5's page); the next frame's syncCameras never
+ran (the per-frame HUD switch, which logs once, never did), so the main
+thread stopped in game code right after the race UI setup. Since run 19
+(which loaded), the only change active during loading is the vertical
+divider being moved / resized every frame (run 19 only hid a pane); the
+draw-table theory was wrong. 0.9.6 hides `P_Partition_y` instead (the spare
+cell keeps its stale picture for now); redeployed as run 20c.
+
 ## 2026-10-27: run 20 (0.9.4): stuck loading the race; 0.9.5
 
 Evidence: `hardware-runs/20261027-160337/` (log, local), user: "stuck in the
