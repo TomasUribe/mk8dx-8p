@@ -168,6 +168,14 @@ namespace mk8p::ftrace {
     void OnFrameCalc(u8* sys) {
         s_Counts.frameCalcs++;
         Record(FrameCalc, sys != nullptr ? sys[game::FrameCounter] : 0xFFFF);
+        u8* l = share::TraceLayer();
+        if (l != nullptr)
+            Record(LayerState, l[game::LayerFlags] | static_cast<u32>(l[0x82]) << 8);
+    }
+
+    void OnPairShift() {
+        if (On())
+            OpenWindow("after Plus");
     }
 
     void OnDrawGate(bool drawn) {

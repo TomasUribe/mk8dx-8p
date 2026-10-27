@@ -37,7 +37,8 @@ namespace mk8p::share {
         u32 s_CamHalf = 0;        /* half the last camera update applied (1 = right, player v+5) */
         u32 s_Mismatch = 0;       /* rect half != camera half within a frame (see BeforeSyncCameras) */
         u32 s_RectHalf = 0;
-        bool s_Blank = false;     /* blank58, switched live with Minus on controllers 5-8 */       /* half view 0's 3D layer got at the last syncCameras (frametrace) */
+        bool s_Blank = false;     /* blank58, switched live with Minus on controllers 5-8 */
+        u8* s_TraceLayer = nullptr;  /* slot 0's 3D layer (frametrace) */       /* half view 0's 3D layer got at the last syncCameras (frametrace) */
         bool s_OwnBind = false;
         u8* s_ViewCfg = nullptr;
 
@@ -176,6 +177,7 @@ namespace mk8p::share {
         LOG("views58: player %d pressed Plus: frame pairs shifted by one (phase %u, blank58 %s)", player, Phase(),
             s_Blank ? "on" : "off");
         ftrace::Record(ftrace::Toggle, static_cast<u32>(player));
+        ftrace::OnPairShift();
     }
 
     void ToggleBlank(s32 player) {
@@ -203,6 +205,7 @@ namespace mk8p::share {
     u32 CameraCalcs() { return s_CamCalcs; }
     u32 PairClock() { return s_Frames; }
     u32 LastRectHalf() { return s_RectHalf; }
+    u8* TraceLayer() { return s_TraceLayer; }
     void SetViewConfig(u8* cfg) { s_ViewCfg = cfg; }
 
     bool Shared(s32 v) { return On() && v >= 0 && v < Extra(); }
@@ -248,8 +251,6 @@ namespace mk8p::share {
                 /* Course intro, goal cameras etc.: the view is drawn in its left half only. */
                 bool onKart = mgr != nullptr && OnKartCamera(mgr, v);
                 u32 viewHalf = onKart ? half : 0;
-                if (v == 0)
-                    s_RectHalf = viewHalf;
                 u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
                 if (l3 == nullptr)
                     continue;
@@ -263,6 +264,10 @@ namespace mk8p::share {
                     vb[0x8] = 1;
                 }
                 bool blankFrame = s_Blank && f.slow58 && onKart && ((draws + Phase()) & 1) == 0;
+                if (v == 0) {
+                    s_RectHalf = viewHalf | (blankFrame ? 2u : 0u);
+                    s_TraceLayer = l3;
+                }
                 /* hud58: player v+5's HUD page is drawn on the right-half frames; the HUD layer follows. */
                 bool hudFollows = hud::PerFrame(v, viewHalf, !blankFrame, onKart);
                 if (f.hudalt || hudFollows) {
@@ -291,6 +296,8 @@ namespace mk8p::share {
             /* With share the camera update latched its own count; count frames where they disagree. */
             if (any && f.views58 && draws != s_DrawsAtCam)
                 s_Mismatch++;
+            if (any && Grid())
+                hud::GridDividers(4 + Extra() <= 6 ? 3 : 4, 4 + Extra());
         }
         for (s32 v = 0; v < 4; v++)
             if (!shared[v] && s_HiddenLayer[v] != nullptr)

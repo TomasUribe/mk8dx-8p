@@ -25,6 +25,7 @@ namespace mk8p::ftrace {
         DrawGate    = 'D',  /* gsys draw gate, value = drawn */
         Clip        = 'L',  /* ClipMgr::calc */
         Toggle      = 'P',  /* Minus / Plus on controllers 5-8 */
+        LayerState  = 'V',  /* after the frame calc: slot 0's 3D layer flags (+0x78) | draw-list bits (+0x82) << 8 */
     };
 
     bool On();
@@ -37,6 +38,8 @@ namespace mk8p::ftrace {
     void OnDrawGate(bool drawn);
     void OnCalcFrame(bool begin);
     void OnCalcCommand();
+    /* Plus on controllers 5-8: open a window (the pairing just changed, so runs get both pairings). */
+    void OnPairShift();
 
     /* Calls since boot, for camprobe. */
     struct Counts {

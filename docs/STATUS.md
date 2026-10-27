@@ -1,5 +1,35 @@
 # Status log (newest first)
 
+## 2026-10-27: run 18 (0.9.2): Switch 2 grid works; blank58 not phase-proof; HUD page id taken
+
+Evidence: `hardware-runs/20261027-153810/` (log, local), the user's capture
+`switch_2026-10-27_15-33-15.mp4` and report. No crash.
+
+- **proven** (video): `grid58`'s 3 × 2 layout with 5 players: players 1-3
+  on top, 4-5 below, equal cells; player 5 (Yoshi) in the bottom middle.
+- **user + measured** (per-cell change, `vid18`): no flicker, but in one
+  pairing player 1's cell gets no new 3D picture at all (0 changed frames for
+  ~30 s) while player 5's updates; after the pairing flips (Plus) both cells
+  update every 4th frame. So blank58 turns the wrong pairing into a freeze;
+  it is not phase-proof.
+- **log**: `hud58: can't add player 5's HUD (... spare page 0x...)`: page id
+  97 already had a page in the race, so no extra HUD was opened, but show /
+  hide and the per-frame draw table still went to that other page (bug).
+  Player 5's cell showed player 1's HUD (the HUD layer followed the half).
+- **user**: a vertical line through the middle (the 4-way divider
+  `P_Partition_x` of the Race page, `rc_RaceView_Cmn_00`, runs through
+  players 2 and 5 with 3 columns); the spare cell keeps a stale picture (it
+  should eventually show the 3-player mode's 4th-view camera; blank for now).
+- **static**: `683274` (only run when sys+0x1B8 has 0x10) is the render
+  target (re)creation, not a per-frame scene capture: not the pairing cause.
+
+0.9.3 (deployed with `configs/run19.txt`): hud58 picks a free page id per
+race (63..100, top down) and only touches the page it opened; with 3
+columns the vertical divider is moved over the spare cell as a black filler
+(5 players) or hidden (6), after a sanity check of the pane's translate /
+size offsets (logged); frametrace opens a window after every Plus press and
+records slot 0's layer flags and draw-list bits after each frame calc.
+
 ## 2026-10-27 (no hardware): 0.9.2 Switch 2 layouts for 5-8 players
 
 - **observed** (YouTube `1YMfV90srJQ`, 5/6/7/8-player races on Switch 2):

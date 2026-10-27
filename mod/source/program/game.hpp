@@ -260,6 +260,19 @@ namespace mk8p::game {
     constexpr Site GameNew              { "operator new",             0x5FA960, 0xF81E0FF3 };
     constexpr Site GetViewConfig        { "viewConfig()",             0x8ACE60, 0xA9BF7BFD };
     constexpr u32 RaceViewPageId          = 0x65;
+    constexpr u32 RacePageId              = 0x69;   /* 0x75 in mode 4 (406870) */
+    constexpr u32 RacePageIdAlt           = 0x75;
+    /*
+     * Race page panes (rc_RaceView_Cmn_00, onCreate 531CE0): the split-screen dividers P_Partition_x (vertical)
+     * and P_Partition_y (horizontal), found with findPane(racePage+0x320+0x30, SafeString) (8AD8E8) and shown
+     * with setPaneVisible (8ADE74: pane+0x58 bit 0). 4-way: both shown; 2-way: only _y.
+     */
+    constexpr Site FindPane             { "ui::findPane",             0x8AD8E8, 0xD100C3FF };
+    constexpr ptrdiff_t RacePageRoot      = 0x320;
+    constexpr uintptr_t SafeStringVtableGot = 0x12F9E28;   /* GOT slot; vtable = *slot + 0x10 */
+    constexpr ptrdiff_t PaneTranslate     = 0x30;   /* f32 x, y, z (inferred from nn::ui2d::Pane) */
+    constexpr ptrdiff_t PaneSize          = 0x50;   /* f32 w, h (7302BC) */
+    constexpr ptrdiff_t PaneFlags         = 0x58;   /* bit 0 visible (8ADE74) */
     constexpr ptrdiff_t PageId            = 0xA0;
     constexpr ptrdiff_t PageLayer         = 0xDC;
     constexpr ptrdiff_t PageKind          = 0xE8;
@@ -300,7 +313,7 @@ namespace mk8p::game {
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, UiOpenPage, UiPageRegistry,
-        UiManager, RaceViewObjCtor, GameNew, GetViewConfig,
+        UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 
     constexpr u32 InstNop = 0xD503201F;

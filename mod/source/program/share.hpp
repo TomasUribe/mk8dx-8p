@@ -46,4 +46,6 @@ namespace mk8p::share {
     /* frametrace: the pairing clock and the half view 0's 3D layer got at the last syncCameras. */
     u32 PairClock();
     u32 LastRectHalf();
+    /* frametrace: slot 0's 3D layer (nullptr outside the shared layout). */
+    u8* TraceLayer();
 }

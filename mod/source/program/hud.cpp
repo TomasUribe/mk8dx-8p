@@ -18,11 +18,12 @@ namespace mk8p::hud {
         F Fn(const game::Site& s) { return reinterpret_cast<F>(Base() + s.offset); }
 
         /*
-         * Page ids a one-console race never opens (Local_LobbySelect, Local_LobbyCameraWait, Local_LobbyWait,
-         * TrialTitle): the extra RaceView pages. Right below RaceView0 (101), so the scene's opened-id range
-         * (scene+0x20 / +0x24, widened by openPage) grows only by these.
+         * Page ids for the extra RaceView pages: online, local-wireless and trial pages (WiFi_Select2P 63 ..
+         * TrialTitle 100), taken from the top down where the UI manager has no page. Run 18: id 97 already
+         * had one in a race (pages can outlive their scene), so the id is picked per race. The scene closes
+         * by id range only pages it owns (8B3B3C), so a lower id is safe.
          */
-        constexpr u32 SpareId = 97;
+        constexpr u32 SpareFirst = 63, SpareLast = 100;
         constexpr s32 MaxViews = 4;
         constexpr s32 ListCap = 5 + MaxViews;
         constexpr u8 NotDrawn = 0xFF;
@@ -32,6 +33,8 @@ namespace mk8p::hud {
         bool s_RealShown[MaxViews] = {};
         bool s_HidReal[MaxViews] = {};
         s32 s_ShowArg[MaxViews] = {};
+        u32 s_ExtraId[MaxViews] = {};          /* page id of view v's extra page, 0 = none */
+        u8* s_ExtraPage[MaxViews] = {};
         s32 s_Creating = -1;
         s32 s_SavedKind = 0;
         u32 s_Logged = 0;
@@ -60,7 +63,14 @@ namespace mk8p::hud {
             return At<u8*>(mgr, 0x40) + id;
         }
 
-        /* The view a RaceView page (real 0x65+v or extra SpareId+v) belongs to, else -1. */
+        /* View v's extra page if it is still the one this race opened (else nullptr). */
+        u8* ExtraPage(u8* mgr, s32 v) {
+            if (s_ExtraId[v] == 0 || s_ExtraPage[v] == nullptr)
+                return nullptr;
+            return PageById(mgr, s_ExtraId[v]) == s_ExtraPage[v] ? s_ExtraPage[v] : nullptr;
+        }
+
+        /* The view a real RaceView page (0x65+v) belongs to, else -1. */
         s32 RealView(u8* page) {
             u32 id = At<u32>(page, game::PageId);
             return id >= game::RaceViewPageId && id < game::RaceViewPageId + MaxViews ? id - game::RaceViewPageId : -1;
@@ -73,6 +83,8 @@ namespace mk8p::hud {
             s_ListIndex[v] = -1;
             s_RealShown[v] = false;
             s_HidReal[v] = false;
+            s_ExtraId[v] = 0;
+            s_ExtraPage[v] = nullptr;
         }
         s_Logged = 0;
         if (!On() || racePage == nullptr)
@@ -136,35 +148,54 @@ namespace mk8p::hud {
         if (reg == nullptr || mgr == nullptr)
             return;
         auto open = Fn<void (*)(u8*, s32*, s32)>(game::UiOpenPage);
+        u32 next = SpareLast, taken = 0;
         for (s32 v = 0; v < MaxViews; v++) {
             if (s_ViewObj[v] == nullptr)
                 continue;
-            u32 rid = game::RaceViewPageId + v, sid = SpareId + v;
+            u32 rid = game::RaceViewPageId + v;
             u8* real = PageById(mgr, rid);
-            if (real == nullptr || sid >= At<u32>(mgr, 0x28) || PageById(mgr, sid) != nullptr) {
-                LOG("hud58: can't add player %d's HUD (real page %p, spare page %p)", v + 5, real, PageById(mgr, sid));
+            u32 sid = 0;
+            while (next >= SpareFirst) {
+                u32 id = next--;
+                if (id < At<u32>(mgr, 0x28) && PageById(mgr, id) == nullptr && DrawTable(mgr, id) != nullptr) {
+                    sid = id;
+                    break;
+                }
+                taken++;
+            }
+            if (real == nullptr || sid == 0) {
+                LOG("hud58: can't add player %d's HUD (real page %p, no free page id in %u..%u)", v + 5, real,
+                    SpareFirst, SpareLast);
                 continue;
             }
             At<u64>(reg, 8 + sid * 8) = At<u64>(reg, 8 + rid * 8);
             At<u64>(reg, 0x448 + sid * 8) = At<u64>(reg, 0x448 + rid * 8);
+            s_ExtraId[v] = sid;   /* BeforeCreate matches the new page by it */
             s32 id = static_cast<s32>(sid);
             open(scene, &id, real[game::PageLayer]);
             u8* extra = PageById(mgr, sid);
-            u8* t = DrawTable(mgr, sid);
-            if (extra != nullptr && t != nullptr)
-                *t = NotDrawn;   /* drawn only when PerFrame says so */
-            LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, shown %d)", v + 5, extra, sid,
-                real[game::PageLayer], v + 1, real, s_RealShown[v]);
-            if (extra != nullptr && s_RealShown[v])
+            s_ExtraPage[v] = extra;
+            if (extra == nullptr) {
+                s_ExtraId[v] = 0;
+                LOG("hud58: opening page %u for player %d's HUD gave nothing", sid, v + 5);
+                continue;
+            }
+            *DrawTable(mgr, sid) = NotDrawn;   /* drawn only when PerFrame says so */
+            LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, shown %d; %u ids skipped)",
+                v + 5, extra, sid, real[game::PageLayer], v + 1, real, s_RealShown[v], taken);
+            if (s_RealShown[v])
                 Fn<void (*)(u8*, s32)>(game::PageShow)(extra, s_ShowArg[v]);
         }
     }
 
     s32 BeforeCreate(u8* page) {
         u32 id = At<u32>(page, game::PageId);
-        if (id < SpareId || id >= SpareId + MaxViews || s_ViewObj[id - SpareId] == nullptr)
+        s32 v = -1;
+        for (s32 i = 0; i < MaxViews; i++)
+            if (s_ExtraId[i] != 0 && s_ExtraId[i] == id && s_ViewObj[i] != nullptr)
+                v = i;
+        if (v < 0)
             return -1;
-        s32 v = static_cast<s32>(id - SpareId);
         s_SavedKind = At<s32>(page, game::PageKind);
         At<s32>(page, game::PageKind) = static_cast<s32>(game::RaceViewPageId) + v;
         s_Creating = v;
@@ -189,7 +220,7 @@ namespace mk8p::hud {
             return;
         s_RealShown[v] = true;
         s_ShowArg[v] = arg;
-        u8* extra = PageById(Manager(), SpareId + v);
+        u8* extra = ExtraPage(Manager(), v);
         if (extra != nullptr)
             Fn<void (*)(u8*, s32)>(game::PageShow)(extra, arg);
         if (s_Logged++ < 16)
@@ -202,7 +233,7 @@ namespace mk8p::hud {
             return;
         s_RealShown[v] = false;
         s_HidReal[v] = false;
-        u8* extra = PageById(Manager(), SpareId + v);
+        u8* extra = ExtraPage(Manager(), v);
         if (extra != nullptr)
             Fn<void (*)(u8*, s32)>(game::PageHide)(extra, arg);
         if (s_Logged++ < 16)
@@ -213,9 +244,9 @@ namespace mk8p::hud {
         if (v < 0 || v >= MaxViews || s_ViewObj[v] == nullptr || !On())
             return false;
         u8* mgr = Manager();
-        u32 rid = game::RaceViewPageId + v, sid = SpareId + v;
+        u32 rid = game::RaceViewPageId + v, sid = s_ExtraId[v];
         u8* real = PageById(mgr, rid);
-        u8* extra = PageById(mgr, sid);
+        u8* extra = ExtraPage(mgr, v);
         u8* tr = DrawTable(mgr, rid);
         u8* te = DrawTable(mgr, sid);
         if (real == nullptr || extra == nullptr || tr == nullptr || te == nullptr)
@@ -237,5 +268,55 @@ namespace mk8p::hud {
         }
         *te = wantExtra ? extra[game::PageLayer] : NotDrawn;
         return true;
+    }
+
+    void GridDividers(s32 cols, s32 players) {
+        static u8* s_Pane = nullptr;
+        static u8* s_PanePage = nullptr;
+        static bool s_Movable = false;
+        static f32 s_FullH = 0.0f;   /* the line's original height = the screen height in layout units */
+        if (cols != 3)
+            return;
+        u8* mgr = Manager();
+        u8* page = PageById(mgr, game::RacePageId);
+        if (page == nullptr)
+            page = PageById(mgr, game::RacePageIdAlt);
+        if (page == nullptr || At<u8*>(page, game::RacePageRoot) == nullptr)
+            return;
+        /* Looked up every frame: a later race's page may reuse this one's address. */
+        struct SafeString { uintptr_t vtable; const char* str; } name {
+            *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, "P_Partition_x" };
+        u8* pane = Fn<u8* (*)(u8*, SafeString*)>(game::FindPane)(At<u8*>(page, game::RacePageRoot) + 0x30, &name);
+        if (pane == nullptr)
+            return;
+        if (page != s_PanePage || pane != s_Pane) {
+            s_PanePage = page;
+            s_Pane = pane;
+            f32* t = reinterpret_cast<f32*>(pane + game::PaneTranslate);
+            f32* sz = reinterpret_cast<f32*>(pane + game::PaneSize);
+            /* Only resize what looks like a vertical line through the screen centre (checks the offsets). */
+            s_Movable = t[0] > -2.0f && t[0] < 2.0f && t[1] > -2.0f && t[1] < 2.0f && sz[0] > 0.0f && sz[0] < 40.0f &&
+                        sz[1] > 300.0f && sz[1] < 2200.0f;
+            s_FullH = sz[1];
+            LOG("grid58: divider P_Partition_x %p: translate (%d,%d) size (%d,%d) x1000, flags %02x -> %s", pane,
+                static_cast<s32>(t[0] * 1000.0f), static_cast<s32>(t[1] * 1000.0f), static_cast<s32>(sz[0] * 1000.0f),
+                static_cast<s32>(sz[1] * 1000.0f), pane[game::PaneFlags],
+                players == 5 && s_Movable ? "spare-cell filler" : "hidden");
+        }
+        if (s_Pane == nullptr)
+            return;
+        if (players == 5 && s_Movable) {
+            /* Layout units, from the screen centre, y up. */
+            f32* t = reinterpret_cast<f32*>(s_Pane + game::PaneTranslate);
+            f32* sz = reinterpret_cast<f32*>(s_Pane + game::PaneSize);
+            f32 fullW = s_FullH * 16.0f / 9.0f;
+            t[0] = fullW / 3.0f;            /* centre of the right column */
+            t[1] = -s_FullH / 4.0f;         /* centre of the bottom row */
+            sz[0] = fullW / 3.0f;
+            sz[1] = s_FullH / 2.0f;
+            s_Pane[game::PaneFlags] |= 1;
+        } else {
+            s_Pane[game::PaneFlags] &= ~1;
+        }
     }
 }

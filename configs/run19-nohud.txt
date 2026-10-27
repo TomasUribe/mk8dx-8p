@@ -1,0 +1,22 @@
+# run 19 fallback (0.9.3): run 19 without hud58, if the race crashes at start
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+p5=yoshi
+blank58
+grid58
+frametrace

@@ -1,0 +1,23 @@
+# run 19 (0.9.3): run 18 with the HUD page fix, the 3-column divider moved to the spare cell, frametrace windows after each Plus
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+p5=yoshi
+blank58
+hud58
+grid58
+frametrace
