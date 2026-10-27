@@ -19,7 +19,7 @@ namespace mk8p::ftrace {
             u16 draws;      /* shown frames */
             u16 value;
         };
-        constexpr u32 Cap = 768;   /* ~70 frames at ~11 events a frame */
+        constexpr u32 Cap = 1024;   /* ~60 frames at ~15 events a frame */
         constexpr u32 MaxThreads = 8;
         constexpr u32 PauseFrames = 30;   /* shown frames without a race frame */
 
@@ -168,6 +168,17 @@ namespace mk8p::ftrace {
     void OnFrameCalc(u8* sys) {
         s_Counts.frameCalcs++;
         Record(FrameCalc, sys != nullptr ? sys[game::FrameCounter] : 0xFFFF);
+        if (sys != nullptr) {
+            Record(SysFlags, *reinterpret_cast<u32*>(sys + 0x1B8) & 0xFFFF);
+            u32 n = *reinterpret_cast<u32*>(sys + 0x30);
+            u8** renderers = *reinterpret_cast<u8***>(sys + 0x38);
+            if (renderers != nullptr && n > 0 && n <= 8) {
+                if (renderers[0] != nullptr)
+                    Record(RenderFlags0, *reinterpret_cast<u32*>(renderers[0] + 0xCB0) & 0xFFFF);
+                if (n > 1 && renderers[1] != nullptr)
+                    Record(RenderFlags1, *reinterpret_cast<u32*>(renderers[1] + 0xCB0) & 0xFFFF);
+            }
+        }
         u8* l = share::TraceLayer();
         if (l != nullptr)
             Record(LayerState, l[game::LayerFlags] | static_cast<u32>(l[0x82]) << 8);

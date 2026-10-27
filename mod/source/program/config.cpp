@@ -66,6 +66,7 @@ namespace mk8p::config {
             else if (tok == "hud58") s_Flags.hud58 = true;
             else if (tok == "grid58") s_Flags.grid58 = true;
             else if (tok == "vpad58") s_Flags.vpad58 = true;
+            else if (tok == "selprobe") s_Flags.selprobe = true;
             else if (tok == "randpicks58") { s_Flags.randpicks58 = true; picks::SetRandom(true); }
             else if (tok == "vmirror58") s_Flags.vmirror58 = true;
             else if (tok == "steady58") s_Flags.steady58 = true;

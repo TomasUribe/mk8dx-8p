@@ -1,5 +1,17 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.9.10 probes for the next run; research notes
+
+- Looked for a split-mode frame throttle: the 31 non-HUD readers of the view config's split mode only select HUD /
+  camera variants; nothing halves the render rate. The frame manager's flag word (`sys+0x1B8`: bits 0x100 / 0x200 /
+  0x4000 around the draw gate in `666E54`) and the renderers' flags (`+0xCB0`) are the remaining CPU-visible
+  candidates: `frametrace` now records them (events X / Y / Z); `tools/frametrace_flags.py` finds bits that
+  alternate every frame.
+- `selprobe` flag: logs every UI page opened (with the opening code's address), shown and hidden, by name. Page ids /
+  factories of the character and parts screens are in `docs/SELECTION-PLAN.md` with the approaches for selecting
+  characters for players 5-8 (a second pass on CharaS / PartsS looks cheapest; not started).
+- `configs/run22.txt` = run 21 + selprobe + frametrace.
+
 ## 2026-10-27 (no hardware): analysis tool, handoff doc, `rea` looked at
 
 - `tools/analyze_run.py`: one command for a run (log facts, hang detection, with a capture per-cell update rates

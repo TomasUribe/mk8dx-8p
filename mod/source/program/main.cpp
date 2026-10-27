@@ -14,7 +14,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.9.9"
+#define MK8P_VERSION "0.9.10"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -499,9 +499,49 @@ namespace {
         }
     };
 
+    /* selprobe: the UI page id -> name table is the game's own comma separated list (main+EE5434). */
+    const char* UiPageName(s32 id, char (&out)[40]) {
+        const char* p = reinterpret_cast<const char*>(Base() + 0xEE5434);
+        for (s32 i = 0; i < 160 && *p != '\0'; i++) {
+            const char* q = p;
+            while (*q != '\0' && *q != ',')
+                q++;
+            if (i == id) {
+                size_t n = static_cast<size_t>(q - p);
+                n = n < sizeof(out) - 1 ? n : sizeof(out) - 1;
+                std::memcpy(out, p, n);
+                out[n] = '\0';
+                return out;
+            }
+            if (*q == '\0')
+                break;
+            p = q + 1;
+            while (*p == ' ')
+                p++;
+        }
+        std::snprintf(out, sizeof(out), "?");
+        return out;
+    }
+
+    HOOK_DEFINE_TRAMPOLINE(UiOpenPageHook) {
+        static void Callback(u8* scene, s32* id, s32 layer) {
+            if (config::Get().selprobe && id != nullptr) {
+                char nm[40];
+                LOG("ui: open page %d (%s) layer %d from main+%lx", *id, UiPageName(*id, nm), layer,
+                    reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - Base());
+            }
+            Orig(scene, id, layer);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
+            if (config::Get().selprobe) {
+                char nm[40];
+                s32 id = *reinterpret_cast<s32*>(page + game::PageId);
+                LOG("ui: show page %d (%s) arg %d", id, UiPageName(id, nm), arg);
+            }
             hud::OnShow(page, arg);
         }
     };
@@ -509,6 +549,11 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(PageHide) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
+            if (config::Get().selprobe) {
+                char nm[40];
+                s32 id = *reinterpret_cast<s32*>(page + game::PageId);
+                LOG("ui: hide page %d (%s) arg %d", id, UiPageName(id, nm), arg);
+            }
             hud::OnHide(page, arg);
         }
     };
@@ -611,11 +656,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d grid58=%d steady58=%d vpad58=%d vmirror58=%d randpicks58=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d grid58=%d steady58=%d vpad58=%d vmirror58=%d randpicks58=%d selprobe=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58, f.grid58, f.steady58, f.vpad58, f.vmirror58, f.randpicks58);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58, f.grid58, f.steady58, f.vpad58, f.vmirror58, f.randpicks58, f.selprobe);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -667,9 +712,13 @@ namespace {
             RaceUiSetup::InstallAtOffset(game::RaceUiSetup.offset);
             RaceViewCreate::InstallAtOffset(game::RaceViewCreate.offset);
             ViewSlot::InstallAtOffset(game::ViewSlot.offset);
+        }
+        if ((f.hud58 && f.views58) || f.selprobe) {
             PageShow::InstallAtOffset(game::PageShow.offset);
             PageHide::InstallAtOffset(game::PageHide.offset);
         }
+        if (f.selprobe)
+            UiOpenPageHook::InstallAtOffset(game::UiOpenPage.offset);
         if (f.frametrace) {
             CalcFrame::InstallAtOffset(game::CalcFrame.offset);
             FrameCalc::InstallAtOffset(game::FrameCalc.offset);

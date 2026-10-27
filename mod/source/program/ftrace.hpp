@@ -25,6 +25,9 @@ namespace mk8p::ftrace {
         DrawGate    = 'D',  /* gsys draw gate, value = drawn */
         Clip        = 'L',  /* ClipMgr::calc */
         Toggle      = 'P',  /* Minus / Plus on controllers 5-8 */
+        SysFlags    = 'X',  /* after the frame calc: gsys sys+0x1B8 flag word, low 16 bits (bits 0x100 / 0x200 / 0x4000: frame-in-flight?) */
+        RenderFlags0 = 'Y', /* renderer 0's flags (+0xCB0), low 16 bits */
+        RenderFlags1 = 'Z', /* renderer 1's flags */
         LayerState  = 'V',  /* after the frame calc: slot 0's 3D layer flags (+0x78) | draw-list bits (+0x82) << 8 */
     };
 

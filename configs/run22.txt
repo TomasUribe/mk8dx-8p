@@ -1,0 +1,26 @@
+# run 22 (0.9.10): run 21 plus two probes: selprobe (every UI page opened / shown / hidden, to map the character / kart select flow) and frametrace with the frame flag words (is there a CPU-visible every-other-frame signal?)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+blank58
+hud58
+grid58
+steady58
+vpad58
+randpicks58
+selprobe
+frametrace
