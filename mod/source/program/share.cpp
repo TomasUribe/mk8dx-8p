@@ -1,0 +1,231 @@
+#include "share.hpp"
+
+#include "config.hpp"
+#include "game.hpp"
+#include "sd_log.hpp"
+#include "lib.hpp"
+
+#include <cstring>
+
+namespace mk8p::share {
+    namespace {
+        template<typename T>
+        T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
+
+        uintptr_t Base() { return exl::util::modules::GetTargetStart(); }
+
+        f32* Rect(u8* re, s32 idx) { return reinterpret_cast<f32*>(re + game::ReRects + idx * 0x10); }
+        u8* Slot(u8* re, s32 v) { return re + game::ReSlots + v * game::ReSlotSize; }
+        u8* CamEntry(u8* mgr, s32 k) { return mgr + game::CamMgrTable + k * game::CamMgrTableStride; }
+
+        u8* CameraMgr() {
+            u8* scene = reinterpret_cast<u8* (*)()>(Base() + game::GetCameraScene)();
+            return scene != nullptr ? At<u8*>(scene, game::CameraSceneMgr) : nullptr;
+        }
+
+        /* Shown frames, counted on the draw side and read by the calc. */
+        volatile u32 s_Draws = 0;
+        u32 s_DrawsAtCam = 0;     /* shown-frame count the last camera update used */
+        u32 s_CamHalf = 0;        /* half the last camera update applied (1 = right, player v+5) */
+        u32 s_Mismatch = 0;       /* rect half != camera half within a frame (see BeforeSyncCameras) */
+        bool s_OwnBind = false;
+        u8* s_ViewCfg = nullptr;
+
+        s32 Extra() {
+            s32 e = config::g_RequestedPlayers - 4;
+            return e < 0 ? 0 : (e > 4 ? 4 : e);
+        }
+
+        bool On() {
+            const auto& f = config::Get();
+            return f.views58 || f.bind58;
+        }
+
+        u32 Flip() { return config::Get().flip58 ? 1u : 0u; }
+
+        /* Kart k's camera as bindViews would pick it (the alternate one when its flag is set). */
+        u8* KartCamera(u8* mgr, s32 k, bool& active) {
+            u8* e = CamEntry(mgr, k);
+            u8* a = At<u8*>(e, 0x0);
+            u8* flag = At<u8*>(e, 0x18);
+            active = a != nullptr && (a - 8)[game::KartCamActive] != 0;
+            return (flag != nullptr && *flag != 0) ? At<u8*>(e, 0x8) : a;
+        }
+
+        /* Quadrant q (rect 4..7) of the full-screen rect, whole or its left half. Same coordinates as
+         * the game's rect table (3C9E30): 4 {0,h/2,w/2,h}, 5 {w/2,h/2,w,h}, 6 {0,0,w/2,h/2}, 7 {w/2,0,w,h/2}. */
+        void Quadrant(u8* re, s32 r, bool half, f32 (&out)[4]) {
+            f32* full = Rect(re, 1);
+            f32 w = full[2] - full[0], h = full[3] - full[1];
+            f32 x0 = full[0] + ((r == 5 || r == 7) ? w * 0.5f : 0.0f);
+            f32 y0 = full[1] + ((r == 4 || r == 5) ? h * 0.5f : 0.0f);
+            out[0] = x0;
+            out[1] = y0;
+            out[2] = x0 + (half ? w * 0.25f : w * 0.5f);
+            out[3] = y0 + h * 0.5f;
+        }
+
+        void SetLayerRect(u8* layer, const f32 (&r)[4], f32 sc) {
+            At<f32>(layer, game::LayerRect + 0x0) = sc * r[0];
+            At<f32>(layer, game::LayerRect + 0x4) = sc * r[1];
+            At<f32>(layer, game::LayerRect + 0x8) = sc * r[2];
+            At<f32>(layer, game::LayerRect + 0xC) = sc * r[3];
+        }
+
+        u8* Layer(u8* re, ptrdiff_t list, s32 index) {
+            if (index < 0 || index >= At<s32>(re, list))
+                return nullptr;
+            return At<u8**>(re, list + 8)[index];
+        }
+    }
+
+    void OnDrawTV() { s_Draws = s_Draws + 1; }
+    u32 ShownFrames() { return s_Draws; }
+    bool InOwnBind() { return s_OwnBind; }
+    u32 LastCameraHalf() { return s_CamHalf; }
+    u32 Mismatches() { return s_Mismatch; }
+    void SetViewConfig(u8* cfg) { s_ViewCfg = cfg; }
+
+    bool Shared(s32 v) { return On() && v >= 0 && v < Extra(); }
+
+    void BeforeApplyLayout(u8* re) {
+        if (!On() || re == nullptr)
+            return;
+        /* Idempotent: every quadrant rect is rebuilt from the full-screen rect, whole or halved. */
+        f32 q[4];
+        for (s32 r = 4; r <= 7; r++) {
+            Quadrant(re, r, false, q);
+            std::memcpy(Rect(re, r), q, sizeof(q));
+        }
+        for (s32 v = 0; v < 4; v++) {
+            s32 r = At<s32>(Slot(re, v), 0x14);
+            if (r < 4 || r > 7 || !Shared(v))
+                continue;
+            Quadrant(re, r, true, q);
+            std::memcpy(Rect(re, r), q, sizeof(q));
+        }
+    }
+
+    /*
+     * Run 10: writing a layer's rect here, with the half taken from the shown-frame count, makes both
+     * halves of a quadrant live. The 3D layer takes the half of this frame; the HUD (2D layer) stays in
+     * the left half (player v+1's), except with `hudalt`.
+     */
+    void BeforeSyncCameras(u8* re) {
+        if (!On() || re == nullptr || Extra() == 0)
+            return;
+        u32 draws = s_Draws;
+        u32 half = draws & 1;
+        const auto& f = config::Get();
+        f32 sc = At<f32>(re, game::ReScale);
+        bool any = false;
+        for (s32 v = 0; v < Extra(); v++) {
+            u8* slot = Slot(re, v);
+            s32 r = At<s32>(slot, 0x14);
+            if (r < 4 || r > 7)
+                continue;   /* not the 4-way race layout */
+            u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
+            if (l3 == nullptr)
+                continue;
+            any = true;
+            f32 rc[4];
+            Quadrant(re, r, true, rc);
+            if (half) {
+                f32 w = rc[2] - rc[0];
+                rc[0] += w;
+                rc[2] += w;
+            }
+            SetLayerRect(l3, rc, sc);
+            u8* vb = At<u8*>(l3, game::LayerViewBlock);
+            if (vb != nullptr) {
+                At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
+                vb[0x8] = 1;
+            }
+            if (f.hudalt) {
+                u8* l2 = Layer(re, game::ReLayers2D, At<s32>(slot, 8));
+                if (l2 != nullptr)
+                    SetLayerRect(l2, rc, sc);
+            }
+        }
+        /* With share the camera update latched its own count; count frames where they disagree. */
+        if (any && f.views58 && draws != s_DrawsAtCam)
+            s_Mismatch++;
+    }
+
+    /*
+     * CameraMgr::calc (C8B60) has copied each view's bound kart camera into the view's output camera
+     * (C8D1C -> C9568 for kart cameras: position, look-at, up, fovy; no blending) and updated its view
+     * matrix. On right-half frames the same is done again for every shared view with kart v+4's camera.
+     */
+    void AfterCameraCalc(u8* mgr) {
+        const auto& f = config::Get();
+        if (!f.views58 || mgr == nullptr || Extra() == 0)
+            return;
+        s_DrawsAtCam = s_Draws;
+        s_CamHalf = (s_DrawsAtCam & 1) ^ Flip();
+        if (s_CamHalf == 0)
+            return;
+        auto apply = reinterpret_cast<void (*)(u8*, u32, u8*)>(Base() + game::CamApplyView);
+        u8** cams = At<u8**>(mgr, game::CamMgrViewCams);
+        for (s32 v = 0; v < Extra(); v++) {
+            bool active = false;
+            u8* cam = KartCamera(mgr, v + 4, active);
+            if (cam == nullptr || !active) {
+                static u32 s_Warned = 0;
+                if ((s_Warned & (1u << v)) == 0) {
+                    s_Warned |= 1u << v;
+                    LOG("share: kart %d has no active camera (%p); view %d keeps player %d (needs human58 or cam58)",
+                        v + 4, cam, v, v + 1);
+                }
+                continue;
+            }
+            apply(mgr, static_cast<u32>(v), cam);
+            u8* out = cams != nullptr ? cams[v] : nullptr;
+            if (out != nullptr) {
+                auto update = reinterpret_cast<void (*)(u8*, u8*)>(At<uintptr_t*>(out, 0)[0x20 / 8]);
+                update(out, out + 8);
+                At<u32>(mgr, game::CamMgrViewDirty + v * 4) &= ~1u;
+            }
+        }
+    }
+
+    void BeforeRaceFrame() {
+        const auto& f = config::Get();
+        if (!On() || Extra() == 0)
+            return;
+        u32 half = (s_Draws & 1) ^ Flip();
+
+        /* Fallback (run 12's method): rebind every frame, kart v+4's camera entry standing in for v's. */
+        if (f.bind58 && !f.views58) {
+            u8* mgr = CameraMgr();
+            if (mgr != nullptr) {
+                u8 saved[4][game::CamMgrTableStride];
+                s32 swapped = 0;
+                if (half) {
+                    for (s32 v = 0; v < Extra(); v++) {
+                        bool active = false;
+                        if (KartCamera(mgr, v + 4, active) == nullptr || !active)
+                            break;
+                        std::memcpy(saved[v], CamEntry(mgr, v), game::CamMgrTableStride);
+                        std::memcpy(CamEntry(mgr, v), CamEntry(mgr, v + 4), game::CamMgrTableStride);
+                        swapped = v + 1;
+                    }
+                }
+                s_OwnBind = true;
+                reinterpret_cast<void (*)(u8*)>(Base() + game::CamBindViews.offset)(mgr);
+                s_OwnBind = false;
+                for (s32 v = 0; v < swapped; v++)
+                    std::memcpy(CamEntry(mgr, v), saved[v], game::CamMgrTableStride);
+            }
+        }
+
+        /* Experiment: the HUD follows the half too (view entry v targets kart v+4 on right-half frames). */
+        if (f.hudalt && s_ViewCfg != nullptr) {
+            for (s32 v = 0; v < Extra(); v++) {
+                u8* e = s_ViewCfg + game::ViewEntries + v * game::ViewEntrySize;
+                if (At<s32>(e, game::ViewEntryKind) == 1)
+                    At<s32>(e, game::ViewEntryTarget) = half ? v + 4 : v;
+            }
+        }
+    }
+}

@@ -94,9 +94,35 @@ for both draws.
   between kart i (left half) and kart i+4 (right half) per shown frame costs
   no more GPU time than 4 players and gives every one of 8 views ~30 new
   pictures a second.
-- Camera switching per frame, first try (`share4`, run 12): rebind view 4
-  with `bindViews` every logic frame, kart 5's camera standing in for kart 4's
-  on right-half frames.
+- Camera switching per frame, first try (`share4`, 0.6.0, never run): rebind
+  view 4 with `bindViews` every logic frame, kart 5's camera standing in for
+  kart 4's on right-half frames.
+
+## 0.7.0: `views58` (all four quadrants)
+
+Static RE (2026-10-27, no hardware): `CameraMgr::calc` (`C8B60`) copies each
+view's bound kart camera (position, look-at, up, fovy) into the view's own
+output camera every logic frame, without blending (`C8D1C` / `C9568`). So a
+view can show a different kart camera on any frame by applying that camera
+again right after `CameraMgr::calc`.
+
+- Pairing: quadrant v = player v+1 (kart v, left half) and player v+5
+  (kart v+4, right half), for v < number of extra players. Other quadrants
+  stay whole. (The official 8P grid has players 1–4 on top and 5–8 below; the
+  same mechanism can do that by giving slot v the rects "top row column v" /
+  "bottom row column v" once players 5–8 have their own HUD.)
+- Layout: at `applyLayout` the shared quadrants' rects become their left
+  halves, so the game itself fits 3D view and HUD (player v+1's) into it.
+- Per frame: `syncCameras` hook puts each shared slot's 3D layer into the
+  left or right half from the shown-frame count (run 10's proven pacing);
+  `CameraMgr::calc` hook applies kart v+4's camera (alternate camera when its
+  flag is set, as `bindViews` picks) on right-half frames. A counter logs
+  frames where the two disagree; `flip58` swaps the camera side.
+- Fallback `bind58`: run 12's per-frame `bindViews` method for all quadrants.
+- HUD for players 5–8: not yet. `hudalt` tries alternating the quadrant's 2D
+  layer rect and view-entry target with the half (HUD widgets keep per-view
+  state, so this may flicker); the proper fix is a second HUD instance per
+  shared quadrant (RE of the race HUD pages `RaceView0..3` / `rc_RaceView_4P`).
 
 ## Steps
 

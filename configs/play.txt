@@ -1,4 +1,5 @@
-# everyday setup: 5-8 players drive CPU karts 5-8 with players 1-4's characters and karts, light logging
+# everyday setup (proven in runs 6-11): players 5-8 drive karts 5-8 with controllers 5-8,
+# with players 1-4's characters and karts, player kart stats and items; 4 screens; light logging
 unlock
 split4
 cap4
@@ -6,4 +7,6 @@ npad8
 keep58
 drive58
 copypicks
+human58
+items58
 crashlog

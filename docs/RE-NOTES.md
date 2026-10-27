@@ -132,7 +132,7 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 | `3C6A20` | `RenderEngine::draw_`: iterates the layer renderer's **14** fixed slots | proven |
 | `3C9E30` | rect table `re+0xA38`, 13 × `{x0,y0,x1,y1}`: 1 full, 2/3 left/right half, 4 `{0,h/2,w/2,h}`, 5 `{w/2,h/2,w,h}`, 6 `{0,0,w/2,h/2}`, 7 `{w/2,0,w,h/2}`, 8–11 offset by constants | proven |
 | `3CBD94` | `setupViews`: view config → 4 screen slots `re+0x9BC` (0x20 each: entry, 3D layer, 2D layer, 3D id, 2D id, rect idx `+0x14`, flags `+0x18`); layout `re+0xBD8` | proven |
-| `3CD194` | `applyLayout`: `layer.rect (+0x30) = re+0xBDC (scale) * rect[slot.rect]`, view block (`layer+0x70`) aspect `+0xB0`, dirty `+0x8`; same rect for the slot's 2D (HUD) layer + HUD scale tables `133EB0C/14` | proven |
+| `3CD194` | `applyLayout`: `layer.rect (+0x30) = re+0xBDC (scale) * rect[slot.rect]`, view block (`layer+0x70`) aspect `+0xB0`, dirty `+0x8`; same rect for the slot's 2D (HUD) layer (`re->[0xC0][slot+0x08]`, count `re+0xB8`) + its 2D projection from the layout's HUD scale tables `133EB0C/14` (`3CE73C`); slot flags `+0x18` 3D on, `+0x19` 2D on, `+0x1A` | proven |
 | `3CC218` | per frame: `layer.ctx (+0x68) = re+0x958[entry]`, view block `re+0x238+layer*0xC0` ← camera `re+0x978[entry]` (fovy/near/far via vtable `+0x30/+0x28/+0x20`, `+0xB4/+0xB8`) | proven |
 | `665xxx` | gsys layer calc copies `layer.rect` into its context (`ctx+0x370..+0x37C` x, y, w, h) each frame | proven |
 | `8AC320` | view config = `sys+0x7F8`, created by `8ACC24` (0x128 B) | proven |
@@ -146,6 +146,9 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 | `1184E4` | kart camera init (from the kart's virtual `16CF70`): registers `{kartCam+0x8, +0x40, +0x78, &kartCam[0xCA]}` for its kart index (`kartCam+0xB0` → kart, index `+0x40`) | proven |
 | `C8F24` | `CameraMgr::setKartCameras(mgr, kart, rec)`: copies 0x28 B to `mgr+0x3D0 + kart*0x28` (12 entries; only caller `1184E4`) | proven |
 | `C89CC` | `CameraMgr::bindViews(mgr)`: per view v: `target = C8F48(v)`; camera = entry `+0x3D0` (or the alternate `+0x3D8` when `*entry[+0x18]`); new node at `mgr+0x3B0+v*8`, `node+0 = camera`. Callers `13EF00` (KartDirector), `CEDB0`, `3D763C` | proven |
+| `C8B60` | `CameraMgr::calc(mgr)` (vtable, every logic frame): per view v, if its request list (`+0x78 + v*0xD0`, count `+0x80 + v*0xD0`) has a top node, `C8D1C(mgr, v, node->camera)`, else `mgr->[0x60][v] = mgr->[0x68][v] = 0`; then each `mgr->[0x60][v]`: `vtable+0x20(cam, cam+8)` and bit 0 of `mgr+0xAF0 + v*4` cleared | proven |
+| `C8D1C` | `CameraMgr::applyView(mgr, v, camera)`: by `camera+8` type: 0 → `mgr->[0x60][v] = camera+0x10`, `[0x68][v] = camera+0x18`; 1 → `C9568`; 2 → `C9698` | proven |
+| `C9568` | type 1 (kart cameras: `kartCam+0x10` / `+0x48` = 1): copies position / look-at / up (`camera+0xC..+0x2C`) into the view's output camera `mgr+0x5B0 + v*0x60` (`+0x38..`), fovy (`camera+0x30`) into its projection `mgr+0x730 + v*0xC0` (`61BDD0`), and points `mgr->[0x60][v]` / `[0x68][v]` at them. No blending: a view can be switched to another kart camera any frame | proven |
 | `11864C` | kart camera placement (start / respawn, from `16D82C`, `173144`): pose from the kart matrix, `kartCam+0x20` = kart position + offsets, `+0x14` look-at | proven (code), field roles inferred |
 | `3CC218` | `RenderEngine::syncCameras`, called once per drawn frame from `3C495C` | proven (call); rate measured in run 8 |
 | `UnitPosition` | driver unit `+0x2A8` f32 x/y/z (read by `11864C`) | inferred |

@@ -39,13 +39,14 @@ namespace mk8p::config {
             else if (tok == "viewprobe") s_Flags.viewprobe = true;
             else if (tok == "racerprobe") s_Flags.racerprobe = true;
             else if (tok == "copypicks") s_Flags.copypicks = true;
-            else if (tok == "alt4") s_Flags.alt4 = true;
             else if (tok == "camprobe") s_Flags.camprobe = true;
             else if (tok == "cam58") s_Flags.cam58 = true;
             else if (tok == "human58") s_Flags.human58 = true;
             else if (tok == "items58") s_Flags.items58 = true;
-            else if (tok == "share4") s_Flags.share4 = true;
-            else if (tok == "shareflip") s_Flags.shareflip = true;
+            else if (tok == "views58") s_Flags.views58 = true;
+            else if (tok == "bind58") s_Flags.bind58 = true;
+            else if (tok == "hudalt") s_Flags.hudalt = true;
+            else if (tok == "flip58") s_Flags.flip58 = true;
         }
 
         void Parse(const char* text, size_t len) {

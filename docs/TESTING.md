@@ -12,17 +12,31 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
-## Run 12 (0.6.0): players 4 and 5 share the bottom-right quarter
+## Run 12 (0.7.0): screens for players 5-8 (shared quarters)
+
+Quarter i shows player i in its left half and player i+4 in its right half,
+for every player 5-8 in the race (5 players: only player 1's quarter is
+split; 8 players: all four). Players 1-4 keep their HUD in their half;
+players 5-8 have none yet.
 
 1. From the project folder, with the card mounted:
    `scripts/deploy-sd.sh --config configs/run12.txt "/media/$USER/SWITCH SD"`
-2. Same setup: 5 controllers, **5 players**, **VS Race**. Record.
-3. In the race, drive **both** player 4 (controller 4) and player 5
-   (controller 5) for a while; look at the bottom-right quarter:
-   - left half = player 4's kart, right half = player 5's (Funky Kong)?
-     Or the other way round? Or both halves the same?
-   - does either half flicker, jump between the two karts, or look wrong?
+2. As many controllers as you have (5+), pick that many players, **VS Race**.
+   Record.
+3. In the race, drive player 1 and player 5 (and any others) and look at
+   the split quarter(s):
+   - left half = player i's kart, right half = player i+4's? Or swapped?
+     Or both halves the same kart?
+   - does either half flicker, jump between karts, or look wrong?
 4. Quit, power off, card back to the PC.
+
+Variants, if there's time for more than one boot (each: deploy with
+`--config`, same steps):
+- the two players come out on the wrong sides: `configs/run12-flip.txt`
+- both halves show the same kart, or the game crashes: `configs/run12-bind.txt`
+  (the other way of switching cameras)
+- `configs/run12-hud.txt`: also alternates the HUD between the two players
+  of a quarter (experiment; it may flicker or look odd)
 
 ## Run 11 (0.5.5): items for player 5
 

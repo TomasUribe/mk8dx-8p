@@ -57,13 +57,15 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `inputtrace` | in races, log controllers 1–4 and their karts' input |
 | `drive58` | players 5–8 drive CPU karts 5–8 with controllers 5–8 |
 | `copypicks` | players 5–8 get players 1–4's character and kart parts |
-| `view5`, `halfviews`, `alt4` | screen experiments (DESIGN-8VIEWS.md) |
+| `view5`, `halfviews` | screen experiments (DESIGN-8VIEWS.md) |
 | `viewprobe`, `racerprobe` | log the view setup / racer configs |
 | `camprobe` | log which camera each view gets, and camera/kart positions in races |
 | `cam58` | karts 5–8 get an active kart camera like players 1–4 (needed for their views) |
 | `human58` | karts 5–8 are built as human karts: player camera, kart-parts stats |
 | `items58` | players 5–8 use items (item button and stick feed their karts' item owners) |
-| `share4`, `shareflip` | experiment: player 4's quarter shows player 4 (left) and player 5 (right) |
+| `views58` | quarter i shows player i (left half) and player i+4 (right half), for every player 5–8 present |
+| `bind58`, `flip58` | `views58` by per-frame rebinding (fallback) / with the halves swapped |
+| `hudalt` | experiment: a shared quarter's HUD alternates between its two players |
 
 ## How it works
 

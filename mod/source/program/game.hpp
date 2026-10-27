@@ -130,6 +130,7 @@ namespace mk8p::game {
     constexpr ptrdiff_t ReLayout          = 0xBD8;
     constexpr ptrdiff_t ReScale           = 0xBDC;  /* f32 resolution scale applied to rects */
     constexpr ptrdiff_t ReLayers3D        = 0x120;  /* PtrArray of the 3D main layers (Sub0..Sub3) */
+    constexpr ptrdiff_t ReLayers2D        = 0xB8;   /* PtrArray of the 2D (HUD) layers; slot +0x08 indexes it */
     constexpr ptrdiff_t LayerRect         = 0x30;   /* gsys layer: f32 {x0,y0,x1,y1}, copied to its context each frame */
     constexpr ptrdiff_t LayerViewBlock    = 0x70;   /* gsys 3D layer: view block (aspect f32 at +0xB0, dirty u8 at +0x8) */
 
@@ -168,6 +169,19 @@ namespace mk8p::game {
     constexpr ptrdiff_t CamMgrViewNodes   = 0x3B0;
     constexpr ptrdiff_t CamMgrTable       = 0x3D0;
     constexpr ptrdiff_t CamMgrTableStride = 0x28;
+    /*
+     * CameraMgr::calc (vtable method C8B60, every logic frame): for each view v with a bound camera
+     * (top of the list at +0x78 + v*0xD0) C8D1C(mgr, v, camera): kart cameras are type 1 (camera+8), so
+     * C9568 copies position / look-at / up (camera+0xC..+0x2C) and fovy (+0x30) into the view's own output
+     * camera (mgr+0x5B0 + v*0x60, projection mgr+0x730 + v*0xC0) and points mgr->[0x60][v] / [0x68][v]
+     * at them; then each output camera's vtable+0x20 (cam, cam+8) builds its matrix and bit 0 of
+     * mgr+0xAF0 + v*4 is cleared. No blending between cameras.
+     */
+    constexpr Site CamMgrCalc           { "CameraMgr::calc",          0xC8B60,  0xF81E0FF3 };
+    constexpr uintptr_t CamApplyView      = 0xC8D1C;  /* (mgr, view, camera) */
+    constexpr ptrdiff_t CamMgrViewCams    = 0x60;     /* -> camera*[4], the views' output cameras */
+    constexpr ptrdiff_t CamMgrViewProjs   = 0x68;     /* -> projection*[4] */
+    constexpr ptrdiff_t CamMgrViewDirty   = 0xAF0;    /* u32[4] */
     constexpr ptrdiff_t KartCamKart       = 0xB0;   /* kart camera -> its kart (index at +0x40, unit at +0x8) */
     constexpr ptrdiff_t KartCamPoseB      = 0x20;   /* f32 x3 written at placement (11864C): kart pos + offsets */
     constexpr ptrdiff_t UnitPosition      = 0x2A8;  /* driver unit: f32 x, y, z */
@@ -217,7 +231,7 @@ namespace mk8p::game {
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
-        KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput,
+        KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
     };
 
     constexpr u32 InstNop = 0xD503201F;

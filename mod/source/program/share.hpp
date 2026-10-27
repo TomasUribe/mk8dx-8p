@@ -1,0 +1,36 @@
+#pragma once
+
+#include <common.hpp>
+
+/*
+ * Shared quadrants (`views58`): with 5-8 players, quadrant v shows player v+1 (kart v) in its left half
+ * and player v+5 (kart v+4) in its right half, for every v below the number of extra players. The
+ * 4-way split draws every view on every shown frame while the scene changes every other frame (run 11),
+ * so each shared view alternates between the two karts every shown frame: both halves get ~30 new
+ * pictures a second at the 4-player GPU cost. See docs/DESIGN-8VIEWS.md.
+ */
+namespace mk8p::share {
+    /* Once per shown frame (SystemTask::invokeDrawTV). */
+    void OnDrawTV();
+    u32 ShownFrames();
+
+    /* Is render slot / view entry `v` (0-3) shared with player v+5 in this race? */
+    bool Shared(s32 v);
+
+    /* Before applyLayout writes the slot rects: shared quadrants become their left halves (3D and HUD). */
+    void BeforeApplyLayout(u8* re);
+    /* Every logic frame, before syncCameras: shared slots' 3D layers take the half of this frame. */
+    void BeforeSyncCameras(u8* re);
+    /* After the camera manager's per-frame update: right-half frames get kart v+4's camera in view v. */
+    void AfterCameraCalc(u8* camMgr);
+    /* Every race logic frame (KartCalcAI): `bind58` rebinding and `hudalt` view-entry switching. */
+    void BeforeRaceFrame();
+    /* The view configuration (sys+0x7F8), seen when the game fills it for a race (hudalt). */
+    void SetViewConfig(u8* cfg);
+
+    /* Is the mod calling bindViews itself (callers skip logging then)? */
+    bool InOwnBind();
+    /* For camprobe: half used by the last camera update, and frames where camera and rect disagreed. */
+    u32 LastCameraHalf();
+    u32 Mismatches();
+}

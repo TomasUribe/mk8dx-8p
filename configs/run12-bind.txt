@@ -1,0 +1,15 @@
+# run 12 fallback A: same with the per-frame rebinding method (bind58)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+bind58

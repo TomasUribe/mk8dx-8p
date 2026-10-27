@@ -1,0 +1,16 @@
+# run 12 variant: views58 with the two players' halves swapped (if run12 shows them the wrong way round)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+flip58

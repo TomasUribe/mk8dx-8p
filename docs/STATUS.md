@@ -1,5 +1,27 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.7.0 `views58` for all four quadrants
+
+The user has no console access for a while; run 12 (0.6.0, `share4`) was
+never run. Work done statically, verified on the PC only:
+
+- `configs/play.txt` now includes `human58` and `items58` (proven in runs
+  10–11): everyday 5–8 player races give players 5–8 player stats and items.
+- RE: `CameraMgr::calc` (`C8B60`) / `applyView` (`C8D1C`) / `C9568`: each
+  view's bound kart camera is copied into the view's output camera every
+  logic frame, no blending. `applyLayout`'s 2D (HUD) layer list and slot
+  flags documented.
+- `views58` (`share.cpp`) replaces `alt4` / `share4`: quadrant v shows player
+  v+1 (left half, with the HUD) and player v+5 (right half) for every extra
+  player, switching the 3D layer's half per shown frame and the view's camera
+  right after `CameraMgr::calc`. Fallback `bind58` (per-frame `bindViews`),
+  `flip58` (camera side swapped), experiment `hudalt` (HUD alternates too).
+- Build: 31 code sites match, 22 imports, 24 hooks (of 40). Run 12 steps and
+  variants in TESTING.md (`configs/run12*.txt`).
+- Tooling: `tools/xref.py` (callers, data refs, string refs, stores); the
+  extracted v23 exefs now lives on the work drive
+  (`/media/tomas/Crucial/dev/mk8dx-work/v23`), which survives reboots.
+
 ## 2026-10-27: run 11 (0.5.5): **player 5 uses items**; how the 4-way split draws
 
 Evidence: `hardware-runs/20261027-082332/` (local), the user's 113 s capture

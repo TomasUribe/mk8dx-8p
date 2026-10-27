@@ -8,15 +8,13 @@ namespace mk8p::views {
     void AfterViewFill(u8* cfg);
     /* Before the render engine writes slot rects into its layers (halfviews, viewprobe). */
     void BeforeApplyLayout(u8* re);
-    /* Once per race logic frame, before the render engine syncs its 4 cameras (alt4 applies its half). */
+    /* Once per race logic frame, before the render engine syncs its 4 cameras (frame counts, probes). */
     void BeforeSyncCameras(u8* re);
-    /* Once per shown frame, when the TV image is drawn (alt4 pacing). */
-    void OnDrawTV();
     /* Kart camera ctor (cam58): returns the kart's unit if its CPU flag was lowered for the ctor. */
     u8* BeforeKartCamera(u8* kart);
     void AfterKartCamera(u8* cam, u8* kart, u8* unit);
     /* After the camera manager bound a camera to each of the 4 views (camprobe). */
     void AfterBindViews(u8* camMgr, uintptr_t caller);
-    /* Once per race logic frame (camprobe: camera and kart positions about once a second). */
+    /* Once per race logic frame (share's per-frame work; camprobe: positions about once a second). */
     void PerRaceFrame(bool newRace);
 }

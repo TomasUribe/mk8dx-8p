@@ -1,0 +1,16 @@
+# run 12 experiment: views58 plus the HUD alternating between both players of a quadrant (hudalt)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+hudalt

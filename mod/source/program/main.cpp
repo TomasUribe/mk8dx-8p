@@ -6,11 +6,12 @@
 #include "npad.hpp"
 #include "sd_log.hpp"
 #include "racers.hpp"
+#include "share.hpp"
 #include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.6.0"
+#define MK8P_VERSION "0.7.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -398,6 +399,7 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(ApplyLayout) {
         static void Callback(u8* re, u64 flag) {
             views::BeforeApplyLayout(re);
+            share::BeforeApplyLayout(re);
             Orig(re, flag);
         }
     };
@@ -406,15 +408,24 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(RenderSyncCameras) {
         static void Callback(u8* re) {
             views::BeforeSyncCameras(re);
+            share::BeforeSyncCameras(re);
             Orig(re);
         }
     };
 
-    /* Once per shown frame (the 4-way split shows ~30 of the 60 logic frames). */
+    /* Once per shown frame (60/s like the race logic; run 11: views redraw every shown frame). */
     HOOK_DEFINE_TRAMPOLINE(InvokeDrawTV) {
         static u64 Callback(u8* task, u8* ctx) {
-            views::OnDrawTV();
+            share::OnDrawTV();
             return Orig(task, ctx);
+        }
+    };
+
+    /* The camera manager's per-frame update (views58: right-half frames get kart v+4's camera). */
+    HOOK_DEFINE_TRAMPOLINE(CamMgrCalc) {
+        static void Callback(u8* camMgr) {
+            Orig(camMgr);
+            share::AfterCameraCalc(camMgr);
         }
     };
 
@@ -481,11 +492,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "alt4=%d camprobe=%d cam58=%d human58=%d items58=%d share4=%d shareflip=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d hudalt=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.alt4, f.camprobe, f.cam58, f.human58, f.items58, f.share4, f.shareflip);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.hudalt);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -511,18 +522,21 @@ namespace {
 
         if (f.trace)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
-        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.share4)
+        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
-        if (f.view5 || f.viewprobe)
+        if (f.view5 || f.viewprobe || f.hudalt)
             ViewFill::InstallAtOffset(game::ViewFill.offset);
-        if (f.halfviews || f.viewprobe)
+        bool views58 = f.views58 || f.bind58;
+        if (f.halfviews || f.viewprobe || views58)
             ApplyLayout::InstallAtOffset(game::ApplyLayout.offset);
-        if (f.alt4 || f.camprobe || f.share4) {
+        if (f.camprobe || views58) {
             RenderSyncCameras::InstallAtOffset(game::RenderSyncCameras.offset);
             InvokeDrawTV::InstallAtOffset(game::InvokeDrawTV.offset);
         }
+        if (f.views58)
+            CamMgrCalc::InstallAtOffset(game::CamMgrCalc.offset);
         if (f.cam58)
             KartCamCtor::InstallAtOffset(game::KartCamCtor.offset);
         /* Also with items58 alone: kart 0's unit ctor is where a new race drops the last race's units. */
@@ -531,7 +545,7 @@ namespace {
         if (f.items58)
             ItemOwnerInput::InstallAtOffset(game::ItemOwnerInput.offset);
         if (f.camprobe)
-            CamBindViews::InstallAtOffset(game::CamBindViews.offset);
+            CamBindViews::InstallAtOffset(game::CamBindViews.offset);   /* bind58 calls it either way */
         if (f.racerprobe || f.copypicks)
             RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);
         if (f.copypicks) {
