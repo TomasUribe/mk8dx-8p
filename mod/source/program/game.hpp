@@ -36,9 +36,27 @@ namespace mk8p::game {
     /* UI page transition: (this, target page). */
     constexpr Site PageTransition       { "Page::transition",         0x8BA5FC, 0xB940E808 };
 
+    /*
+     * GetFreeController(owner, playerIndex): picks the first controller object (ids 0-3 only)
+     * not held by another player, else returns NULL. Only caller: Player::setState (864FCC),
+     * which then does `strb [ctrl+0x394]` via 7CE99C - the run-1 crash for player 5.
+     */
+    constexpr Site GetFreeController    { "GetFreeController",        0x86A594, 0xAA1F03E9 };
+    /* Returns the global controller manager (its PtrArray of controllers at +0x50). */
+    constexpr Site GetControllerMgr     { "GetControllerMgr",         0x8ACE0C, 0xA9BF7BFD };
+
+    /* Layouts (sead::PtrArray: s32 size, s32 capacity, T** ptrs). */
+    constexpr ptrdiff_t PlayerMgrPlayers  = 0x50;  /* PlayerMgr: 16 players */
+    constexpr ptrdiff_t PlayerController  = 0x200; /* Player: held controller object */
+    constexpr ptrdiff_t PlayerIndex       = 0x48;  /* Player: index in PlayerMgr */
+    constexpr ptrdiff_t CtrlMgrControllers = 0x50; /* controller manager: controller objects */
+    constexpr ptrdiff_t ControllerSlot    = 0x768; /* controller: its id (0-3 in the stock game) */
+    constexpr int MaxPlayers = 16;
+
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
+        GetFreeController, GetControllerMgr,
     };
 
     constexpr u32 InstNop = 0xD503201F;

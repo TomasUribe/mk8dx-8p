@@ -14,6 +14,9 @@ namespace mk8p::config {
         bool unlock = false;   /* skip the "Switch 2 only" dialog for 5-8 players */
         bool split4 = false;   /* give 5-8 players the 4-way split setup the game uses for 3-4 */
         bool trace = false;    /* log menu events, page transitions, controller applet calls */
+        bool ctrlfix = false;  /* GetFreeController searches every controller object, not just ids 0-3 */
+        bool share = false;    /* if none is free, share one instead of returning NULL (crash) */
+        bool crashlog = false; /* write the exception context to log.txt when the game crashes */
     };
 
     const Flags& Get();

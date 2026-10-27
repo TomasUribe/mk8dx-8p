@@ -6,10 +6,14 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.1.0-m1"
+#define MK8P_VERSION "0.1.1-m1"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
+}
+
+namespace nn::os::detail {
+    void UserExceptionHandler();
 }
 
 namespace nn::hid {
@@ -98,14 +102,101 @@ namespace {
         }
     };
 
+    /* ---- controller assignment (run 1: player 5 got NULL here) ---- */
+
+    template<typename T>
+    T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
+
+    u8* ControllerMgr() {
+        return reinterpret_cast<u8* (*)()>(Base() + game::GetControllerMgr.offset)();
+    }
+
+    void DumpControllerMgr(u8* mgr) {
+        s32 n = At<s32>(mgr, game::CtrlMgrControllers);
+        s32 cap = At<s32>(mgr, game::CtrlMgrControllers + 4);
+        u8** ctrls = At<u8**>(mgr, game::CtrlMgrControllers + 8);
+        LOG("controller manager %p: %d controller objects (capacity %d)", mgr, n, cap);
+        for (s32 i = 0; i < n && i < 32; i++) {
+            u8* c = ctrls[i];
+            LOG("  ctrl[%d] = %p id=%d vtable=main+%lx", i, c, c ? At<s32>(c, game::ControllerSlot) : -99,
+                c ? Off(At<void*>(c, 0)) : 0);
+        }
+    }
+
+    HOOK_DEFINE_REPLACE(GetFreeController) {
+        static u8* Callback(u8* owner, s32 self) {
+            u8* mgr = ControllerMgr();
+            if (mgr == nullptr) {
+                LOG("GetFreeController(player %d): no controller manager", self);
+                return nullptr;
+            }
+            static bool s_Dumped = false;
+            if (!s_Dumped) {
+                s_Dumped = true;
+                DumpControllerMgr(mgr);
+            }
+            s32 n = std::min(At<s32>(mgr, game::CtrlMgrControllers), 32);
+            u8** ctrls = At<u8**>(mgr, game::CtrlMgrControllers + 8);
+            u8** players = At<u8**>(owner, game::PlayerMgrPlayers + 8);
+
+            for (s32 id = 0; id < n; id++) {
+                bool taken = false;
+                for (s32 i = 0; i < game::MaxPlayers && !taken; i++) {
+                    if (i == self || players[i] == nullptr)
+                        continue;
+                    u8* held = At<u8*>(players[i], game::PlayerController);
+                    taken = held != nullptr && At<s32>(held, game::ControllerSlot) == id;
+                }
+                if (!taken) {
+                    LOG("GetFreeController(player %d) -> ctrl[%d] %p", self, id, ctrls[id]);
+                    return ctrls[id];
+                }
+            }
+            if (config::Get().share && n > 0) {
+                s32 id = self % n;
+                LOG("GetFreeController(player %d): all %d taken, SHARING ctrl[%d] %p", self, n, id, ctrls[id]);
+                return ctrls[id];
+            }
+            LOG("GetFreeController(player %d): all %d taken, returning NULL (game will crash)", self, n);
+            return nullptr;
+        }
+    };
+
+    /* ---- crash logger ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(UserExceptionHandler) {
+        static void Callback() {
+            u64 ctx = 0;
+            svcGetInfo(&ctx, InfoType_UserExceptionContextAddress, CUR_PROCESS_HANDLE, 0);
+            const auto& mainInfo = exl::util::GetMainModuleInfo();
+            uintptr_t lo = mainInfo.m_Total.m_Start, hi = lo + mainInfo.m_Total.m_Size;
+            LOG("!!! user exception; context at %p, main at %p", reinterpret_cast<void*>(ctx), reinterpret_cast<void*>(lo));
+            if (ctx != 0) {
+                /* Raw dump: x0-x8, lr, sp, pc, then pstate/afsr0/afsr1/esr and far (mesosphere layout, unverified). */
+                auto v = reinterpret_cast<const u64*>(ctx);
+                for (int i = 0; i < 0x80 / 8; i++) {
+                    u64 x = v[i];
+                    if (x >= lo && x < hi)
+                        LOG("  ctx+%02x: %016lx  (main+%lx)", i * 8, x, x - lo);
+                    else
+                        LOG("  ctx+%02x: %016lx", i * 8, x);
+                }
+            }
+            Orig();
+        }
+    };
+
     /* ---- startup ---- */
 
     void OnFsReady() {
         bool logOpen = sdlog::Open();
         bool hadConfig = config::Load();
         const auto& f = config::Get();
-        LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d", logOpen ? "open" : "FAILED",
-            hadConfig ? "read" : "missing (defaults written)", f.unlock, f.split4, f.trace);
+        LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d",
+            logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
+            f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog);
+        if (f.crashlog)
+            UserExceptionHandler::InstallAtFuncPtr(nn::os::detail::UserExceptionHandler);
 
         if (!VerifySites()) {
             LOG("this is not MK8DX update v23 (main build id 158C0C73...): mod stays inactive");
@@ -119,6 +210,9 @@ namespace {
                       "5-8 players skip the Switch 2 dialog");
         if (f.split4)
             WriteInst(game::SplitSetupBranch, game::InstNop, "5-8 players get the 3-4 player split setup");
+
+        if (f.ctrlfix)
+            GetFreeController::InstallAtOffset(game::GetFreeController.offset);
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.trace) {

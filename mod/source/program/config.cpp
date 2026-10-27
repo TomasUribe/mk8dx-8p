@@ -12,12 +12,18 @@ namespace mk8p::config {
             "# mk8dx-8p feature flags (whole words; delete a word to turn it off)\n"
             "unlock\n"
             "split4\n"
-            "trace\n";
+            "trace\n"
+            "ctrlfix\n"
+            "share\n"
+            "crashlog\n";
 
         void Apply(std::string_view tok) {
             if (tok == "unlock") s_Flags.unlock = true;
             else if (tok == "split4") s_Flags.split4 = true;
             else if (tok == "trace") s_Flags.trace = true;
+            else if (tok == "ctrlfix") s_Flags.ctrlfix = true;
+            else if (tok == "share") s_Flags.share = true;
+            else if (tok == "crashlog") s_Flags.crashlog = true;
         }
 
         void Parse(const char* text, size_t len) {

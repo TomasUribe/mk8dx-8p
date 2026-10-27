@@ -10,8 +10,9 @@ all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
 [docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
 mod has to build the missing pieces into the game, one milestone at a time.
 
-> **Status: milestone 1 (menu unlock + tracing) built, waiting for its first
-> hardware run.** Nothing beyond the menu works yet. See
+> **Status: milestone 1.** The 5–8 player menu choice works on hardware. The
+> game then crashes assigning a controller to player 5 (only 4 controller
+> objects are used). 0.1.1 targets that. See
 > [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/STATUS.md](docs/STATUS.md).
 
 ## Requirements
@@ -43,6 +44,9 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `unlock` | 5–8 players skip the "Switch 2 only" dialog in the title menu |
 | `split4` | 5–8 players get the split-screen setup the game uses for 3–4 |
 | `trace`  | log menu decisions, page transitions, controller-applet calls |
+| `ctrlfix` | controller assignment searches every controller object, not just ids 0–3 |
+| `share` | if no controller is free, share one instead of crashing (debug aid) |
+| `crashlog` | on a crash, write the faulting PC/registers to `log.txt` |
 
 ## How it works
 

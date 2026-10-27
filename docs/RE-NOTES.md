@@ -33,6 +33,21 @@ Telemetry names for the choices (`4DA308..`): `Single`, `Multi-2players`,
 | `869180` | `PlayerMgr::setup(mgr, count, bool, bool)`. Player objects at `mgr+0x58[i]`, count at `mgr+0x50` | proven |
 | `869760` | per-player update loop over 12 slots (`mov w21,#0xC`) | proven |
 
+Controller objects (run 1 crash path):
+
+| offset | what | conf. |
+|---|---|---|
+| `868B0C` | PlayerMgr init: creates **16** player objects (size `0x2B0`) into `mgr+0x50` (sead::PtrArray), plus 16 `0x120`-byte objects into `mgr+0xE8` | proven |
+| `868A80` | PlayerMgr reset: for players 0..15 sets `player+0x224` = 0 for 0, 1 for 1..11, 4 for 12..15, then `setup(mgr, 1, 0, 0)` | proven |
+| `8650E4` | `Player::reset(player, state*, bool, bool)`: clears fields, tail-calls `setState` | proven |
+| `864FCC` | `Player::setState(player, state*)`: state 0 with no controller (`player+0x200`) calls `GetFreeController(player+0x38, player+0x48)`, then `7CE99C(ctrl, player+0x208)` | proven |
+| `86A594` | `GetFreeController(owner, playerIndex)`: controller ids **0–3 only**; first id not held by another player, from `GetControllerMgr()+0x50` array; NULL if all 4 are held | proven |
+| `8ACE0C` | `GetControllerMgr()` = `(8ABA80())->[0x7F0]` | proven |
+| `7CE99C` | `ctrl+0x394 = w1 & 1` (leaf) | proven |
+| `86A708` | maps index 0..3 → table {0,1,2,3}, ≥4 → 4 | proven (code), meaning unknown |
+
+Controller object: id at `+0x768`, release via vtable `+0x70`, flag at `+0x394`.
+
 Readers of `[settings+0x1FA4]` (local player count), each a candidate for M3/M4:
 `4443D4 4922DC 49235C 492698 492718 4B16F8 4B734C 4B7778 4B80A0 4B96AC 4B972C 4BA824 4BA9F4 4BAD7C 4BB924 4C0978 4C17BC 4C3754 4D4000 4DC388 4DC978 4DF3F0 4FB6C8 4FC62C 4FCF40 4FD358 53E480`.
 Writers: `4D6B78 4D853C 4D99A8 4D9B70 4D9CCC 4D9E28 4D9F90 4DA0F8 4FA678 4FA774 4FA7F8 4FA810`.
