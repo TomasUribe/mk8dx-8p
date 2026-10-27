@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.9.11 HUD pane probe, Switch 2 menu reference
+
+- Reference gathered (TARGET-LAYOUT.md "Menus"): controller screen with 8 slots, one shared character grid with
+  4 + 4 panels, parts strips and "Ready!" banners, player colours (yellow, cyan, red, green, then pink, blue, purple,
+  orange). SELECTION-PLAN.md refers to it.
+- HUD: the UI draw table (mgr+0x40) is only read by cursor navigation, so run 19's switch could not work; 0.9.4's root
+  pane switch is untested. 0.9.11 logs `hud58: view N probe` lines (flags the game left vs what we wrote, pane
+  translate, page state bytes) so run 22 shows whether the game rewrites the flag. Style / colour per cell notes in
+  DESIGN-8VIEWS.md: a cell's HUD style and colour belong to the player index, not the cell.
+
 ## 2026-10-27: question: independent views for every player?
 
 Answer given (see below, not built): fill cost equals 4 views (8 x 480x540 = 4 x 960x540); extra cost is scene
