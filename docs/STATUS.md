@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-10-27: run 9 (0.5.3): abort at boot, out of hook trampolines
+
+Evidence: `hardware-runs/20261027-074222/log.txt` (crashlog caught it).
+"The software closed because an error occurred" right at launch, before
+the title screen. **proven**: `exl::hook::nx64::Hook` aborted on
+`AllocForTrampoline` at `hook_impl.cpp:602` while installing hooks.
+
+exlaunch's trampoline pool is `JitSize / 200 B` = 20 slots (0x1000), shared
+by trampoline and inline hooks. The run 9 config installs 23 (20 trampoline +
+3 inline). Its bound check was also off by one (`i > HookMax`), so 0.5.2 (21
+hooks) used a slot past the end of the pool and only worked because a
+trampoline uses the first few words of its slot. Fix (0.5.3 rebuilt):
+`JitSize = 0x2000` (40 slots) and `i >= HookMax`. Same features, same config.
+
 ## 2026-10-27: run 8 (0.5.2): kart 5 gets player 1's picks; why kart 5's camera is dead
 
 Evidence: `hardware-runs/20261027-072906/` (log, local) and the user's 99 s

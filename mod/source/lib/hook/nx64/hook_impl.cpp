@@ -528,7 +528,8 @@ namespace exl::hook::nx64 {
 
         uint32_t i = __atomic_increase(&index);
         
-        if(i > HookMax)
+        /* mk8dx-8p: was `i > HookMax`, which handed out one slot past the end of the pool. */
+        if(i >= HookMax)
             return result::HookTrampolineAllocFail;
 
         HookPool* rwptr = (HookPool*)s_HookJit.GetRw();
