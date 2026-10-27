@@ -1,5 +1,31 @@
 # Status log (newest first)
 
+## 2026-10-26: 0.3.1 deployed for run 5
+
+- `skipapplet` removed from the card's config (it froze run 4).
+- New log line per local player at the controller-screen decision (`8BE248`
+  called from `4BAA00`): usable or not, and that controller's connection/style.
+- `inputtrace` now only runs after a menu choice (the title demo race has no
+  human input, which made run 4's trace all zeros).
+- The game's own rule (see RE-NOTES): the controller screen opens only if one
+  of the 4 players lacks a usable controller. With 4 usable controllers on
+  No1–No4 it goes straight to character select and controllers 5–8 stay.
+
+## 2026-10-26: run 4 (0.3.0): menu froze after picking 5
+
+Evidence: `hardware-runs/20261026-230118/` (local). Two launches, identical, no crash.
+- **proven**: the game called `ShowControllerSupport(min=4 max=4)`; `skipapplet`
+  returned "4 players" without showing it; nothing was logged after that, and
+  the user saw a frozen picture with music still playing. Probably the menu
+  waits for the focus-lost / focus-regained messages a real applet produces
+  (**inferred**). `skipapplet` is now off.
+- **proven**: only 3 controllers were connected (No1 a Joy-Con pair as one
+  dual controller, No2/No3 full controllers), so with 4 local players the game
+  had to ask for a 4th.
+- **proven**: controller 1 raw buttons read fine (A `0x1`, ZR `0x200`, ZL
+  `0x100`, d-pad `0x2000/0x4000/0x8000`, stick). The traced action flags and
+  kart 0 input stayed 0 because those frames were the title demo race.
+
 ## 2026-10-26: drive58 drafted (repo only, not on the card)
 
 `mod/source/program/drive58.cpp`: per driven kart, clear the unit's CPU flag,

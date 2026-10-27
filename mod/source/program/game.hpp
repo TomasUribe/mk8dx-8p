@@ -84,6 +84,15 @@ namespace mk8p::game {
     /* The human fill calls 7C8904(ctrl, &v): ctrl+0x358 = v, then ctrl->vtable[0x98](ctrl). */
     constexpr size_t CtrlBlockSize        = 0x800;
 
+    /*
+     * playerHasUsableController(slotObj, singleMode): before character select (call at 4BAA00) the
+     * menu checks every local player; the controller screen opens only if one fails (or +0x9D0 is
+     * set, which nothing sets in practice). Usable = player+0x200 controller, vtable+0xA0 (connected)
+     * and vtable+0x80 (style allowed).
+     */
+    constexpr Site PlayerHasUsableController { "playerHasUsableController", 0x8BE248, 0xA9BE4FF4 };
+    constexpr uintptr_t ControllerScreenCheckReturn = 0x4BAA04;
+
     constexpr Site KartToControllerIdx  { "kartIndex->controllerIndex", 0x8ACF8C, 0xF81E0FF3 };
     constexpr Site ControllerByIdx      { "controllerIndex->controller", 0x8ACF3C, 0xF81E0FF3 };
 
@@ -91,7 +100,7 @@ namespace mk8p::game {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
-        KartToControllerIdx, ControllerByIdx,
+        KartToControllerIdx, ControllerByIdx, PlayerHasUsableController,
     };
 
     constexpr u32 InstNop = 0xD503201F;

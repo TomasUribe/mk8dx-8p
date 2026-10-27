@@ -8,7 +8,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.4.0-dev"
+#define MK8P_VERSION "0.3.1"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -330,7 +330,8 @@ namespace {
                 }
             }
 
-            if (config::Get().inputtrace && count > 0)
+            /* Only after a menu choice: the title-screen demo race has no human input. */
+            if (config::Get().inputtrace && count > 0 && config::g_RequestedPlayers > 0)
                 TraceInput(director);
 
             /* Controllers No5-No8: log every change of buttons or style (stick moves are not logged). */
@@ -347,6 +348,23 @@ namespace {
                 }
             }
             Orig(director);
+        }
+    };
+
+    /* ---- controller screen decision ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(PlayerHasUsableController) {
+        static bool Callback(u8* slotObj, bool singleMode) {
+            bool ok = Orig(slotObj, singleMode);
+            if (Off(__builtin_return_address(0)) == game::ControllerScreenCheckReturn) {
+                u32 style;
+                npad::StateRaw st;
+                s32 slot = At<s32>(slotObj, 8);
+                bool conn = slot >= 0 && slot < 8 && npad::Read(slot, style, st);
+                LOG("controller screen check: player %d usable=%d (single=%d; No%d style=%x %s)", slot + 1, ok,
+                    singleMode, slot + 1, conn ? style : 0, conn ? "connected" : "not connected");
+            }
+            return ok;
         }
     };
 
@@ -400,6 +418,8 @@ namespace {
         if (f.ctrlfix)
             GetFreeController::InstallAtOffset(game::GetFreeController.offset);
 
+        if (f.trace)
+            PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
         if (f.probe || f.inputtrace || f.drive58)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58) {

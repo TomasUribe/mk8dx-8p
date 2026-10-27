@@ -16,7 +16,6 @@ namespace mk8p::config {
             "cap4\n"
             "npad8\n"
             "probe\n"
-            "skipapplet\n"
             "keep58\n"
             "inputtrace\n"
             "crashlog\n";

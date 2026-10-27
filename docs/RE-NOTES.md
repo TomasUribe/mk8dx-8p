@@ -61,6 +61,15 @@ Local-player slot accessors (run 2 crash path):
 | `8BE068` | slot object → Player: NULL if `slot+8 > 3`, else `PlayerMgr[86EBF8(idx)]` | proven |
 | `7C54AC` | narrows supported npads to No1–No4 + handheld (table `F72E48`); boot uses No1–No8 + handheld (`F554AC`) | proven |
 
+Controller screen decision:
+
+| offset | what | conf. |
+|---|---|---|
+| `4BA994..4BAA98` | before character select: for each local player, `8BE248(slot, players==1)`; any failure (or `+0x9D0`) → page `+0x4E8` → `ShowControllerSupport`; else straight on | proven |
+| `8BE248` | usable = slot ≤ 3, player's controller (`+0x200`) exists, `vtable+0xA0` true (connected), `vtable+0x80` true (style allowed) | proven |
+| `861AE0..861B94` | `ControllerAppletThread`: worker thread runs the applet call (`861044`), then clears `+0xF4` | proven |
+| `4B8A5C`, `4BAA9C` | only writers of `+0x9D0`, both clear it | proven |
+
 ## Karts (the 8-player route)
 
 | offset | what | conf. |
