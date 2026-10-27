@@ -183,3 +183,8 @@ Minus switches blank58). A hang while a 5–8 player race loads is handled by th
 start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
 view) and says so in `sd:/mk8dx-8p/log.txt` (`loadguard: ...`); `scripts/deploy-sd.sh` resets it.
 
+A PC-side alternative exists as separate homebrew: [sys-hidplus](https://github.com/PaskaPinishkes/sys-hidplus)
+(a sysmodule that takes gamepads over the network; documented limit 3 controllers) and the
+[sys-hidplus-client-rs](https://github.com/kenesu-h/sys-hidplus-client-rs) client (up to 8, experimental).
+Not installed or tested here: it needs a download, runs beside this mod, and the virtual pads above need none of it.
+
