@@ -1,5 +1,34 @@
 # Status log (newest first)
 
+## 2026-10-27: run 19 (0.9.3): HUD page opened but not shown; freeze is GPU-side
+
+Evidence: `hardware-runs/20261027-155406/` (log, local), capture
+`switch_2026-10-27_15-50-57.mp4`, user: "same bugs". No crash.
+
+- **log**: hud58 opened player 5's page (id 100) from the kart-4 view object
+  and mirrored show onto it, but player 5's cell still showed player 1's HUD
+  (same rank, coins, item) and only one HUD: the UI draw table
+  (mgr+0x40[id]) isn't what decides which page is drawn.
+- **log**: `P_Partition_x` is the **horizontal** divider (1280 × 2 at the
+  centre); the sanity check refused to move it and it was hidden. The
+  vertical one is `P_Partition_y`.
+- **measured** (trace, every window): slot 0's layer is in the draw list on
+  every shown frame and out on every hidden one, exactly as asked, in both
+  pairings. The freeze in the wrong pairing is decided after the CPU (GPU
+  side); no CPU signal tells the pairings apart.
+- **measured** (video): player 1's cell frozen in stretches, every-4th-frame
+  updates in others; player 5's cell changes every frame because the
+  minimap sits over it.
+
+0.9.4 (deployed with `configs/run20.txt`): `steady58` holds each half 3
+frames and hides the first (two consecutive shown frames per block, one of
+either parity: no pairing can freeze a view; ~10 pictures/s per shared
+view); hud58 switches the two HUD pages per frame through their layouts'
+root panes (view object +0xE0 part, +0x30, +0x10 layout, +0x18 root pane;
+pane+0x58 bit 0); the 3-column grid moves `P_Partition_y` (vertical) over
+the spare cell and keeps the horizontal line. `steady58` is in the play
+config.
+
 ## 2026-10-27: run 18 (0.9.2): Switch 2 grid works; blank58 not phase-proof; HUD page id taken
 
 Evidence: `hardware-runs/20261027-153810/` (log, local), the user's capture

@@ -1,0 +1,24 @@
+# run 20 (0.9.4): steady58 (3 frames per half), HUD switched by layout root panes, vertical divider over the spare cell
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+p5=yoshi
+blank58
+hud58
+grid58
+frametrace
+steady58

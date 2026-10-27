@@ -263,9 +263,9 @@ namespace mk8p::game {
     constexpr u32 RacePageId              = 0x69;   /* 0x75 in mode 4 (406870) */
     constexpr u32 RacePageIdAlt           = 0x75;
     /*
-     * Race page panes (rc_RaceView_Cmn_00, onCreate 531CE0): the split-screen dividers P_Partition_x (vertical)
-     * and P_Partition_y (horizontal), found with findPane(racePage+0x320+0x30, SafeString) (8AD8E8) and shown
-     * with setPaneVisible (8ADE74: pane+0x58 bit 0). 4-way: both shown; 2-way: only _y.
+     * Race page panes (rc_RaceView_Cmn_00, onCreate 531CE0): the split-screen dividers P_Partition_x (horizontal,
+     * 1280 x 2 at the centre, run 19) and P_Partition_y (vertical), found with findPane(racePage+0x320+0x30, SafeString) (8AD8E8) and shown
+     * with setPaneVisible (8ADE74: pane+0x58 bit 0). 4-way: both shown; 2-way: only _y (the 2-player views are side by side).
      */
     constexpr Site FindPane             { "ui::findPane",             0x8AD8E8, 0xD100C3FF };
     constexpr ptrdiff_t RacePageRoot      = 0x320;
@@ -279,6 +279,7 @@ namespace mk8p::game {
     constexpr ptrdiff_t PageViewObj       = 0x1D0;
     constexpr ptrdiff_t RacePageViews     = 0x350;  /* s32 count, s32 capacity, then the data pointer at +8 */
     constexpr ptrdiff_t ViewObjKart       = 0xF4;
+    constexpr ptrdiff_t ViewObjRootPart   = 0xE0;   /* the RaceView page's root layout part (547F78) */
     constexpr size_t ViewObjSize          = 0x118;
 
     /*

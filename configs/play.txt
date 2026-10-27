@@ -16,6 +16,7 @@ phase58
 blank58
 noclip58
 grid58
+steady58
 crashlog
 # a HUD for players 5-8 (0.9.0, not yet proven on hardware): add
 # hud58

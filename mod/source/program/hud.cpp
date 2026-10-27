@@ -26,9 +26,10 @@ namespace mk8p::hud {
         constexpr u32 SpareFirst = 63, SpareLast = 100;
         constexpr s32 MaxViews = 4;
         constexpr s32 ListCap = 5 + MaxViews;
-        constexpr u8 NotDrawn = 0xFF;
 
         u8* s_ViewObj[MaxViews] = {};
+        u8* s_RealObj[MaxViews] = {};          /* player v+1's view object (its RaceView page's parts) */
+        bool s_PaneLogged[MaxViews] = {};
         s32 s_ListIndex[MaxViews] = { -1, -1, -1, -1 };
         bool s_RealShown[MaxViews] = {};
         bool s_HidReal[MaxViews] = {};
@@ -70,6 +71,21 @@ namespace mk8p::hud {
             return PageById(mgr, s_ExtraId[v]) == s_ExtraPage[v] ? s_ExtraPage[v] : nullptr;
         }
 
+        /*
+         * The root pane of a RaceView page's layout, from its view object: +0xE0 root part (547F78), part+0x30
+         * layout part, +0x10 layout, +0x18 root pane (the path findPane 8AD8E8 takes). Pane+0x58 bit 0 is
+         * visible (8ADE74); an invisible root pane draws nothing, while the page and its parts keep updating.
+         */
+        u8* RootPane(u8* viewObj) {
+            u8* part = viewObj != nullptr ? At<u8*>(viewObj, game::ViewObjRootPart) : nullptr;
+            u8* layout = part != nullptr ? At<u8*>(part + 0x30, 0x10) : nullptr;
+            return layout != nullptr ? At<u8*>(layout, 0x18) : nullptr;
+        }
+
+        void SetPaneVisible(u8* pane, bool on) {
+            pane[game::PaneFlags] = static_cast<u8>((pane[game::PaneFlags] & ~1) | (on ? 1 : 0));
+        }
+
         /* The view a real RaceView page (0x65+v) belongs to, else -1. */
         s32 RealView(u8* page) {
             u32 id = At<u32>(page, game::PageId);
@@ -85,6 +101,8 @@ namespace mk8p::hud {
             s_HidReal[v] = false;
             s_ExtraId[v] = 0;
             s_ExtraPage[v] = nullptr;
+            s_RealObj[v] = nullptr;
+            s_PaneLogged[v] = false;
         }
         s_Logged = 0;
         if (!On() || racePage == nullptr)
@@ -122,6 +140,8 @@ namespace mk8p::hud {
                 continue;
             }
             u8* entry = entries + v * game::ViewEntrySize;
+            u32 slot = At<u32>(vc, game::ViewSlotMap + v * 4);
+            s_RealObj[v] = slot < 5 ? data[slot] : nullptr;
             std::memcpy(entry, src, game::ViewEntrySize);
             At<s32>(entry, game::ViewEntryTarget) = 4 + v;
             u8* obj = alloc(game::ViewObjSize);
@@ -180,7 +200,6 @@ namespace mk8p::hud {
                 LOG("hud58: opening page %u for player %d's HUD gave nothing", sid, v + 5);
                 continue;
             }
-            *DrawTable(mgr, sid) = NotDrawn;   /* drawn only when PerFrame says so */
             LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, shown %d; %u ids skipped)",
                 v + 5, extra, sid, real[game::PageLayer], v + 1, real, s_RealShown[v], taken);
             if (s_RealShown[v])
@@ -231,8 +250,7 @@ namespace mk8p::hud {
         s32 v = RealView(page);
         if (v < 0 || v >= MaxViews || s_ViewObj[v] == nullptr || !On())
             return;
-        s_RealShown[v] = false;
-        s_HidReal[v] = false;
+        s_RealShown[v] = false;   /* s_HidReal stays: PerFrame gives the root pane back when it next runs */
         u8* extra = ExtraPage(Manager(), v);
         if (extra != nullptr)
             Fn<void (*)(u8*, s32)>(game::PageHide)(extra, arg);
@@ -244,29 +262,38 @@ namespace mk8p::hud {
         if (v < 0 || v >= MaxViews || s_ViewObj[v] == nullptr || !On())
             return false;
         u8* mgr = Manager();
-        u32 rid = game::RaceViewPageId + v, sid = s_ExtraId[v];
-        u8* real = PageById(mgr, rid);
+        u8* real = PageById(mgr, game::RaceViewPageId + v);
         u8* extra = ExtraPage(mgr, v);
-        u8* tr = DrawTable(mgr, rid);
-        u8* te = DrawTable(mgr, sid);
-        if (real == nullptr || extra == nullptr || tr == nullptr || te == nullptr)
-            return false;
-        bool shown = s_RealShown[v];
-        bool wantReal = shown, wantExtra = false;
-        if (shown && active) {
-            wantReal = draw && half == 0;
-            wantExtra = draw && half == 1;
+        if (real == nullptr || extra == nullptr)
+            return false;   /* both pages live with the race scene, and so do the view objects */
+        u8* realRoot = RootPane(s_RealObj[v]);
+        u8* extraRoot = RootPane(s_ViewObj[v]);
+        if (!s_PaneLogged[v]) {
+            s_PaneLogged[v] = true;
+            u8* td = DrawTable(mgr, s_ExtraId[v]);
+            u8* tr = DrawTable(mgr, game::RaceViewPageId + v);
+            LOG("hud58: view %d root panes: player %d %p (flags %02x), player %d %p (flags %02x); pages %p / %p, "
+                "state %02x %02x %02x / %02x %02x %02x, draw table %02x / %02x", v, v + 1, realRoot,
+                realRoot != nullptr ? realRoot[game::PaneFlags] : 0, v + 5, extraRoot,
+                extraRoot != nullptr ? extraRoot[game::PaneFlags] : 0, real, extra, real[0xDD], real[0xDE], real[0xE7],
+                extra[0xDD], extra[0xDE], extra[0xE7], tr != nullptr ? *tr : 0, td != nullptr ? *td : 0);
         }
-        if (wantReal) {
+        if (realRoot == nullptr || extraRoot == nullptr)
+            return false;
+        if (!s_RealShown[v] || !active) {
+            /* Not racing on the kart camera (intro, goal) or hidden by the game: player v+1's HUD as the game has
+             * it, player v+5's off. */
             if (s_HidReal[v]) {
-                *tr = real[game::PageLayer];
+                SetPaneVisible(realRoot, true);
                 s_HidReal[v] = false;
             }
-        } else if (shown && *tr != NotDrawn) {
-            *tr = NotDrawn;
-            s_HidReal[v] = true;
+            SetPaneVisible(extraRoot, false);
+            return false;
         }
-        *te = wantExtra ? extra[game::PageLayer] : NotDrawn;
+        bool realOn = draw && half == 0, extraOn = draw && half == 1;
+        SetPaneVisible(realRoot, realOn);
+        s_HidReal[v] = !realOn;
+        SetPaneVisible(extraRoot, extraOn);
         return true;
     }
 
@@ -285,7 +312,7 @@ namespace mk8p::hud {
             return;
         /* Looked up every frame: a later race's page may reuse this one's address. */
         struct SafeString { uintptr_t vtable; const char* str; } name {
-            *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, "P_Partition_x" };
+            *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, "P_Partition_y" };
         u8* pane = Fn<u8* (*)(u8*, SafeString*)>(game::FindPane)(At<u8*>(page, game::RacePageRoot) + 0x30, &name);
         if (pane == nullptr)
             return;
@@ -298,7 +325,7 @@ namespace mk8p::hud {
             s_Movable = t[0] > -2.0f && t[0] < 2.0f && t[1] > -2.0f && t[1] < 2.0f && sz[0] > 0.0f && sz[0] < 40.0f &&
                         sz[1] > 300.0f && sz[1] < 2200.0f;
             s_FullH = sz[1];
-            LOG("grid58: divider P_Partition_x %p: translate (%d,%d) size (%d,%d) x1000, flags %02x -> %s", pane,
+            LOG("grid58: divider P_Partition_y %p: translate (%d,%d) size (%d,%d) x1000, flags %02x -> %s", pane,
                 static_cast<s32>(t[0] * 1000.0f), static_cast<s32>(t[1] * 1000.0f), static_cast<s32>(sz[0] * 1000.0f),
                 static_cast<s32>(sz[1] * 1000.0f), pane[game::PaneFlags],
                 players == 5 && s_Movable ? "spare-cell filler" : "hidden");

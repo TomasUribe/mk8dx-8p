@@ -10,9 +10,9 @@
  * the object (+0xF4) and the Race page drives them through it (events go to every object whose +0xF4 is the
  * kart, 5355D8). For every shared view v this adds a view object for kart v+4 to that list and opens one
  * more RaceView page for it under a free page id from the online / local-wireless / trial range (63..100,
- * picked per race). Both pages run every frame; per frame only one of them is in the UI manager's draw table
- * (mgr+0x40[id], 0xFF = not drawn): player v+1's on left-half frames, player v+5's on right-half frames,
- * neither on blank58's hidden frames. See docs/DESIGN-8VIEWS.md "HUD".
+ * picked per race). Both pages run every frame; per frame only one of them has its layout's root pane
+ * visible: player v+1's on its own frames, player v+5's on that player's, neither on blank58's hidden frames
+ * (run 19: the UI draw table, mgr+0x40[id], doesn't decide what is drawn). See docs/DESIGN-8VIEWS.md "HUD".
  */
 namespace mk8p::hud {
     /* After the Race page built its 5 view objects (5326DC). */
@@ -36,7 +36,8 @@ namespace mk8p::hud {
     bool PerFrame(s32 v, u32 half, bool draw, bool active);
 
     /*
-     * grid58 with 3 columns (5-6 players): the 4-way vertical divider (P_Partition_x) would cut through the
+     * grid58 with 3 columns (5-6 players): the 4-way vertical divider (P_Partition_y; run 19: _x is the
+ * horizontal one, 1280 x 2 at the centre) would cut through the
      * middle column. With 5 players it is moved and stretched over the spare cell (bottom right, a black
      * filler); with 6 it is hidden. `cols` = grid columns, `players` = players in the race. Every frame.
      */

@@ -63,10 +63,19 @@ namespace mk8p::share {
          */
         u32 Phase() { return (config::Get().phase58 ? 1u : 0u) ^ s_PhaseToggle; }
 
+        /*
+         * Frames per half: 2 (slow58), or 3 with steady58. Runs 18-19 (blank58, 2 frames): the frame the game
+         * renders a shared view on falls on the shown frame of every pair or on none of them, by a GPU-side
+         * parity the CPU can't see (run 19 trace: the layer is in the draw list exactly as asked either way);
+         * the wrong one froze both halves until Plus. Holding each half 3 frames and hiding the first leaves two
+         * consecutive shown frames per block, one of either parity, so every block is drawn with its own camera.
+         */
+        u32 Block() { return config::Get().steady58 ? 3u : 2u; }
+
         u32 HalfFor(u32 n) {
             if (!config::Get().slow58)
                 return n & 1;
-            return ((n + Phase()) >> 1) & 1;
+            return ((n + Phase()) / Block()) & 1;
         }
 
         /* blank58: layers this mod hid (shown again when the view stops being shared or leaves its kart camera). */
@@ -263,7 +272,7 @@ namespace mk8p::share {
                     At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
                     vb[0x8] = 1;
                 }
-                bool blankFrame = s_Blank && f.slow58 && onKart && ((draws + Phase()) & 1) == 0;
+                bool blankFrame = s_Blank && f.slow58 && onKart && ((draws + Phase()) % Block()) == 0;
                 if (v == 0) {
                     s_RectHalf = viewHalf | (blankFrame ? 2u : 0u);
                     s_TraceLayer = l3;
