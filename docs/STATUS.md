@@ -19,4 +19,6 @@ Open questions for run 1:
 - With 5 players chosen: what does `ShowControllerSupport` get as min/max, and
   what comes after it? Where does the first failure happen?
 
-Deployed to the SD card: see below once done.
+Deployed to the test card 2026-10-26: `atmosphere/contents/0100152000022000/exefs/`
+`{subsdk9 (66777 B), main.npdm (1484 B)}`, byte-identical to the build. Next: run 1
+per [TESTING.md](TESTING.md).
