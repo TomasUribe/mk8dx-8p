@@ -303,10 +303,9 @@ namespace mk8p::hud {
     void GridDividers(s32 cols, s32 players) {
         static u8* s_Pane = nullptr;
         static u8* s_PanePage = nullptr;
-        static bool s_Movable = false;
-        static f32 s_FullH = 0.0f;   /* the line's original height = the screen height in layout units */
-        if (cols != 3)
-            return;
+        if (players >= 8)
+            return;   /* 4 x 2 full: the 4-way vertical divider is the border between columns 2 and 3 */
+        (void)cols;
         u8* mgr = Manager();
         u8* page = PageById(mgr, game::RacePageId);
         if (page == nullptr)
@@ -324,31 +323,11 @@ namespace mk8p::hud {
             s_Pane = pane;
             f32* t = reinterpret_cast<f32*>(pane + game::PaneTranslate);
             f32* sz = reinterpret_cast<f32*>(pane + game::PaneSize);
-            /* Only resize what looks like a vertical line through the screen centre (checks the offsets). */
-            s_Movable = t[0] > -2.0f && t[0] < 2.0f && t[1] > -2.0f && t[1] < 2.0f && sz[0] > 0.0f && sz[0] < 40.0f &&
-                        sz[1] > 300.0f && sz[1] < 2200.0f;
-            s_FullH = sz[1];
-            LOG("grid58: divider P_Partition_y %p: translate (%d,%d) size (%d,%d) x1000, flags %02x -> %s", pane,
-                static_cast<s32>(t[0] * 1000.0f), static_cast<s32>(t[1] * 1000.0f), static_cast<s32>(sz[0] * 1000.0f),
-                static_cast<s32>(sz[1] * 1000.0f), pane[game::PaneFlags],
-                "hidden");
+            LOG("grid58: vertical divider P_Partition_y %p (translate %d,%d size %d,%d x1000, flags %02x) hidden: "
+                "with %d players it would cut through a view", pane, static_cast<s32>(t[0] * 1000.0f),
+                static_cast<s32>(t[1] * 1000.0f), static_cast<s32>(sz[0] * 1000.0f), static_cast<s32>(sz[1] * 1000.0f),
+                pane[game::PaneFlags], players);
         }
-        if (s_Pane == nullptr)
-            return;
-        /* Run 20 / 20b: with the pane moved over the spare cell every frame, the race never finished loading
-         * (main thread stopped right after the UI setup); run 19 only hid a pane and loaded. Hidden for now. */
-        if (false && players == 5 && s_Movable) {
-            /* Layout units, from the screen centre, y up. */
-            f32* t = reinterpret_cast<f32*>(s_Pane + game::PaneTranslate);
-            f32* sz = reinterpret_cast<f32*>(s_Pane + game::PaneSize);
-            f32 fullW = s_FullH * 16.0f / 9.0f;
-            t[0] = fullW / 3.0f;            /* centre of the right column */
-            t[1] = -s_FullH / 4.0f;         /* centre of the bottom row */
-            sz[0] = fullW / 3.0f;
-            sz[1] = s_FullH / 2.0f;
-            s_Pane[game::PaneFlags] |= 1;
-        } else {
-            s_Pane[game::PaneFlags] &= ~1;
-        }
+        pane[game::PaneFlags] &= ~1;
     }
 }

@@ -1,4 +1,4 @@
-# run 21 (0.9.8): run 20c's features with the load guard, race-live gating, virtual pads (vpad58) and random picks
+# run 21 (0.9.9): run 20c's features with the load guard, race-live gating, virtual pads (vpad58) and random picks
 unlock
 split4
 trace

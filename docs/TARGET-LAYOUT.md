@@ -44,6 +44,16 @@ vertically, the 4P HUD reused per half (outer-side placement per column).
 - The minimap stays at the screen centre in every layout.
 - Players 5–8 have their own colours (item box ring, position numbers).
 
+## Our deviation for 5 and 7 players (0.9.9)
+
+Switch 2 shows a leader camera in the spare cell. We can't afford a fifth
+view (all four render slots are in use), so the spare space is black and the
+incomplete **bottom row is centred**: half a cell of black on each side
+instead of one empty corner. 5 players: P1-P3 on top, P4-P5 centred below
+(the screen's centre line is the border between them). 7 players: P1-P4 on
+top, P5-P7 centred below. The game's vertical divider (`P_Partition_y`) is
+hidden for 5-7 players because it would cut through a view.
+
 ## Character select (8 players)
 
 - One shared character grid in the centre; 8 player panels at the sides

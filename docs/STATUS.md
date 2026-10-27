@@ -1,5 +1,13 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.9.9 centred bottom row
+
+At the user's request: with 5 or 7 players the bottom row is centred (black
+split evenly, half a cell each side) instead of leaving the spare cell in
+the bottom-right corner; the vertical divider is hidden for 5-7 players (it
+would cut through a view) and kept for 8. `layout.hpp` + host test updated
+(symmetric margins, centre line on the border for 5 players).
+
 ## 2026-10-27 (no hardware): 0.9.8 load guard, virtual pads, random picks
 
 The user was away (runs 20-20c hung loading, bisect run 21 not yet done).

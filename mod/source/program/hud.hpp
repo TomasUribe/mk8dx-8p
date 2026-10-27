@@ -36,10 +36,9 @@ namespace mk8p::hud {
     bool PerFrame(s32 v, u32 half, bool draw, bool active);
 
     /*
-     * grid58 with 3 columns (5-6 players): the 4-way vertical divider (P_Partition_y; run 19: _x is the
- * horizontal one, 1280 x 2 at the centre) would cut through the
-     * middle column. With 5 players it is moved and stretched over the spare cell (bottom right, a black
-     * filler); with 6 it is hidden. `cols` = grid columns, `players` = players in the race. Every frame.
+     * grid58 (5-7 players): the 4-way vertical divider (P_Partition_y; _x is the horizontal one) runs down the
+     * screen centre, through a view in every centred layout except 8 players, so it is hidden. Every frame of
+     * a live race.
      */
     void GridDividers(s32 cols, s32 players);
 }

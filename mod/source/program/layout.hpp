@@ -9,13 +9,21 @@ namespace mk8p::layout {
     /* Columns of the Switch 2 grid (two rows) for `players` local players: 3 for 5-6, 4 for 7-8. */
     constexpr int GridColumns(int players) { return players <= 6 ? 3 : 4; }
 
-    /* Player `player` (0-based) cell: row-major, top row first, inside `full`. */
+    /*
+     * Player `player` (0-based) cell: row-major, top row first, inside `full`. A bottom row with fewer
+     * players than columns (5 and 7 players) is centred, so the black space is split evenly left and right
+     * (half a cell on each side) instead of sitting in one corner.
+     */
     inline void GridCell(const float (&full)[4], int players, int player, float (&out)[4]) {
         int cols = GridColumns(players);
         float w = full[2] - full[0], h = full[3] - full[1];
         float cw = w / static_cast<float>(cols);
-        out[0] = full[0] + cw * static_cast<float>(player % cols);
-        out[1] = full[1] + (player / cols == 0 ? h * 0.5f : 0.0f);
+        int row = player / cols;
+        float indent = 0.0f;
+        if (row == 1 && players < 2 * cols)
+            indent = cw * 0.5f * static_cast<float>(2 * cols - players);
+        out[0] = full[0] + indent + cw * static_cast<float>(player % cols);
+        out[1] = full[1] + (row == 0 ? h * 0.5f : 0.0f);
         out[2] = out[0] + cw;
         out[3] = out[1] + h * 0.5f;
     }

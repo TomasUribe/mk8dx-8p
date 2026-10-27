@@ -42,15 +42,35 @@ int main() {
         CHECK(Near(cells[players - 1][3], players > cols ? 360.0f : 720.0f));
     }
 
-    /* 5 players: three on top (players 1-3), two below (4-5), spare bottom right */
+    /* 5 players: three on top (players 1-3), two below (4-5) centred: half a cell of black on each side */
     float c[4];
     GridCell(full, 5, 2, c);
     CHECK(Near(c[0], 853.33f) && Near(c[3], 720));
+    GridCell(full, 5, 3, c);
+    CHECK(Near(c[0], 213.33f) && Near(c[2], 640) && Near(c[3], 360));
     GridCell(full, 5, 4, c);
-    CHECK(Near(c[0], 426.67f) && Near(c[3], 360));
-    /* 7 players: spare is the 8th cell, players 5-7 below */
+    CHECK(Near(c[0], 640) && Near(c[2], 1066.67f) && Near(c[3], 360));
+    /* 7 players: players 5-7 below, centred (160 px of black each side), cell edges on the screen centre line */
+    GridCell(full, 7, 4, c);
+    CHECK(Near(c[0], 160) && Near(c[2], 480));
+    GridCell(full, 7, 5, c);
+    CHECK(Near(c[0], 480) && Near(c[2], 800));
     GridCell(full, 7, 6, c);
-    CHECK(Near(c[0], 640) && Near(c[3], 360));
+    CHECK(Near(c[0], 800) && Near(c[2], 1120) && Near(c[3], 360));
+    /* 6 and 8 players fill both rows: no indent */
+    GridCell(full, 6, 3, c);
+    CHECK(Near(c[0], 0));
+    GridCell(full, 8, 4, c);
+    CHECK(Near(c[0], 0));
+
+    /* the black margins of every odd layout are symmetric */
+    for (int players = 5; players <= 7; players += 2) {
+        float first[4], last[4];
+        int cols = GridColumns(players);
+        GridCell(full, players, cols, first);
+        GridCell(full, players, players - 1, last);
+        CHECK(Near(first[0] - full[0], full[2] - last[2]));
+    }
 
     /* an offset full rect (the game's rect 1 starts at 0, but keep the maths honest) */
     const float off[4] = { 100, 50, 1380, 770 };
