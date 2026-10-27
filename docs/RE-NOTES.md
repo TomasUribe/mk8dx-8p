@@ -213,6 +213,19 @@ names for the newer parts are inferred from them.
 | `89FC4C` | racer info for a kart: kart → player (`86E8E4`: `PlayerMgr+0x1CC[k]`), player `+0x230` id → `884B50` | proven |
 | `8ACE28` | `PlayerMgr` = `sys+0x800` | proven |
 
+## The 3-player layout's 4th cell (fillRace 7E76B8, 2026-10-27)
+
+`fillRace` computes the view count from the human count (1 -> 1 view, 2 -> 2, 3 or 4 -> 4 views, split mode 2)
+and fills one view entry (0x18 bytes at config+0x38 + i*0x18; +0x08 kind, +0x0C camera variant, +0x10
+player, +0x14 target) per human racer view; the remaining entries up to the view count are filled by the
+second loop: **kind 1 (racer view), camera variant 2** (or 1 in some modes), player index = min(i, human
+count), i.e. an ordinary racer-view entry with a different camera variant, drawn by the same four render
+slots. There is no spare 3D layer for it: the 3-player cinematic view uses the 4th slot a 4th player
+would use. So with 5-8 players (all four slots busy) a leader / cinematic camera in the spare cell would be a
+fifth picture and has to time-share a slot (costing a player's update rate); black is the free choice.
+`7E7AF8` maps view entries to render slots (config+0xB0[slot] = entry index) and sets the per-slot flag
+bits at +0xC0.
+
 ## Race HUD (hud58, 2026-10-27)
 
 | offset | what | status |
