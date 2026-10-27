@@ -83,6 +83,18 @@ python3 tools/nxextract.py ~/prod.keys "MK8DX [v1507328].nsz" work/v23
 python3 tools/check_sites.py mod/source/program/game.hpp work/v23/main.bin
 ```
 
+## Ghidra
+
+```bash
+# ELF at base 0x7100000000 (address = 0x7100000000 + main offset), with SDK import names,
+# game.hpp sites and tools/labels_v23.txt as symbols
+python3 tools/nso2elf.py work/v23/main.bin work/v23/main main_v23.elf mod/source/program/game.hpp tools/labels_v23.txt
+# headless import + analysis (JDK 21; stops itself if the machine runs low on memory)
+tools/ghidra/analyze.sh <ghidra dir> <jdk dir> <project dir> mk8dx_v23 main_v23.elf
+# decompile functions by main offset
+tools/ghidra/decompile.sh <ghidra dir> <jdk dir> <project dir> mk8dx_v23 out.c 179940 3FDD70
+```
+
 ## Licence
 
 GPL-2.0 (inherited from exlaunch). Mario Kart is a trademark of Nintendo. This
