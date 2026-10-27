@@ -84,6 +84,24 @@ Open: the per-kart input struct (written by the pad path for humans and by AI
 units for CPUs) is not located yet. Next: the AI unit class (vtable of
 `aiMgr[0x60][i][0x58]`) and the kart code that reads `player+0x200`.
 
+## Kart input (M3)
+
+| offset | what | conf. |
+|---|---|---|
+| kart `+0x08` | driver unit ("info"); kart `+0x40` = kart index (`16DC98`) | proven |
+| `16FA60..` | unit ctor (unit, ?, kart, racerSetup): type = `setup+0xD54` (0 human → `+0xD0`, 1 CPU → `+0xD2/+0xD3`, 3 → `+0xD4`); sources: `+0x10` human (ctor `179850`, 0x70 B), `+0x18` AI (ctor `17A14C`), `+0x20` ghost? (ctor `18D800`) | proven |
+| `173E9C..` | per frame: clear input `unit+0x170..`; if `+0xE7` ghost source fills; if `+0xD3` AI source fills, else human source fills (`src->vtable[+0x20](src, &input)`); then `173FE4(unit, &input)`, then apply via `unit+0x28` (`183128`) | proven |
+| `1730AC` | `setCpu(unit, b)`: `+0xD3 = +0xD2 = b`; `+0xE7 = b ? 0 : +0xE8` | proven |
+| `175F08` / `176054` | auto-drive on / off (`+0xD3 = 1` / `+0xD3 = +0xD2`) | proven |
+| `179940` | human fill: idx = `8ACF8C(kart index)`; idx < 0 → `input+0x20 = 0`, return; ctrl = `8ACF3C(idx)`; input bits from `ctrl+0x114` (bit0→0x1, 3→0x8, 4→0x20, 5→0x40, 6→0x80, 7→0x100, 9→0x400, 2→0x200), `ctrl+0x8` bit3 → 0x10, bytes `input+4..8` from `ctrl+0x35C/+0x344/+0x114`, floats `input+0x1C`, `+0x20`; stick via `179EC8` | proven (code), meaning of bits from run 4 |
+| `8ACF8C` | kart index (0..11) → controller index via a 12-entry table at `sys->[0x800]+0x1CC`, -1 = none | proven |
+| `8ACF3C` | controller index → controller manager entry (`sys->[0x7F0]`, 4 entries) | proven |
+| `7C6xxx..7CFxxx` | controller class computes `+0x114` action flags (23 writers, control-scheme dependent) | proven (writers) |
+
+Plan for driving karts 4..7: clear `+0xD3` on those units, hook `8ACF8C` to
+return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
+4..7, filled each frame from `nn::hid` No5–No8 with the mapping from run 4.
+
 ## Rendering / UI (leads for M4–M6)
 
 - UI layer enum (string table at `rodata`): `RaceView0..3`, `RaceViewFront0..3`,

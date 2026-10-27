@@ -1,5 +1,32 @@
 # Status log (newest first)
 
+## 2026-10-26: 0.3.0 deployed for run 4
+
+- `skipapplet`: with more than 4 picked, `ShowControllerSupport` isn't shown;
+  the mod reports 4 players and controllers stay as paired in HOME.
+- `keep58`: with more than 4 picked, `nn::hid::DisconnectNpad(No5..No8)` is ignored.
+- `inputtrace`: in races, log on every change: controller 1 raw buttons and
+  stick, controller object 0 action flags (`+0x114`, `+0x8`), kart 0 input
+  struct (`unit+0x170`: bits, bytes 4..8, floats `+0x1C`, `+0x20`). Run 4
+  gives the button -> action -> input mapping needed to drive karts 4..7.
+
+## 2026-10-26: run 3 (0.2.0): stable 4+8 race, controller 5 dropped
+
+Evidence: `hardware-runs/20261026-224738/` (local). No crash.
+- **proven**: picking 5 or 6 → `cap4` → menus and race as 4 players.
+- **proven**: race has 12 karts; `kart[0..3]` humans (`isCpu=0`),
+  `kart[4..11]` CPUs. All share vtable `main+11BAC70`. (The 4-kart race at boot
+  is the title-screen demo.)
+- **proven**: `npad8` forced the narrowing call (`7C54B0`) to 9 ids.
+- **proven**: at race time only No1–No4 were connected (two sideways Joy-Cons,
+  two full controllers). The game showed `ShowControllerSupport(min=4 max=4)`
+  before character select; the applet keeps 4 controllers and drops the rest.
+- No button changes on No5–No8 (nothing connected there).
+
+Static work since (see RE-NOTES "Kart input"): the driver unit's input struct
+(`+0x170`) is filled each frame by one of three sources; the human fill reads a
+controller object through two lookups that can be redirected per kart.
+
 ## 2026-10-26: 0.2.0 deployed for run 3 (route change)
 
 Run 2 showed the 4-local-player assumption is spread through the game (see

@@ -20,6 +20,9 @@ namespace mk8p::config {
         bool cap4 = false;     /* picking 5-8 runs the game as 4 local players (the rest become CPU-kart drivers) */
         bool npad8 = false;    /* keep controller slots No1-No8 + handheld supported in every mode */
         bool probe = false;    /* in races: log the kart table and button changes on controllers No5-No8 */
+        bool skipapplet = false; /* with more than 4 players picked, skip the 4-player controller screen */
+        bool keep58 = false;   /* with more than 4 players picked, ignore disconnects of controllers No5-No8 */
+        bool inputtrace = false; /* in races: log controller 1 buttons -> action flags -> kart 0 input on change */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */

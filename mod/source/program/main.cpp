@@ -6,7 +6,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.2.0"
+#define MK8P_VERSION "0.3.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -25,6 +25,7 @@ namespace nn::hid {
     void GetNpadState(NpadJoyLeftState* out, u32 const& id);
     void GetNpadState(NpadJoyRightState* out, u32 const& id);
     void SetSupportedNpadIdType(u32 const* ids, unsigned long count);
+    void DisconnectNpad(u32 const& id);
 }
 
 /* nn::diag::detail::AbortImpl variants (bound by mangled name: exlaunch's nn::Result is a plain u32). */
@@ -118,6 +119,15 @@ namespace {
             auto a = reinterpret_cast<const u8*>(&arg);
             LOG("ShowControllerSupport(min=%d max=%d takeover=%d leftjust=%d dual=%d single=%d) from main+%lx",
                 static_cast<s8>(a[0]), static_cast<s8>(a[1]), a[2], a[3], a[4], a[5], Off(__builtin_return_address(0)));
+            if (config::Get().skipapplet && config::g_RequestedPlayers > 4) {
+                /* The SDK 4.4 applet only knows 4 players and drops every other controller on close. */
+                auto o = reinterpret_cast<u8*>(out);
+                o[0] = 4;
+                *reinterpret_cast<u32*>(o + 4) = 0;
+                LOG("  -> skipped (skipapplet, %d players picked): reporting 4 players, controllers stay as paired",
+                    config::g_RequestedPlayers);
+                return 0;
+            }
             Result rc = Orig(out, arg);
             auto o = reinterpret_cast<const u8*>(out);
             LOG("  -> rc=0x%x players=%d selected npad=0x%x", rc, static_cast<s8>(o[0]), *reinterpret_cast<const u32*>(o + 4));
@@ -241,6 +251,17 @@ namespace {
         }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(DisconnectNpad) {
+        static void Callback(u32 const& id) {
+            if (config::Get().keep58 && config::g_RequestedPlayers > 4 && id >= 4 && id <= 7) {
+                LOG("DisconnectNpad(No%u) from main+%lx: ignored (keep58)", id + 1, Off(__builtin_return_address(0)));
+                return;
+            }
+            LOG("DisconnectNpad(%x) from main+%lx", id, Off(__builtin_return_address(0)));
+            Orig(id);
+        }
+    };
+
     /* Layout shared by every nn::hid::Npad*State in SDK 4.x. */
     struct NpadStateRaw {
         s64 sampling;
@@ -262,6 +283,47 @@ namespace {
     }
 
     /* ---- race probe ---- */
+
+    /* milli-units, so the log needs no %f */
+    s32 Milli(f32 v) { return static_cast<s32>(v * 1000.0f); }
+
+    /*
+     * Controller 1 raw buttons/stick -> controller object 0 action flags (+0x114, +0x8)
+     * -> kart 0 input struct (unit+0x170: u32 bits at +0, bytes +4..+8, floats +0x1c, +0x20).
+     * Logged whenever any of them changes, to learn the button -> action -> input mapping.
+     */
+    void TraceInput(u8* director) {
+        static u64 s_Last[6] = {};
+        u8** karts = At<u8**>(director, game::DirectorKarts);
+        u8* unit = karts[0] ? At<u8*>(karts[0], game::KartInfo) : nullptr;
+        u8* mgr = ControllerMgr();
+        u8* ctrl = (mgr && At<s32>(mgr, game::CtrlMgrControllers) > 0) ? At<u8**>(mgr, game::CtrlMgrControllers + 8)[0] : nullptr;
+        if (unit == nullptr || ctrl == nullptr)
+            return;
+        u32 style;
+        NpadStateRaw st;
+        ReadNpad(0, style, st);
+        u8* in = unit + game::UnitInput;
+        /* stick quantised so tiny drift doesn't flood the log */
+        u64 now[6] = {
+            st.buttons,
+            static_cast<u64>((st.lx / 4096) & 0xFFFF) << 16 | static_cast<u64>((st.ly / 4096) & 0xFFFF),
+            At<u32>(ctrl, game::CtrlActionFlags),
+            At<u32>(ctrl, game::CtrlFlags8),
+            At<u32>(in, 0) | static_cast<u64>(At<u32>(in, 4)) << 32,
+            static_cast<u64>(At<u32>(in, 8)),
+        };
+        bool changed = false;
+        for (int i = 0; i < 6; i++)
+            changed |= now[i] != s_Last[i];
+        if (!changed)
+            return;
+        for (int i = 0; i < 6; i++)
+            s_Last[i] = now[i];
+        LOG("in: No1 btn=%06lx stick=(%d,%d) | ctrl114=%08x ctrl8=%08x | input0=%08x in4=%02x%02x%02x%02x%02x 1c=%d 20=%d",
+            st.buttons, st.lx, st.ly, At<u32>(ctrl, game::CtrlActionFlags), At<u32>(ctrl, game::CtrlFlags8),
+            At<u32>(in, 0), in[4], in[5], in[6], in[7], in[8], Milli(At<f32>(in, 0x1C)), Milli(At<f32>(in, 0x20)));
+    }
 
     HOOK_DEFINE_TRAMPOLINE(KartCalcAI) {
         static void Callback(u8* director) {
@@ -293,6 +355,9 @@ namespace {
                 }
             }
 
+            if (config::Get().inputtrace && count > 0)
+                TraceInput(director);
+
             /* Controllers No5-No8: log every change of buttons or style (stick moves are not logged). */
             if (++s_Frame % 2 == 0) {
                 for (u32 id = 4; id < 8; id++) {
@@ -316,9 +381,11 @@ namespace {
         bool logOpen = sdlog::Open();
         bool hadConfig = config::Load();
         const auto& f = config::Get();
-        LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d",
+        LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
+            "skipapplet=%d keep58=%d inputtrace=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
-            f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe);
+            f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
+            f.skipapplet, f.keep58, f.inputtrace);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -342,8 +409,12 @@ namespace {
         if (f.ctrlfix)
             GetFreeController::InstallAtOffset(game::GetFreeController.offset);
 
-        if (f.probe)
+        if (f.probe || f.inputtrace)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
+        if (f.keep58)
+            DisconnectNpad::InstallAtFuncPtr(nn::hid::DisconnectNpad);
+        if (f.skipapplet && !f.trace)
+            ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.trace) {

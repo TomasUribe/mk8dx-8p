@@ -12,6 +12,19 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 4 (0.3.0)
+
+1. HOME → Controllers → Change Grip/Order: connect **5 or more controllers**.
+   Remember which one is controller 1 and which is controller 5.
+2. Launch Mario Kart, pick **5 players**. The 4-player controller screen
+   should now be skipped. Pick characters for players 1–4, start a **VS Race**
+   with CPUs on.
+3. During the race, on **controller 1**, press each of these once, about a
+   second apart: A, B, X, Y, L, R, ZL, ZR, then push the stick fully left,
+   right, up, down, then hold A while holding R (a drift).
+4. Then on **controller 5**: press A, B, L, R a few times.
+5. Quit the race, back to HOME, power off, card to the PC.
+
 ## Run 3 (0.2.0)
 
 1. Before launching the game: HOME → Controllers → Change Grip/Order. Connect

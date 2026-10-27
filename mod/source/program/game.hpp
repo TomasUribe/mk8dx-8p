@@ -64,6 +64,19 @@ namespace mk8p::game {
     constexpr ptrdiff_t DirectorKarts     = 0xC8;
     constexpr ptrdiff_t KartInfo          = 0x08;
     constexpr ptrdiff_t KartInfoIsCpu     = 0xD3;
+    constexpr ptrdiff_t KartIndex         = 0x40;  /* 0..11 */
+
+    /*
+     * Driver unit (= kart->info). Every frame the input struct at +0x170 is cleared and one source
+     * fills it via vtable+0x20: +0x10 human pad (class vtable 11BADB0, fill 179940), +0x18 AI
+     * (when +0xD3), +0x20 ghost/replay (when +0xE7). The human fill gets its controller through
+     * 8ACF8C(kart index) -> controller index (-1 = none) and 8ACF3C(index) -> controller object, then
+     * copies the controller's action flags (+0x114) into input+0x0 bits.
+     */
+    constexpr ptrdiff_t UnitInput         = 0x170;
+    constexpr ptrdiff_t UnitHumanSource   = 0x10;
+    constexpr ptrdiff_t CtrlActionFlags   = 0x114;
+    constexpr ptrdiff_t CtrlFlags8        = 0x8;
 
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,

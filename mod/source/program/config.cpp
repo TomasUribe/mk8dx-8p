@@ -16,6 +16,9 @@ namespace mk8p::config {
             "cap4\n"
             "npad8\n"
             "probe\n"
+            "skipapplet\n"
+            "keep58\n"
+            "inputtrace\n"
             "crashlog\n";
 
         void Apply(std::string_view tok) {
@@ -28,6 +31,9 @@ namespace mk8p::config {
             else if (tok == "cap4") s_Flags.cap4 = true;
             else if (tok == "npad8") s_Flags.npad8 = true;
             else if (tok == "probe") s_Flags.probe = true;
+            else if (tok == "skipapplet") s_Flags.skipapplet = true;
+            else if (tok == "keep58") s_Flags.keep58 = true;
+            else if (tok == "inputtrace") s_Flags.inputtrace = true;
         }
 
         void Parse(const char* text, size_t len) {
