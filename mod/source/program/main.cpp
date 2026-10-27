@@ -10,7 +10,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.5.4"
+#define MK8P_VERSION "0.5.5"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -426,6 +426,16 @@ namespace {
         }
     };
 
+    /* ---- items for players 5-8 ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(ItemOwnerInput) {
+        static void Callback(u8* owner) {
+            u8* unit = drive::BeforeItemInput(owner);
+            Orig(owner);
+            drive::AfterItemInput(unit);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(KartCamCtor) {
         static void Callback(u8* cam, u8* kart) {
             u8* unit = views::BeforeKartCamera(kart);
@@ -471,11 +481,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "alt4=%d camprobe=%d cam58=%d human58=%d",
+            "alt4=%d camprobe=%d cam58=%d human58=%d items58=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.alt4, f.camprobe, f.cam58, f.human58);
+            f.alt4, f.camprobe, f.cam58, f.human58, f.items58);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -515,8 +525,11 @@ namespace {
         }
         if (f.cam58)
             KartCamCtor::InstallAtOffset(game::KartCamCtor.offset);
-        if (f.human58)
+        /* Also with items58 alone: kart 0's unit ctor is where a new race drops the last race's units. */
+        if (f.human58 || f.items58)
             DriverUnitCtor::InstallAtOffset(game::DriverUnitCtor.offset);
+        if (f.items58)
+            ItemOwnerInput::InstallAtOffset(game::ItemOwnerInput.offset);
         if (f.camprobe)
             CamBindViews::InstallAtOffset(game::CamBindViews.offset);
         if (f.racerprobe || f.copypicks)

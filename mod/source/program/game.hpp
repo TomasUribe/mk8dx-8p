@@ -197,6 +197,19 @@ namespace mk8p::game {
     constexpr Site DriverUnitCtor       { "DriverUnit::ctor",         0x16FA58, 0xD10403FF };
     constexpr ptrdiff_t RacerInfoType     = 0xD54;  /* racer info: 0 human, 1 CPU, 2 ghost, 3 ? */
 
+    /*
+     * Item owner, one per kart (ctor ~3F6D4: +0x38 = 0, +0x3C = 0, +0x40 = kart index). Its input step
+     * (3FC70, from 3F814) asks kart.isCpu() (14222C = unit+0xD2): a CPU reads "item button held" from
+     * owner+0x38 and the throw direction from owner+0x3C (both written by the CPU driver's button
+     * setter 718E0 / steering 71A2C); a human reads them from its Player's controller (player+0x200:
+     * +0x14C bit 2, +0x164) and returns when it has none, which is the case for karts 4..7 (run 10).
+     * The direction is a stick-Y float (162F0: throw back when < -0.5, or < 0.5 for item kind 2).
+     */
+    constexpr Site ItemOwnerInput       { "ItemOwner::calcInput",     0x3FC70,  0xD102C3FF };
+    constexpr ptrdiff_t ItemOwnerUse      = 0x38;   /* u8 item button held (CPU path) */
+    constexpr ptrdiff_t ItemOwnerDir      = 0x3C;   /* f32 throw direction (CPU path) */
+    constexpr ptrdiff_t ItemOwnerKart     = 0x40;
+
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
@@ -204,7 +217,7 @@ namespace mk8p::game {
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
-        KartCamCtor, InvokeDrawTV, DriverUnitCtor,
+        KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput,
     };
 
     constexpr u32 InstNop = 0xD503201F;

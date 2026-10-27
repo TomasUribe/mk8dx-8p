@@ -43,6 +43,7 @@ namespace mk8p::config {
             else if (tok == "camprobe") s_Flags.camprobe = true;
             else if (tok == "cam58") s_Flags.cam58 = true;
             else if (tok == "human58") s_Flags.human58 = true;
+            else if (tok == "items58") s_Flags.items58 = true;
         }
 
         void Parse(const char* text, size_t len) {

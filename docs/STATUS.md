@@ -1,5 +1,34 @@
 # Status log (newest first)
 
+## 2026-10-27: run 10 (0.5.4): both halves alive; why items don't work
+
+Evidence: `hardware-runs/20261027-080646/` (log, local) and the user's 126 s
+capture. No crash.
+
+- **proven** (log): `human58` built kart 5's unit as a human one; its camera
+  came up active without `cam58`; view 4 follows kart 5 as in run 9, and its
+  HUD rank now follows kart 5 too ("6th" instead of player 4's "10th").
+- **proven** (video, frame by frame): `alt4` works. Player 4's quadrant shows
+  kart 5's view in both halves, each half getting a new picture every other
+  shown frame. The game shows 60 frames/s (`invokeDrawTV` 60/s, same as the
+  race logic) and each view's picture changes every other frame (~30/s): the
+  4-way split already redraws views on alternate frames, which is why the
+  undrawn parts of the screen keep their pixels.
+- **user**: items still don't work. Static RE (all proven from code):
+  - the horn is the kart's effect object reacting to the edge of
+    `unit+0x1CC` bit 16, which the input step sets from `input+7` (`1300F8`);
+  - item use is `ItemOwner::calcInput` (`3FC70`): a CPU kart (`14222C` =
+    `unit+0xD2`) reads "button held" / throw direction from `owner+0x38` /
+    `owner+0x3C` (written by the CPU driver, `718E0` / `71A2C`); a human kart
+    reads its Player's controller (`player+0x200`: `+0x14C` bit 2, `+0x164`)
+    and returns when there is none, as for players 5–8;
+  - the direction is a stick-Y float (`162F0`: throw back below -0.5, or
+    below 0.5 for item kind 2).
+
+0.5.5 `items58`: before `3FC70` for karts 5–8, write the player's item button
+and stick Y into `owner+0x38` / `+0x3C` and raise `unit+0xD2` for the call.
+A new race now drops the last race's units at kart 0's unit ctor.
+
 ## 2026-10-27: run 9 (0.5.3, fixed build): **player 4's screen follows kart 5**
 
 Evidence: `hardware-runs/20261027-075136/` (log, local) and the user's 124 s

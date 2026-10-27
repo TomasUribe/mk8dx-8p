@@ -51,6 +51,10 @@ namespace mk8p::drive {
         s32 s_Extra = 0;
         /* Karts whose unit `human58` built as human this race (bit per kart index). */
         u32 s_BuiltHuman = 0;
+        /* Last item button / stick Y read for each driven kart (items58). */
+        bool s_ItemHeld[MaxExtra] = {};
+        f32 s_StickY[MaxExtra] = {};
+        u8 s_SavedCpuFlag = 0;
         bool s_DriftHeld[MaxExtra] = {};
         u32 s_LastBits[MaxExtra] = {};
 
@@ -126,6 +130,8 @@ namespace mk8p::drive {
             At<f32>(input, InSteerY) = y;
             At<f32>(input, InStickX) = x;
         }
+        s_ItemHeld[slot] = (bits & Item) != 0;
+        s_StickY[slot] = At<f32>(input, InSteerY);
         At<u32>(input, 0) = bits;
         if (bits != s_LastBits[slot]) {
             s_LastBits[slot] = bits;
@@ -141,8 +147,13 @@ namespace mk8p::drive {
      * as a human one instead. Under cap4 karts 4..7 are never local players' karts.
      */
     s32 BeforeUnitCtor(s32 k, u8* info) {
-        if (k == 0)
-            s_BuiltHuman = 0;   /* karts are built in order: a new race */
+        if (k == 0) {
+            /* Karts are built in order: a new race. Forget the last race's units before anything (the
+             * item step) could touch them; OnRaceStart takes the new ones over. */
+            s_BuiltHuman = 0;
+            s_Extra = 0;
+            std::memset(s_Unit, 0, sizeof(s_Unit));
+        }
         const auto& f = config::Get();
         s32 extra = config::g_RequestedPlayers - 4;
         if (!f.human58 || !f.drive58 || info == nullptr || extra <= 0)
@@ -162,5 +173,36 @@ namespace mk8p::drive {
         At<s32>(info, game::RacerInfoType) = saved;
         s_BuiltHuman |= 1u << k;
         LOG("human58: kart %d's driver unit built as a human one (racer type %d restored)", k, saved);
+    }
+
+    /*
+     * Run 9 (CPU unit): the step waited for the CPU driver's request, which never comes with the AI
+     * off. Run 10 (human unit): it looked for the Player's controller, which players 5-8 don't have.
+     * Both runs: L only sounded the horn (that edge comes from input+7, see 1300F8).
+     */
+    u8* BeforeItemInput(u8* owner) {
+        if (!config::Get().items58 || owner == nullptr)
+            return nullptr;
+        s32 slot = At<s32>(owner, game::ItemOwnerKart) - FirstKart;
+        if (slot < 0 || slot >= s_Extra || s_Unit[slot] == nullptr)
+            return nullptr;
+        u8* unit = s_Unit[slot];
+        u8 held = s_ItemHeld[slot] ? 1 : 0;
+        if (held != owner[game::ItemOwnerUse]) {
+            static s32 s_Logged = 0;
+            if (s_Logged++ < 40)
+                LOG("items58: player %d item button %s (stick y %d)", 5 + slot, held ? "down" : "up",
+                    static_cast<s32>(s_StickY[slot] * 1000.0f));
+        }
+        owner[game::ItemOwnerUse] = held;
+        At<f32>(owner, game::ItemOwnerDir) = s_StickY[slot];
+        s_SavedCpuFlag = unit[game::UnitCpuFlag];
+        unit[game::UnitCpuFlag] = 1;
+        return unit;
+    }
+
+    void AfterItemInput(u8* unit) {
+        if (unit != nullptr)
+            unit[game::UnitCpuFlag] = s_SavedCpuFlag;
     }
 }

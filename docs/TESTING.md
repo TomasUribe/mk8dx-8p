@@ -12,6 +12,17 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 11 (0.5.5): items for player 5
+
+1. From the project folder, with the card mounted:
+   `scripts/deploy-sd.sh --config configs/run11.txt "/media/$USER/SWITCH SD"`
+2. Same setup: 5 controllers, **5 players**, **VS Race**. Record.
+3. With controller 5: pick up item boxes and use them with **L** (ZL too).
+   Try a banana or shell: tap L, and hold L then release; hold the stick
+   **down** while using a shell (throw backwards), **up** with a banana
+   (throw forwards).
+4. Quit, power off, card back to the PC.
+
 ## Run 10 (0.5.4): kart 5 as a human kart (items), alt4 paced by shown frames
 
 1. From the project folder, with the card mounted:

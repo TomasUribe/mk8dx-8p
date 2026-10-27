@@ -163,6 +163,19 @@ but inactive (position 0,0,0 all race, flag `+0xC8` from the ctor above);
 players 1–4's follow their karts. 0.5.3 `cam58` builds them as active.
 Rates (run 8): KartCalcAI and `syncCameras` both 60/s in the 4-way split.
 
+## Items and horn (run 10)
+
+| offset | what | conf. |
+|---|---|---|
+| `173E30` | unit input step: clear input, fill (ghost / AI / human source), `unit+0x1CC` bit 16 = `input+7` (item button), `173FE4` (start boost), `183128` (apply), … | proven |
+| `1300F8` | kart effect object: on the edge of `unit+0x1CC` bit 16 starts the horn effect (`HandleELink`) and sound 10; also `+0x16E7` of the sound object (`1750AC`) | proven |
+| `3F6D4` | `ItemOwner` ctor `(owner, kart index)`: `+0x38 = 0`, `+0x3C = 0`, `+0x40 = kart index` | proven |
+| `3FC70` | `ItemOwner::calcInput(owner)` (from `3F814`): `isCpu` (`14222C`) → button held `owner+0x38`, direction `owner+0x3C`; else Player (`owner+0x50`) controller `+0x200`: held `+0x14C` bit 2, direction `+0x164`, return if no controller. Press / release edges via `owner+0xED`, then `97DC` uses / throws | proven |
+| `718E0` | CPU driver `setButtons(this, flags)`: `this+0x90`: `+0x74/+0x75/+0x76` = bits 0/1/3, item owner `this+0x98`: `+0x38` = bit 2 | proven |
+| `71A2C` | CPU driver steering: `owner+0x3C` = same u32 as its input `+0x70` (next to a float at `+0x6C`) | proven |
+| `162F0` | `item.setThrowDir(f32 y)`: `+0x218 = y`; back = `y < -0.5` (`y < 0.5` for kind 2), kind 5 never | proven |
+| `14222C` / `142238` / `142268` | kart getters (`kart+0x48` = unit): `+0xD2` isCpu, `+0xD3` AI driving, `+0xD4` | proven |
+
 ## Racers (character / kart parts)
 
 | offset | what | conf. |

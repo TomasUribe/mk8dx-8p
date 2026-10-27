@@ -28,4 +28,12 @@ namespace mk8p::drive {
      */
     s32 BeforeUnitCtor(s32 kartIndex, u8* racerInfo);
     void AfterUnitCtor(s32 kartIndex, u8* racerInfo, s32 savedType);
+
+    /*
+     * Item owner input step (`items58`): for a driven kart, writes the player's item button and stick Y
+     * into the owner and raises the unit's CPU flag so the step reads them (players 5-8 have no Player
+     * controller). Returns the unit to restore afterwards (nullptr = not a driven kart).
+     */
+    u8* BeforeItemInput(u8* owner);
+    void AfterItemInput(u8* unit);
 }

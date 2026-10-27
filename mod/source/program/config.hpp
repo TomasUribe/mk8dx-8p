@@ -33,7 +33,8 @@ namespace mk8p::config {
         bool alt4 = false;     /* experiment: player 4's view alternates between the halves of its quadrant each frame */
         bool camprobe = false; /* log camera-to-view binding and, in races, camera and kart positions once a second */
         bool cam58 = false;    /* karts 5-8 get a player (active) kart camera, built as for players 1-4 */
-        bool human58 = false;  /* karts 5-8's driver units are built as human ones (camera, stats, items) */
+        bool human58 = false;  /* karts 5-8's driver units are built as human ones (camera, stats) */
+        bool items58 = false;  /* players 5-8 use items: their button / stick feed the karts' item owners */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */
