@@ -12,6 +12,23 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 6 (0.4.0): first driving test
+
+1. With Mario Kart closed, connect your controllers so that **controller 5 is
+   a full controller** (Pro Controller or a Joy-Con pair). Players 1–4 can be
+   anything. Pressing a button on an already-paired controller connects it.
+2. Launch Mario Kart, pick **5 players**. If the controller screen appears,
+   connect players 1–4 there; afterwards press a button on controller 5.
+3. Pick characters for players 1–4, start a **VS Race** with CPUs on.
+4. **Controller 5 should now drive kart 5** (the 5th racer; it has no screen
+   of its own yet, so watch the map or find it on someone's view):
+   hold A to accelerate, steer with the left stick, B to brake, R to hop/drift,
+   L to use an item. Say whether a kart reacts.
+5. On a **full controller among players 1–4**, press A, B, X, Y, L, R, ZL, ZR
+   one at a time, then the stick left/right/up/down (this checks the
+   full-controller button table).
+6. Quit the race, back to HOME, power off, card to the PC.
+
 ## Run 5 (0.3.1)
 
 1. HOME → Controllers → Change Grip/Order. Connect **5 separate controllers**:

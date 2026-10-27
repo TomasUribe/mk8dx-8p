@@ -1,5 +1,35 @@
 # Status log (newest first)
 
+## 2026-10-26: 0.4.0 deployed for run 6 (first driving test)
+
+- `drive58`: at race start, karts 4..3+extra (CPUs) get their CPU flag cleared
+  (only if their human source exists). The human fill (`179940`) is hooked:
+  for those karts the mod writes the input struct from controllers No5–No8
+  (bits + steering); every other kart uses the game's fill. Per-style button
+  tables: single Joy-Con R measured in run 5; full controller / Joy-Con pair
+  and single Joy-Con L derived from the same button positions (**inferred**).
+- `inputtrace` now covers players 1–4 (No1–No4 → karts 0–3) with both sticks
+  and the steering floats, to confirm the inferred tables.
+- The controller-screen check logs only changes (run 5 logged it every frame).
+- The fake-controller draft is gone: the controller object's `+0x114` flags
+  read 0 at the probe point, so writing the input struct is simpler and safer.
+
+## 2026-10-26: run 5 (0.3.1): controller 5 works in a race; input mapping measured
+
+Evidence: `hardware-runs/20261026-231610/` (local). No crash.
+- **proven**: the controller screen opened because at the decision no
+  controller was on No1–No4 (menus were driven in handheld mode, id `0x20`).
+  After connecting 4 there, all 4 passed the check.
+- **proven**: 12-kart race; No1 Joy-Con R (style `0x10`), No2 full, No3 Joy-Con L
+  (`0x8`), No4 full, **No5 full controller connected**, and its presses were
+  read (`No5: buttons=2/8/a...`). Milestone 2 done.
+- **proven** (single Joy-Con R sideways → kart 0 input bits): X or B → `0x1`
+  (accelerate); A → `0x2` (brake); SR → `0x18` first frame then `0x8`
+  (hop, drift); SL → `0x200` + `in[7]=1` (item); Y → `0x400` (look back);
+  stick → steering floats only (not logged in 0.3.1). Pause (+) changes nothing.
+- **measured**: controller object 0's `+0x114`/`+0x8` read 0 at the probe point
+  even while kart 0's input changed, so they're not usable as a source there.
+
 ## 2026-10-26: 0.3.1 deployed for run 5
 
 - `skipapplet` removed from the card's config (it froze run 4).
@@ -26,14 +56,6 @@ Evidence: `hardware-runs/20261026-230118/` (local). Two launches, identical, no 
   `0x100`, d-pad `0x2000/0x4000/0x8000`, stick). The traced action flags and
   kart 0 input stayed 0 because those frames were the title demo race.
 
-## 2026-10-26: drive58 drafted (repo only, not on the card)
-
-`mod/source/program/drive58.cpp`: per driven kart, clear the unit's CPU flag,
-hook `8ACF8C`/`8ACF3C` to hand the human fill a mod-owned controller block
-(vtable of no-op functions for the `+0x98` call), fill `+0x114`/`+0x8`/stick
-from `nn::hid` No5–No8 each frame. The button → action table is empty and
-`MappingVerified = false`, so it takes over nothing until run 4's trace fills
-it. The card still runs 0.3.0.
 
 ## 2026-10-26: 0.3.0 deployed for run 4
 

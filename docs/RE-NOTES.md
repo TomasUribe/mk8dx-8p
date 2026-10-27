@@ -114,7 +114,13 @@ Controller fields read by the human fill (`179990`): `+0x114` action flags,
 always runs: `ctrl+0x358 = v`, then `ctrl->vtable[+0x98](ctrl)` (virtual call).
 `8ACF8C` callers: `3FD00`, `3FD38`, `179960` (human fill), `8781AC`.
 
-Plan for driving karts 4..7: clear `+0xD3` on those units, hook `8ACF8C` to
+Input struct bits (run 5, measured): `0x1` accelerate, `0x2` brake, `0x8`
+drift held, `0x10` hop (first frame of the drift press, together with `0x8`),
+`0x200` item (+ `input+7 = 1`), `0x400` look back. Steering floats at
+`+0x0C` (x), `+0x10` (y), `+0x14` (x again); `+0x18`, `+0x1C`, `+0x20` stay 0
+in normal steering mode.
+
+Plan for driving karts 4..7 (superseded by the input-struct fill in 0.4.0): clear `+0xD3` on those units, hook `8ACF8C` to
 return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 4..7, filled each frame from `nn::hid` No5–No8 with the mapping from run 4.
 

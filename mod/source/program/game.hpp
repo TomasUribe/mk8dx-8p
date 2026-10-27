@@ -75,6 +75,9 @@ namespace mk8p::game {
      */
     constexpr ptrdiff_t UnitInput         = 0x170;
     constexpr ptrdiff_t UnitHumanSource   = 0x10;
+    constexpr ptrdiff_t HumanSourceUnit   = 0x10;  /* human source -> its unit */
+    /* Human source fill(src, input): vtable 11BADB0 slot +0x20. */
+    constexpr Site HumanFill            { "HumanSource::fill",        0x179940, 0xA9BE4FF4 };
     constexpr ptrdiff_t CtrlActionFlags   = 0x114;
     constexpr ptrdiff_t CtrlFlags8        = 0x8;
     constexpr ptrdiff_t CtrlStickX        = 0x120; /* f32, -1..1 */
@@ -100,7 +103,7 @@ namespace mk8p::game {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
-        KartToControllerIdx, ControllerByIdx, PlayerHasUsableController,
+        KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
     };
 
     constexpr u32 InstNop = 0xD503201F;

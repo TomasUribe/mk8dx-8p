@@ -8,7 +8,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.3.1"
+#define MK8P_VERSION "0.4.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -258,41 +258,35 @@ namespace {
     s32 Milli(f32 v) { return static_cast<s32>(v * 1000.0f); }
 
     /*
-     * Controller 1 raw buttons/stick -> controller object 0 action flags (+0x114, +0x8)
-     * -> kart 0 input struct (unit+0x170: u32 bits at +0, bytes +4..+8, floats +0x1c, +0x20).
-     * Logged whenever any of them changes, to learn the button -> action -> input mapping.
+     * Players 1-4: controller No(k+1) raw buttons/sticks -> kart k input struct (unit+0x170: u32 bits,
+     * u8 +7, f32 steer +0x0C/+0x10). Logged per player whenever buttons, bits or a stick direction change.
      */
     void TraceInput(u8* director) {
-        static u64 s_Last[6] = {};
+        static u64 s_Last[4][3] = {};
         u8** karts = At<u8**>(director, game::DirectorKarts);
-        u8* unit = karts[0] ? At<u8*>(karts[0], game::KartInfo) : nullptr;
-        u8* mgr = ControllerMgr();
-        u8* ctrl = (mgr && At<s32>(mgr, game::CtrlMgrControllers) > 0) ? At<u8**>(mgr, game::CtrlMgrControllers + 8)[0] : nullptr;
-        if (unit == nullptr || ctrl == nullptr)
-            return;
-        u32 style;
-        NpadStateRaw st;
-        ReadNpad(0, style, st);
-        u8* in = unit + game::UnitInput;
-        /* stick quantised so tiny drift doesn't flood the log */
-        u64 now[6] = {
-            st.buttons,
-            static_cast<u64>((st.lx / 4096) & 0xFFFF) << 16 | static_cast<u64>((st.ly / 4096) & 0xFFFF),
-            At<u32>(ctrl, game::CtrlActionFlags),
-            At<u32>(ctrl, game::CtrlFlags8),
-            At<u32>(in, 0) | static_cast<u64>(At<u32>(in, 4)) << 32,
-            static_cast<u64>(At<u32>(in, 8)),
-        };
-        bool changed = false;
-        for (int i = 0; i < 6; i++)
-            changed |= now[i] != s_Last[i];
-        if (!changed)
-            return;
-        for (int i = 0; i < 6; i++)
-            s_Last[i] = now[i];
-        LOG("in: No1 btn=%06lx stick=(%d,%d) | ctrl114=%08x ctrl8=%08x | input0=%08x in4=%02x%02x%02x%02x%02x 1c=%d 20=%d",
-            st.buttons, st.lx, st.ly, At<u32>(ctrl, game::CtrlActionFlags), At<u32>(ctrl, game::CtrlFlags8),
-            At<u32>(in, 0), in[4], in[5], in[6], in[7], in[8], Milli(At<f32>(in, 0x1C)), Milli(At<f32>(in, 0x20)));
+        s32 count = At<s32>(director, game::DirectorKartCount);
+        for (s32 k = 0; k < 4 && k < count; k++) {
+            u8* unit = karts[k] ? At<u8*>(karts[k], game::KartInfo) : nullptr;
+            if (unit == nullptr)
+                continue;
+            u32 style;
+            NpadStateRaw st;
+            ReadNpad(k, style, st);
+            u8* in = unit + game::UnitInput;
+            auto dir = [](s32 v) { return static_cast<u64>(v > 16000 ? 2 : (v < -16000 ? 1 : 0)); };
+            u64 now[3] = {
+                st.buttons,
+                At<u32>(in, 0) | static_cast<u64>(in[7]) << 32,
+                dir(st.lx) | dir(st.ly) << 2 | dir(st.rx) << 4 | dir(st.ry) << 6 | static_cast<u64>(style) << 8,
+            };
+            if (now[0] == s_Last[k][0] && now[1] == s_Last[k][1] && now[2] == s_Last[k][2])
+                continue;
+            for (int i = 0; i < 3; i++)
+                s_Last[k][i] = now[i];
+            LOG("in: P%d No%d style=%x btn=%07lx L=(%d,%d) R=(%d,%d) | input=%03x in7=%d steer=(%d,%d)", k + 1, k + 1,
+                style, st.buttons, st.lx, st.ly, st.rx, st.ry, At<u32>(in, 0), in[7],
+                Milli(At<f32>(in, 0xC)), Milli(At<f32>(in, 0x10)));
+        }
     }
 
     HOOK_DEFINE_TRAMPOLINE(KartCalcAI) {
@@ -308,9 +302,8 @@ namespace {
             if (newRace) {
                 s_Director = director;
                 s_Count = count;
-                drive::OnRaceStart(director, Base());
+                drive::OnRaceStart(director);
             }
-            drive::Update();
             if (newRace && config::Get().probe) {
                 LOG("race: KartDirector %p, %d karts (menu asked for %d players)", director, count, config::g_RequestedPlayers);
                 auto isHumanOrRemote = reinterpret_cast<bool (*)(u8*)>(Base() + game::KartIsHumanOrRemote.offset);
@@ -356,7 +349,11 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(PlayerHasUsableController) {
         static bool Callback(u8* slotObj, bool singleMode) {
             bool ok = Orig(slotObj, singleMode);
-            if (Off(__builtin_return_address(0)) == game::ControllerScreenCheckReturn) {
+            static s8 s_Last[4] = { -1, -1, -1, -1 };
+            s32 player = At<s32>(slotObj, 8);
+            if (Off(__builtin_return_address(0)) == game::ControllerScreenCheckReturn && player >= 0 && player < 4 &&
+                s_Last[player] != static_cast<s8>(ok)) {
+                s_Last[player] = static_cast<s8>(ok);
                 u32 style;
                 npad::StateRaw st;
                 s32 slot = At<s32>(slotObj, 8);
@@ -370,17 +367,11 @@ namespace {
 
     /* ---- players 5-8: route their karts to mod-owned controllers ---- */
 
-    HOOK_DEFINE_TRAMPOLINE(KartToControllerIdx) {
-        static s32 Callback(s32 kartIndex) {
-            s32 idx = drive::ControllerIndexForKart(kartIndex);
-            return idx >= 0 ? idx : Orig(kartIndex);
-        }
-    };
-
-    HOOK_DEFINE_TRAMPOLINE(ControllerByIdx) {
-        static u8* Callback(s32 idx) {
-            u8* fake = drive::FakeController(idx);
-            return fake != nullptr ? fake : Orig(idx);
+    HOOK_DEFINE_TRAMPOLINE(HumanFill) {
+        static void Callback(u8* src, u8* input) {
+            if (drive::FillInput(At<u8*>(src, game::HumanSourceUnit), input))
+                return;
+            Orig(src, input);
         }
     };
 
@@ -422,10 +413,8 @@ namespace {
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
         if (f.probe || f.inputtrace || f.drive58)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
-        if (f.drive58) {
-            KartToControllerIdx::InstallAtOffset(game::KartToControllerIdx.offset);
-            ControllerByIdx::InstallAtOffset(game::ControllerByIdx.offset);
-        }
+        if (f.drive58)
+            HumanFill::InstallAtOffset(game::HumanFill.offset);
         if (f.keep58)
             DisconnectNpad::InstallAtFuncPtr(nn::hid::DisconnectNpad);
         if (f.skipapplet && !f.trace)

@@ -10,57 +10,65 @@
 
 namespace mk8p::drive {
     namespace {
+        using namespace npad;
+
+        /* Kart input struct (unit+0x170), as the game's human fill writes it (see RE-NOTES). */
+        enum InputBit : u32 {
+            Accelerate = 0x1,
+            Brake      = 0x2,
+            Drift      = 0x8,
+            Hop        = 0x10,  /* only on the first frame of the drift press */
+            Item       = 0x200,
+            LookBack   = 0x400,
+        };
+        constexpr ptrdiff_t InItemHeld = 0x7;   /* u8, set with Item */
+        constexpr ptrdiff_t InSteerX   = 0xC;   /* f32, -1..1 */
+        constexpr ptrdiff_t InSteerY   = 0x10;
+        constexpr ptrdiff_t InStickX   = 0x14;
+        constexpr ptrdiff_t InEnd      = 0x24;
+
         /*
-         * Button -> controller action flags (+0x114) and +0x8 bits, for the fake controllers.
-         * To be filled from run 4's inputtrace (controller 1 presses vs ctrl114/ctrl8 changes).
-         * Until then MappingVerified stays false and no kart is taken over.
+         * Buttons per controller style. Single Joy-Con (R) sideways is measured (run 5); the others
+         * use the same button positions the game used there (A-position accelerates, B-position
+         * brakes, X-position looks back, Y-position also accelerates) and are verified by run 6.
          */
-        struct ActionBit {
-            u64 buttons;   /* any of these held sets the bit */
-            u32 action114;
-            u32 flags8;
+        struct Mapping {
+            u64 accelerate, brake, drift, item, lookBack;
+            bool rightStick;
         };
-        constexpr ActionBit ActionMap[] = {
-            { 0, 0, 0 },
-        };
-        constexpr bool MappingVerified = false;
+        constexpr Mapping FullKeyMap  { A | Y,     B,    R | ZR,  L | ZL,  X,     false };
+        constexpr Mapping JoyRightMap { X | B,     A,    RightSR, RightSL, Y,     true };
+        constexpr Mapping JoyLeftMap  { Down | Up, Left, LeftSR,  LeftSL,  Right, false };
 
-        alignas(16) u8 s_Ctrl[MaxExtra][game::CtrlBlockSize];
-        void* s_Vtable[64];
+        const Mapping* MappingFor(u32 style) {
+            if (style & ((1 << 0) | (1 << 2))) return &FullKeyMap;  /* full key, Joy-Con pair */
+            if (style & (1 << 4)) return &JoyRightMap;
+            if (style & (1 << 3)) return &JoyLeftMap;
+            return nullptr;
+        }
+
+        u8* s_Unit[MaxExtra] = {};
         s32 s_Extra = 0;
-        s32 s_KartOfSlot[MaxExtra] = { -1, -1, -1, -1 };
-
-        u64 NopVirtual() { return 0; }
+        bool s_DriftHeld[MaxExtra] = {};
+        u32 s_LastBits[MaxExtra] = {};
 
         template<typename T>
         T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
 
-        void InitBlocks() {
-            for (auto& v : s_Vtable)
-                v = reinterpret_cast<void*>(&NopVirtual);
-            for (s32 i = 0; i < MaxExtra; i++) {
-                std::memset(s_Ctrl[i], 0, sizeof(s_Ctrl[i]));
-                At<void*>(s_Ctrl[i], 0) = s_Vtable;
-                At<s32>(s_Ctrl[i], game::ControllerSlot) = FirstFakeController + i;
-            }
+        f32 Axis(s32 v) {
+            f32 f = static_cast<f32>(v) / StickMax;
+            return f < -1.0f ? -1.0f : (f > 1.0f ? 1.0f : f);
         }
     }
 
-    void OnRaceStart(u8* director, uintptr_t mainBase) {
-        (void)mainBase;
+    void OnRaceStart(u8* director) {
         s_Extra = 0;
-        for (auto& k : s_KartOfSlot)
-            k = -1;
+        std::memset(s_Unit, 0, sizeof(s_Unit));
         s32 extra = config::g_RequestedPlayers - 4;
         if (!config::Get().drive58 || extra <= 0)
             return;
-        if (!MappingVerified) {
-            LOG("drive58: button mapping not verified yet; karts stay CPU");
-            return;
-        }
         s32 count = At<s32>(director, game::DirectorKartCount);
         u8** karts = At<u8**>(director, game::DirectorKarts);
-        InitBlocks();
         for (s32 slot = 0; slot < extra && slot < MaxExtra; slot++) {
             s32 k = FirstKart + slot;
             if (k >= count || karts[k] == nullptr)
@@ -70,45 +78,58 @@ namespace mk8p::drive {
                 LOG("drive58: kart[%d] is not a CPU kart; stopping at %d extra players", k, slot);
                 break;
             }
-            unit[game::KartInfoIsCpu] = 0;
-            s_KartOfSlot[slot] = At<s32>(karts[k], game::KartIndex);
-            s_Extra = slot + 1;
-            LOG("drive58: player %d (controller No%d) drives kart[%d] (kart index %d)", 5 + slot, 5 + slot, k,
-                s_KartOfSlot[slot]);
-        }
-    }
-
-    void Update() {
-        for (s32 slot = 0; slot < s_Extra; slot++) {
-            u8* c = s_Ctrl[slot];
-            u32 style;
-            npad::StateRaw st;
-            bool on = npad::Read(FirstFakeController + slot, style, st);
-            u32 a114 = 0, f8 = 0;
-            if (on) {
-                for (const auto& m : ActionMap) {
-                    if (st.buttons & m.buttons) {
-                        a114 |= m.action114;
-                        f8 |= m.flags8;
-                    }
-                }
+            /* With the CPU flag cleared the game calls unit+0x10 (human source) every frame. */
+            if (At<u8*>(unit, game::UnitHumanSource) == nullptr) {
+                LOG("drive58: kart[%d] has no human input source; it stays CPU", k);
+                break;
             }
-            At<u32>(c, game::CtrlActionFlags) = a114;
-            At<u32>(c, game::CtrlFlags8) = f8;
-            At<f32>(c, game::CtrlStickX) = on ? static_cast<f32>(st.lx) / npad::StickMax : 0.0f;
-            At<f32>(c, game::CtrlStickY) = on ? static_cast<f32>(st.ly) / npad::StickMax : 0.0f;
+            unit[game::KartInfoIsCpu] = 0;
+            s_Unit[slot] = unit;
+            s_DriftHeld[slot] = false;
+            s_LastBits[slot] = ~0u;
+            s_Extra = slot + 1;
+            LOG("drive58: player %d drives kart[%d] with controller No%d", 5 + slot, k, FirstPad + slot + 1);
         }
     }
 
-    s32 ControllerIndexForKart(s32 kartIndex) {
-        for (s32 slot = 0; slot < s_Extra; slot++)
-            if (s_KartOfSlot[slot] == kartIndex)
-                return FirstFakeController + slot;
-        return -1;
-    }
+    bool FillInput(u8* unit, u8* input) {
+        s32 slot = -1;
+        for (s32 i = 0; i < s_Extra; i++)
+            if (s_Unit[i] == unit)
+                slot = i;
+        if (slot < 0)
+            return false;
 
-    u8* FakeController(s32 idx) {
-        s32 slot = idx - FirstFakeController;
-        return (slot >= 0 && slot < s_Extra) ? s_Ctrl[slot] : nullptr;
+        std::memset(input, 0, InEnd);
+        u32 style;
+        StateRaw st;
+        const Mapping* m = Read(FirstPad + slot, style, st) ? MappingFor(style) : nullptr;
+        u32 bits = 0;
+        if (m != nullptr) {
+            u64 b = st.buttons;
+            if (b & m->accelerate) bits |= Accelerate;
+            if (b & m->brake)      bits |= Brake;
+            if (b & m->lookBack)   bits |= LookBack;
+            if (b & m->item) {
+                bits |= Item;
+                input[InItemHeld] = 1;
+            }
+            bool drift = (b & m->drift) != 0;
+            if (drift)
+                bits |= s_DriftHeld[slot] ? Drift : (Drift | Hop);
+            s_DriftHeld[slot] = drift;
+            f32 x = Axis(m->rightStick ? st.rx : st.lx);
+            f32 y = Axis(m->rightStick ? st.ry : st.ly);
+            At<f32>(input, InSteerX) = x;
+            At<f32>(input, InSteerY) = y;
+            At<f32>(input, InStickX) = x;
+        }
+        At<u32>(input, 0) = bits;
+        if (bits != s_LastBits[slot]) {
+            s_LastBits[slot] = bits;
+            LOG("drive58: player %d style=%x buttons=%lx -> input %03x steer=%d", 5 + slot, m ? style : 0,
+                st.buttons, bits, static_cast<s32>(At<f32>(input, InSteerX) * 1000.0f));
+        }
+        return true;
     }
 }
