@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): analysis tool, handoff doc, `rea` looked at
+
+- `tools/analyze_run.py`: one command for a run (log facts, hang detection, with a capture per-cell update rates
+  and frozen stretches; self-tested on a synthetic capture). `docs/PROTOTYPE.md`: state, gaps, next session, recovery.
+- [morluto/rea](https://github.com/morluto/rea) (an MCP wrapper around Hopper / Ghidra / IDA, installed with
+  `npx rea-agents setup`) looked at, not installed: it would download packages and change the agent's config, and
+  the headless Ghidra scripts in `tools/ghidra/` already cover what the analysis needs.
+- RE: how the game fills the 3-player layout's 4th cell (RE-NOTES): an ordinary racer-view entry in the same four
+  slots, so a cinematic camera in the spare cell has no free render path.
+
 ## 2026-10-27 (no hardware): 0.9.9 centred bottom row
 
 At the user's request: with 5 or 7 players the bottom row is centred (black
