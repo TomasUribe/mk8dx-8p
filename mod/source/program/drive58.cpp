@@ -6,6 +6,7 @@
 #include "game.hpp"
 #include "npad.hpp"
 #include "sd_log.hpp"
+#include "share.hpp"
 #include "lib.hpp"
 
 namespace mk8p::drive {
@@ -53,6 +54,7 @@ namespace mk8p::drive {
         u32 s_BuiltHuman = 0;
         /* Last item button / stick Y read for each driven kart (items58). */
         bool s_ItemHeld[MaxExtra] = {};
+        u64 s_LastButtons[MaxExtra] = {};
         f32 s_StickY[MaxExtra] = {};
         u8 s_SavedCpuFlag = 0;
         bool s_DriftHeld[MaxExtra] = {};
@@ -131,6 +133,11 @@ namespace mk8p::drive {
             At<f32>(input, InStickX) = x;
         }
         s_ItemHeld[slot] = (bits & Item) != 0;
+        /* The game never reads controllers 5-8: their Minus / Plus is free to realign views58's frame pairs. */
+        constexpr u64 Realign = Minus | Plus;
+        if ((st.buttons & Realign) != 0 && (s_LastButtons[slot] & Realign) == 0 && m != nullptr)
+            share::TogglePhase(5 + slot);
+        s_LastButtons[slot] = m != nullptr ? st.buttons : 0;
         s_StickY[slot] = At<f32>(input, InSteerY);
         At<u32>(input, 0) = bits;
         if (bits != s_LastBits[slot]) {

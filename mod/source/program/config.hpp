@@ -41,6 +41,7 @@ namespace mk8p::config {
         bool phase58 = false;  /* slow58 pairs start on an odd shown-frame count */
         bool ahead58 = false;  /* views58 applies the next pair's camera one frame early (on the uncaptured frame) */
         bool target58 = false; /* the shared views' target kart follows the half too (course visibility, HUD data) */
+        bool noclip58 = false; /* shared quarters ignore course clip areas (run 13: track pieces hidden for player 5) */
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
     };
 

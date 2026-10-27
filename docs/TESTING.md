@@ -12,6 +12,18 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 14 (0.7.4): whole track in shared quarters, pause-proof
+
+Same as run 12b/13 (5+ players, VS Race, record; player 5 = Yoshi).
+
+1. `scripts/deploy-sd.sh --config configs/run14.txt "/media/$USER/SWITCH SD"`
+2. Watch the course intro (should no longer flicker), then drive player 5 a
+   full lap: is the whole track there in player 5's half?
+3. Pause and unpause a few times. If the two halves start flickering between
+   the two players, press **Minus** (or Plus) on controller 5 once: it shifts
+   the frame pairs by one (the log notes each press).
+4. Quit, power off, card back.
+
 ## Run 13 (0.7.3): course visibility and a HUD for player 5
 
 Same as run 12b (5+ players, VS Race, record; player 5 = Yoshi). New:

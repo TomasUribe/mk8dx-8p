@@ -117,7 +117,7 @@ namespace mk8p::views {
 
     void PerRaceFrame(bool newRace) {
         static u32 s_Frames = 0, s_Ticks = 0, s_SyncAtStart = 0, s_DrawsAtStart = 0, s_MismatchAtStart = 0, s_CalcsAtStart = 0;
-        share::BeforeRaceFrame();
+        share::BeforeRaceFrame(newRace);
         if (!config::Get().camprobe)
             return;
         if (newRace) {

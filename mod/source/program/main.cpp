@@ -12,7 +12,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.7.3"
+#define MK8P_VERSION "0.7.4"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -422,6 +422,31 @@ namespace {
         }
     };
 
+    /* noclip58: ClipMgr::calc and the two view target accessors it uses. */
+    HOOK_DEFINE_TRAMPOLINE(ClipCalc) {
+        static void Callback(u8* clip) {
+            share::BeforeClipCalc();
+            Orig(clip);
+            share::AfterClipCalc();
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(CamViewRacer) {
+        static u32 Callback(u8* camMgr, u32 view) {
+            if (share::NoClipFor(view))
+                return game::InvalidRacerHandle;
+            return Orig(camMgr, view);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(CamViewTargetHook) {
+        static s32 Callback(u8* camMgr, u32 view) {
+            if (share::NoClipFor(view))
+                return -1;
+            return Orig(camMgr, view);
+        }
+    };
+
     /* The camera manager's per-frame update (views58: right-half frames get kart v+4's camera). */
     HOOK_DEFINE_TRAMPOLINE(CamMgrCalc) {
         static void Callback(u8* camMgr) {
@@ -493,11 +518,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d hudalt=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.hudalt);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -539,6 +564,11 @@ namespace {
         }
         if (f.views58)
             CamMgrCalc::InstallAtOffset(game::CamMgrCalc.offset);
+        if (f.noclip58) {
+            ClipCalc::InstallAtOffset(game::ClipCalc.offset);
+            CamViewRacer::InstallAtOffset(game::CamViewRacer.offset);
+            CamViewTargetHook::InstallAtOffset(game::CamViewTargetSite.offset);
+        }
         if (f.cam58)
             KartCamCtor::InstallAtOffset(game::KartCamCtor.offset);
         /* Also with items58 alone: kart 0's unit ctor is where a new race drops the last race's units. */

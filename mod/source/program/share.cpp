@@ -25,7 +25,13 @@ namespace mk8p::share {
 
         /* Shown frames, counted on the draw side and read by the calc. */
         volatile u32 s_Draws = 0;
-        u32 s_DrawsAtCam = 0;     /* shown-frame count the last camera update used */
+        /* The pairing clock: race logic frames, starting at the shown-frame count when a race starts (that
+         * start lined up in runs 12b and 13). Run 13: counting shown frames, which go on during a pause while
+         * the race logic stops, put the pairs out of step after an odd-length pause (P1/P5 flickered). */
+        u32 s_Frames = 0;
+        u32 s_PhaseToggle = 0;    /* flipped live with Minus on controllers 5-8 */
+        u32 s_DrawsAtCam = 0;     /* pairing clock the last camera update used */
+        u64 s_ClipThread = 0;     /* thread running ClipMgr::calc (noclip58), 0 = none */
         u32 s_CamHalf = 0;        /* half the last camera update applied (1 = right, player v+5) */
         u32 s_Mismatch = 0;       /* rect half != camera half within a frame (see BeforeSyncCameras) */
         bool s_OwnBind = false;
@@ -50,11 +56,26 @@ namespace mk8p::share {
          * had the kart-5 binding. `slow58` switches every two shown frames (~15 pictures/s per half), the
          * pair starting on an odd count with `phase58` (where run 12's state was taken), else on an even one.
          */
-        u32 HalfFor(u32 draws) {
+        u32 HalfFor(u32 n) {
             const auto& f = config::Get();
             if (!f.slow58)
-                return draws & 1;
-            return ((draws + (f.phase58 ? 1u : 0u)) >> 1) & 1;
+                return n & 1;
+            u32 phase = (f.phase58 ? 1u : 0u) ^ s_PhaseToggle;
+            return ((n + phase) >> 1) & 1;
+        }
+
+        u64 ThreadId() {
+            u64 t;
+            asm volatile("mrs %0, tpidrro_el0" : "=r"(t));
+            return t;
+        }
+
+        /* Is view v currently showing its kart camera (C9568 points it at its output camera)? Not during the
+         * course intro, whose cameras are other objects (run 12 log). Run 13: forcing kart v+4's camera then
+         * made the halves flicker while the course loaded. */
+        bool OnKartCamera(u8* mgr, s32 v) {
+            u8** cams = At<u8**>(mgr, game::CamMgrViewCams);
+            return cams != nullptr && cams[v] == mgr + game::CamMgrOutputCams + v * game::CamMgrOutputCamSize;
         }
 
         u32 s_CamCalcs = 0;
@@ -96,6 +117,25 @@ namespace mk8p::share {
     }
 
     void OnDrawTV() { s_Draws = s_Draws + 1; }
+
+    void TogglePhase(s32 player) {
+        s_PhaseToggle ^= 1;
+        LOG("views58: player %d pressed Minus/Plus: frame pairs shifted by one (phase %u)", player,
+            (config::Get().phase58 ? 1u : 0u) ^ s_PhaseToggle);
+    }
+
+    void BeforeClipCalc() { s_ClipThread = ThreadId(); }
+    void AfterClipCalc() { s_ClipThread = 0; }
+
+    /*
+     * noclip58: ClipMgr::calc (112440) gives each view the clip pattern of the area its target racer is in
+     * (C9380, or C8F48's kart position) and hides that pattern's course objects in the view; a view without
+     * a target gets -1, which shows them all. Run 12b/13: player v+5's half lost course pieces hidden for
+     * player v+1's area. While the clip update runs on its own thread, shared views report no target.
+     */
+    bool NoClipFor(u32 v) {
+        return config::Get().noclip58 && s_ClipThread != 0 && s_ClipThread == ThreadId() && Shared(static_cast<s32>(v));
+    }
     u32 ShownFrames() { return s_Draws; }
     bool InOwnBind() { return s_OwnBind; }
     u32 LastCameraHalf() { return s_CamHalf; }
@@ -131,8 +171,9 @@ namespace mk8p::share {
     void BeforeSyncCameras(u8* re) {
         if (!On() || re == nullptr || Extra() == 0)
             return;
-        u32 draws = s_Draws;
+        u32 draws = s_Frames;
         u32 half = HalfFor(draws);
+        u8* mgr = CameraMgr();
         const auto& f = config::Get();
         f32 sc = At<f32>(re, game::ReScale);
         bool any = false;
@@ -141,13 +182,15 @@ namespace mk8p::share {
             s32 r = At<s32>(slot, 0x14);
             if (r < 4 || r > 7)
                 continue;   /* not the 4-way race layout */
+            /* Course intro, goal cameras etc.: the view is drawn in its left half only. */
+            u32 viewHalf = (mgr != nullptr && OnKartCamera(mgr, v)) ? half : 0;
             u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
             if (l3 == nullptr)
                 continue;
             any = true;
             f32 rc[4];
             Quadrant(re, r, true, rc);
-            if (half) {
+            if (viewHalf) {
                 f32 w = rc[2] - rc[0];
                 rc[0] += w;
                 rc[2] += w;
@@ -179,7 +222,7 @@ namespace mk8p::share {
         s_CamCalcs++;
         if (!f.views58 || mgr == nullptr || Extra() == 0)
             return;
-        s_DrawsAtCam = s_Draws;
+        s_DrawsAtCam = s_Frames;
         /* ahead58: the camera for the next frame pair is applied on the pair's second (not captured) frame, so
          * anything that lags a frame behind the camera (run 12b: a piece of track hidden in player 5's half)
          * already sees it when the pair's state is taken. */
@@ -189,6 +232,8 @@ namespace mk8p::share {
         auto apply = reinterpret_cast<void (*)(u8*, u32, u8*)>(Base() + game::CamApplyView);
         u8** cams = At<u8**>(mgr, game::CamMgrViewCams);
         for (s32 v = 0; v < Extra(); v++) {
+            if (!OnKartCamera(mgr, v))
+                continue;
             bool active = false;
             u8* cam = KartCamera(mgr, v + 4, active);
             if (cam == nullptr || !active) {
@@ -210,11 +255,12 @@ namespace mk8p::share {
         }
     }
 
-    void BeforeRaceFrame() {
+    void BeforeRaceFrame(bool newRace) {
         const auto& f = config::Get();
+        s_Frames = newRace ? s_Draws : s_Frames + 1;
         if (!On() || Extra() == 0)
             return;
-        u32 half = HalfFor(s_Draws) ^ Flip();
+        u32 half = HalfFor(s_Frames) ^ Flip();
 
         /* Fallback (run 12's method): rebind every frame, kart v+4's camera entry standing in for v's. */
         if (f.bind58 && !f.views58) {

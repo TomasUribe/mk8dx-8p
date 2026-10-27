@@ -65,8 +65,9 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `items58` | players 5–8 use items (item button and stick feed their karts' item owners) |
 | `views58` | quarter i shows player i (left half) and player i+4 (right half), for every player 5–8 present |
 | `bind58`, `flip58` | `views58` by per-frame rebinding (fallback) / with the halves swapped |
-| `slow58`, `phase58` | switch the halves every two frames (needed: the game takes its drawing state every other frame) / pairs on odd frames |
+| `slow58`, `phase58` | switch the halves every two frames (needed: the game takes its drawing state every other frame) / pairs on odd frames; Minus/Plus on controller 5-8 shifts the pairs live |
 | `ahead58`, `target58` | the shared views' camera one frame early / the view's target kart following the half |
+| `noclip58` | shared quarters ignore course clip areas (no track pieces hidden for players 5-8) |
 | `hudalt` | `target58` + a shared quarter's HUD alternates between its two players' halves |
 
 ## Picks for players 5-8

@@ -23,8 +23,14 @@ namespace mk8p::share {
     void BeforeSyncCameras(u8* re);
     /* After the camera manager's per-frame update: right-half frames get kart v+4's camera in view v. */
     void AfterCameraCalc(u8* camMgr);
-    /* Every race logic frame (KartCalcAI): `bind58` rebinding and `hudalt` view-entry switching. */
-    void BeforeRaceFrame();
+    /* Every race logic frame (KartCalcAI): pairing clock, `bind58` rebinding and `hudalt` view-entry switching. */
+    void BeforeRaceFrame(bool newRace);
+    /* Minus on controllers 5-8: shift the frame pairs by one (if the halves flicker between two karts). */
+    void TogglePhase(s32 player);
+    /* ClipMgr::calc (noclip58): shared views report no target racer while it runs on this thread. */
+    void BeforeClipCalc();
+    void AfterClipCalc();
+    bool NoClipFor(u32 view);
     /* The view configuration (sys+0x7F8), seen when the game fills it for a race (hudalt). */
     void SetViewConfig(u8* cfg);
 

@@ -1,5 +1,34 @@
 # Status log (newest first)
 
+## 2026-10-27: run 13 (0.7.3): pauses break the pairing; clip areas found
+
+Evidence: `hardware-runs/20261027-123522/` (log, local), the user's capture
+and report. No crash.
+
+- **user**: flicker while the course loaded; after a pause P1 and P5
+  flickered; after a second pause it was gone. P5's HUD showed P1's data; a
+  piece of track was still invisible in P5's half; no item display for P5.
+- **measured** (log): race frames, camera calcs, camera syncs and shown frames
+  all equal (60/s) until the pause; then race frames and camera calcs stop
+  while camera syncs and shown frames go on. The pairs were timed on shown
+  frames, so an odd-length pause put them a frame out of step with the game's
+  every-other-frame state (tied to race frames), and the next one put them
+  back: matches the user's report exactly.
+- Loading flicker: during the course intro the views use intro cameras and
+  the mod still forced kart v+4's camera on right-half frames.
+- **proven** (static): course clip areas. `ClipMgr::calc` (`112440`) gives
+  each view the clip pattern of the `ClipArea` its target racer is in
+  (`C9380` / `C8F48` + area list `7FFB60`) and hides that pattern's objects in
+  the view; a view with no target (-1) shows all of them. `target58` didn't
+  fix it (the HUD didn't follow either), so the view entry isn't what these
+  read in races.
+
+0.7.4 (deployed with `configs/run14.txt`): pairing clock = race frames
+(starting at the shown-frame count at race start); Minus/Plus on controllers
+5-8 shifts the pairs live; no camera swap while a view isn't on its kart
+camera; `noclip58`: while `ClipMgr::calc` runs (same thread), shared views
+report no target, so they hide no course pieces.
+
 ## 2026-10-27: run 12b (0.7.2): **a quarter shared by players 1 and 5 works**
 
 Evidence: `hardware-runs/20261027-122418/` (log, local), the user's 133 s

@@ -1,0 +1,19 @@
+# run 14 (0.7.4): shared quarters with the whole track (noclip58), pairs that survive pauses; Minus/Plus on controller 5 shifts them
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+p5=yoshi

@@ -182,6 +182,19 @@ namespace mk8p::game {
     constexpr ptrdiff_t CamMgrViewCams    = 0x60;     /* -> camera*[4], the views' output cameras */
     constexpr ptrdiff_t CamMgrViewProjs   = 0x68;     /* -> projection*[4] */
     constexpr ptrdiff_t CamMgrViewDirty   = 0xAF0;    /* u32[4] */
+    constexpr ptrdiff_t CamMgrOutputCams  = 0x5B0;    /* the views' own output cameras, 0x60 each (C9568) */
+    constexpr ptrdiff_t CamMgrOutputCamSize = 0x60;
+    /* View target accessors, hooked for noclip58 (only while ClipMgr::calc runs on its thread). */
+    constexpr Site CamViewRacer         { "CameraMgr::viewRacer",     0xC9380,  0xD100C3FF };  /* (mgr, v) -> racer handle */
+    constexpr Site CamViewTargetSite    { "CameraMgr::viewTarget",    0xC8F48,  0xF81E0FF3 };  /* (mgr, v) -> kart index */
+    constexpr u32 InvalidRacerHandle      = 0xFFFFFFFF;  /* the u16 pair at F7337C */
+    /*
+     * ClipMgr::calc (112440, from 10B154): per view, the clip pattern of the ClipArea its target racer is in
+     * (C9380 racer handle -> racer table +0x78, or C8F48 kart -> position -> ClipArea list 7FFB60) is applied
+     * when it changes: the pattern's course objects are hidden in that view (19BF14(obj, 0, v)); -1 (no
+     * target) shows every clip object, -2 (not a racer view) hides them.
+     */
+    constexpr Site ClipCalc             { "ClipMgr::calc",            0x112440, 0xD10203FF };
     constexpr ptrdiff_t KartCamKart       = 0xB0;   /* kart camera -> its kart (index at +0x40, unit at +0x8) */
     constexpr ptrdiff_t KartCamPoseB      = 0x20;   /* f32 x3 written at placement (11864C): kart pos + offsets */
     constexpr ptrdiff_t UnitPosition      = 0x2A8;  /* driver unit: f32 x, y, z */
@@ -232,6 +245,7 @@ namespace mk8p::game {
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
+        CamViewRacer, CamViewTargetSite, ClipCalc,
     };
 
     constexpr u32 InstNop = 0xD503201F;

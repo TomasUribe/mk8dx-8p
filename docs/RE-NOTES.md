@@ -179,6 +179,15 @@ Rates (run 8): KartCalcAI and `syncCameras` both 60/s in the 4-way split.
 | `162F0` | `item.setThrowDir(f32 y)`: `+0x218 = y`; back = `y < -0.5` (`y < 0.5` for kind 2), kind 5 never | proven |
 | `14222C` / `142238` / `142268` | kart getters (`kart+0x48` = unit): `+0xD2` isCpu, `+0xD3` AI driving, `+0xD4` | proven |
 
+## Course clip areas (run 13)
+
+| offset | what | conf. |
+|---|---|---|
+| `8005B4` | course map data ctor: object lists incl. `ClipArea` (`+0x90`), `EffectArea` (`+0xB0`); `ClipPattern` (`8009D8`) | proven |
+| `7FFB60` | ClipArea list accessor (`scene+0x220` → `+0x190` → `+0x90` / `+0x98`); only callers in the kart-camera code (`1117B4`, `111C84`, `111F6C`, `112408`) | proven |
+| `112440` | `ClipMgr::calc` (from `10B154`): per view v, clip pattern = the racer's (`C9380` → racer table `+0x78`) or the ClipArea containing the view target kart's position (`C8F48`); on change `vtable+0x1E0(v, pattern)` and `19BF14(obj, visible, v)` per clip object: pattern objects hidden, -1 (no target) all shown, -2 (non-racer view) all hidden | proven |
+| `F7337C` | invalid racer handle (u16 `FFFF`, `FFFF`) returned by `C9380` | proven |
+
 ## Character and kart part ids
 
 | offset | what | conf. |
