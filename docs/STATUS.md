@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-10-26: run 6 (0.4.0): **controller 5 drives a kart**: milestone 3 done
+
+Evidence: `hardware-runs/20261026-232710/` (local). No crash.
+- **proven** (user + log): `drive58: player 5 drives kart[4] with controller No5`.
+  The user saw a CPU kart obey controller 5 for the whole race.
+- **proven** (log): input sent from controller 5 (full controller, style 1):
+  A → `0x1`, B → `0x2`, ZR → `0x18` then `0x8`, ZL (+ZR) → `0x200`/`0x218`,
+  stick → steering −1.0..+1.0.
+- **measured**: during the countdown every kart's input reads `0x2`, and the
+  two single-Joy-Con players read `0x1` right after the start with no button
+  held (auto-accelerate assist); consistent with `0x1` = accelerate.
+- Players 1–4's full-controller button check (step 5) wasn't done; the table
+  for full controllers stays **inferred** but matched the user's experience.
+- Only 4 screens, as expected: kart 5 has no view yet (milestone 5).
+
 ## 2026-10-26: 0.4.0 deployed for run 6 (first driving test)
 
 - `drive58`: at race start, karts 4..3+extra (CPUs) get their CPU flag cleared

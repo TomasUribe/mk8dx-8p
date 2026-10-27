@@ -24,7 +24,7 @@ The mod has to:
 5–8 can be picked in the title menu (`unlock`, `split4`). Picking 5 used to
 crash in the controller pool (run 1) and the local-slot accessors (run 2).
 
-## M2: a stable 4+4 race and the data to build on *(0.2.0, run 3)*
+## M2: a stable 4+4 race and the data to build on *(done, runs 3–5)*
 
 - `cap4`: picking 5–8 runs the game as 4 local players.
 - `npad8`: keep controller slots No1–No8 alive (the game narrows to No1–No4).
@@ -33,7 +33,7 @@ crash in the controller pool (run 1) and the local-slot accessors (run 2).
 - Done when: a race starts after picking 5–8, and presses on controller 5 show
   up in the log.
 
-## M3: controllers drive CPU karts
+## M3: controllers drive CPU karts *(done, run 6, 0.4.0)*
 
 - Find the kart input struct: what a local player's pad is turned into each
   frame (steer, accelerate, brake, drift/hop, item, look back), and where the

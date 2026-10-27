@@ -10,9 +10,9 @@ all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
 [docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
 mod has to build the missing pieces into the game, one milestone at a time.
 
-> **Status: milestone 3 in test.** Picking 5–8 works; the game runs 4 local
-> players, controller 5 stays connected in races, and 0.4.0 lets controllers
-> 5–8 drive CPU karts 5–8 (no screens for them yet). See the roadmap. See
+> **Status: milestone 3 done.** Picking 5–8 works, and on real hardware
+> controller 5 drives its own kart in a 12-kart race (0.4.0). Players 5–8 have
+> no screens yet: that's milestone 5. See the roadmap. See
 > [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/STATUS.md](docs/STATUS.md).
 
 ## Requirements
