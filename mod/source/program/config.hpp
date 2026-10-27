@@ -16,8 +16,14 @@ namespace mk8p::config {
         bool trace = false;    /* log menu events, page transitions, controller applet calls */
         bool ctrlfix = false;  /* GetFreeController searches every controller object, not just ids 0-3 */
         bool share = false;    /* if none is free, share one instead of returning NULL (crash) */
-        bool crashlog = false; /* write the exception context to log.txt when the game crashes */
+        bool crashlog = false; /* log the abort reason / exception context to log.txt when the game crashes */
+        bool cap4 = false;     /* picking 5-8 runs the game as 4 local players (the rest become CPU-kart drivers) */
+        bool npad8 = false;    /* keep controller slots No1-No8 + handheld supported in every mode */
+        bool probe = false;    /* in races: log the kart table and button changes on controllers No5-No8 */
     };
+
+    /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */
+    inline s32 g_RequestedPlayers = 0;
 
     const Flags& Get();
     /* Reads the file (SD must be mounted). Returns false if the file was missing (defaults used). */

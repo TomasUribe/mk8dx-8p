@@ -13,8 +13,9 @@ namespace mk8p::config {
             "unlock\n"
             "split4\n"
             "trace\n"
-            "ctrlfix\n"
-            "share\n"
+            "cap4\n"
+            "npad8\n"
+            "probe\n"
             "crashlog\n";
 
         void Apply(std::string_view tok) {
@@ -24,6 +25,9 @@ namespace mk8p::config {
             else if (tok == "ctrlfix") s_Flags.ctrlfix = true;
             else if (tok == "share") s_Flags.share = true;
             else if (tok == "crashlog") s_Flags.crashlog = true;
+            else if (tok == "cap4") s_Flags.cap4 = true;
+            else if (tok == "npad8") s_Flags.npad8 = true;
+            else if (tok == "probe") s_Flags.probe = true;
         }
 
         void Parse(const char* text, size_t len) {

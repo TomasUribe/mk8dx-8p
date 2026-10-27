@@ -53,10 +53,22 @@ namespace mk8p::game {
     constexpr ptrdiff_t ControllerSlot    = 0x768; /* controller: its id (0-3 in the stock game) */
     constexpr int MaxPlayers = 16;
 
+    /*
+     * KartDirector::CalcAI(director): per frame, queues AI work for every kart where
+     * KartIsHumanOrRemote(kart) is false. Karts: s32 count at +0xC0, Kart** at +0xC8.
+     */
+    constexpr Site KartCalcAI           { "KartDirector::CalcAI",     0x13FA00, 0xD10103FF };
+    /* true if kart->[0x38]->[8] == 2 (remote?) or kart->info(+0x8)->[0xD3] == 0 (not a CPU). */
+    constexpr Site KartIsHumanOrRemote  { "Kart::isHumanOrRemote",    0x16DCA0, 0xF9401C08 };
+    constexpr ptrdiff_t DirectorKartCount = 0xC0;
+    constexpr ptrdiff_t DirectorKarts     = 0xC8;
+    constexpr ptrdiff_t KartInfo          = 0x08;
+    constexpr ptrdiff_t KartInfoIsCpu     = 0xD3;
+
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
-        GetFreeController, GetControllerMgr,
+        GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
     };
 
     constexpr u32 InstNop = 0xD503201F;

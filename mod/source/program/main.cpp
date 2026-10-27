@@ -6,15 +6,30 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.1.1-m1"
+#define MK8P_VERSION "0.2.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
 }
 
-namespace nn::os::detail {
-    void UserExceptionHandler();
+namespace nn::hid {
+    struct NpadFullKeyState;
+    struct NpadJoyDualState;
+    struct NpadJoyLeftState;
+    struct NpadJoyRightState;
+    struct NpadHandheldState;
+    struct NpadStyleSet { u32 bits; };
+    NpadStyleSet GetNpadStyleSet(u32 const& id);
+    void GetNpadState(NpadFullKeyState* out, u32 const& id);
+    void GetNpadState(NpadJoyDualState* out, u32 const& id);
+    void GetNpadState(NpadJoyLeftState* out, u32 const& id);
+    void GetNpadState(NpadJoyRightState* out, u32 const& id);
+    void SetSupportedNpadIdType(u32 const* ids, unsigned long count);
 }
+
+/* nn::diag::detail::AbortImpl variants (bound by mangled name: exlaunch's nn::Result is a plain u32). */
+extern "C" void Mk8pAbortImplWithInfo() asm("_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_z");
+extern "C" void Mk8pAbortImpl() asm("_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultES3_z");
 
 namespace nn::hid {
     struct ControllerSupportResultInfo;
@@ -68,6 +83,14 @@ namespace {
             u8* settings = reinterpret_cast<u8*>(ctx->X[8]);
             s32 count = ctx->W[21];
             s32 split = *reinterpret_cast<s32*>(settings + game::SettingsSplitMode);
+            config::g_RequestedPlayers = count;
+            if (count > 4 && config::Get().cap4) {
+                /* The game stores w21 and passes it on to PlayerMgr::setup right after this. */
+                ctx->W[21] = 4;
+                LOG("race settings %p: %d players picked -> game runs 4 local players, %d extra (cap4), split mode = %d",
+                    settings, count, count - 4, split);
+                return;
+            }
             LOG("race settings %p: local players = %d, split mode = %d", settings, count, split);
         }
     };
@@ -162,27 +185,128 @@ namespace {
         }
     };
 
-    /* ---- crash logger ---- */
+    /* ---- crash logger ----
+     * Run 2 lesson: hooking nn::os::detail::UserExceptionHandler runs our code before the SDK has
+     * switched to its exception stack, and faults. AbortImpl is a normal call with a valid stack. */
 
-    HOOK_DEFINE_TRAMPOLINE(UserExceptionHandler) {
-        static void Callback() {
-            u64 ctx = 0;
-            svcGetInfo(&ctx, InfoType_UserExceptionContextAddress, CUR_PROCESS_HANDLE, 0);
-            const auto& mainInfo = exl::util::GetMainModuleInfo();
-            uintptr_t lo = mainInfo.m_Total.m_Start, hi = lo + mainInfo.m_Total.m_Size;
-            LOG("!!! user exception; context at %p, main at %p", reinterpret_cast<void*>(ctx), reinterpret_cast<void*>(lo));
-            if (ctx != 0) {
-                /* Raw dump: x0-x8, lr, sp, pc, then pstate/afsr0/afsr1/esr and far (mesosphere layout, unverified). */
-                auto v = reinterpret_cast<const u64*>(ctx);
-                for (int i = 0; i < 0x80 / 8; i++) {
-                    u64 x = v[i];
-                    if (x >= lo && x < hi)
-                        LOG("  ctx+%02x: %016lx  (main+%lx)", i * 8, x, x - lo);
-                    else
-                        LOG("  ctx+%02x: %016lx", i * 8, x);
+    void LogWords(const char* what, const void* p, size_t bytes) {
+        const auto& mainInfo = exl::util::GetMainModuleInfo();
+        uintptr_t lo = mainInfo.m_Total.m_Start, hi = lo + mainInfo.m_Total.m_Size;
+        auto v = reinterpret_cast<const u64*>(p);
+        for (size_t i = 0; i < bytes / 8; i++) {
+            if (v[i] >= lo && v[i] < hi)
+                LOG("  %s+%03lx: %016lx  (main+%lx)", what, i * 8, v[i], v[i] - lo);
+            else if (v[i] != 0)
+                LOG("  %s+%03lx: %016lx", what, i * 8, v[i]);
+        }
+    }
+
+    void LogAbort(exl::hook::InlineCtx* ctx, bool withInfo) {
+        auto str = [](u64 p) { return p ? reinterpret_cast<const char*>(p) : "(null)"; };
+        u32 rc = ctx->X[4] ? *reinterpret_cast<const u32*>(ctx->X[4]) : 0;
+        LOG("!!! nn::diag abort: cond=%s func=%s file=%s line=%d result=0x%x caller=main+%lx",
+            str(ctx->X[0]), str(ctx->X[1]), str(ctx->X[2]), ctx->W[3], rc,
+            ctx->X[30] - exl::util::modules::GetTargetStart());
+        if (withInfo && ctx->X[5] != 0) {
+            LOG("  user exception info at %p (non-zero words; registers, then pc/far):", reinterpret_cast<void*>(ctx->X[5]));
+            LogWords("info", reinterpret_cast<const void*>(ctx->X[5]), 0x140);
+        }
+    }
+
+    HOOK_DEFINE_INLINE(AbortImplWithInfo) {
+        static void Callback(exl::hook::InlineCtx* ctx) { LogAbort(ctx, true); }
+    };
+
+    HOOK_DEFINE_INLINE(AbortImplPlain) {
+        static void Callback(exl::hook::InlineCtx* ctx) { LogAbort(ctx, false); }
+    };
+
+    /* ---- controllers 5-8 ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(SetSupportedNpadIdType) {
+        static void Callback(u32 const* ids, unsigned long count) {
+            static constexpr u32 AllIds[] = { 0, 1, 2, 3, 4, 5, 6, 7, 0x20 };
+            char list[64] = {};
+            size_t n = 0;
+            for (unsigned long i = 0; i < count && n + 6 < sizeof(list); i++)
+                n += std::snprintf(list + n, sizeof(list) - n, "%x ", ids[i]);
+            if (config::Get().npad8 && count < 9) {
+                LOG("SetSupportedNpadIdType(%s) from main+%lx -> forcing No1-No8 + handheld (npad8)",
+                    list, Off(__builtin_return_address(0)));
+                Orig(AllIds, 9);
+                return;
+            }
+            LOG("SetSupportedNpadIdType(%s) from main+%lx", list, Off(__builtin_return_address(0)));
+            Orig(ids, count);
+        }
+    };
+
+    /* Layout shared by every nn::hid::Npad*State in SDK 4.x. */
+    struct NpadStateRaw {
+        s64 sampling;
+        u64 buttons;
+        s32 lx, ly, rx, ry;
+        u32 attributes;
+        u32 pad;
+    };
+
+    bool ReadNpad(u32 id, u32& style, NpadStateRaw& st) {
+        st = {};
+        style = nn::hid::GetNpadStyleSet(id).bits;
+        if (style & (1 << 0))      nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadFullKeyState*>(&st), id);
+        else if (style & (1 << 2)) nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadJoyDualState*>(&st), id);
+        else if (style & (1 << 3)) nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadJoyLeftState*>(&st), id);
+        else if (style & (1 << 4)) nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadJoyRightState*>(&st), id);
+        else return false;
+        return (st.attributes & 1) != 0;
+    }
+
+    /* ---- race probe ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(KartCalcAI) {
+        static void Callback(u8* director) {
+            static u8* s_Director = nullptr;
+            static s32 s_Count = -1;
+            static u64 s_Buttons[8] = {};
+            static u32 s_Style[8] = {};
+            static u32 s_Frame = 0;
+
+            s32 count = At<s32>(director, game::DirectorKartCount);
+            if (director != s_Director || count != s_Count) {
+                s_Director = director;
+                s_Count = count;
+                LOG("race: KartDirector %p, %d karts (menu asked for %d players)", director, count, config::g_RequestedPlayers);
+                auto isHumanOrRemote = reinterpret_cast<bool (*)(u8*)>(Base() + game::KartIsHumanOrRemote.offset);
+                u8** karts = At<u8**>(director, game::DirectorKarts);
+                for (s32 i = 0; i < count && i < 16; i++) {
+                    u8* k = karts[i];
+                    u8* info = k ? At<u8*>(k, game::KartInfo) : nullptr;
+                    LOG("  kart[%d] %p vtable=main+%lx info=%p isCpu=%d humanOrRemote=%d", i, k,
+                        k ? Off(At<void*>(k, 0)) : 0, info, info ? info[game::KartInfoIsCpu] : -1,
+                        k ? isHumanOrRemote(k) : -1);
+                }
+                for (u32 id = 0; id < 8; id++) {
+                    NpadStateRaw st;
+                    bool on = ReadNpad(id, s_Style[id], st);
+                    s_Buttons[id] = st.buttons;
+                    LOG("  controller No%u: style=%x %s", id + 1, s_Style[id], on ? "connected" : "-");
                 }
             }
-            Orig();
+
+            /* Controllers No5-No8: log every change of buttons or style (stick moves are not logged). */
+            if (++s_Frame % 2 == 0) {
+                for (u32 id = 4; id < 8; id++) {
+                    u32 style;
+                    NpadStateRaw st;
+                    bool on = ReadNpad(id, style, st);
+                    if (style != s_Style[id] || st.buttons != s_Buttons[id]) {
+                        LOG("  No%u: style=%x conn=%d buttons=%lx stickL=(%d,%d)", id + 1, style, on, st.buttons, st.lx, st.ly);
+                        s_Style[id] = style;
+                        s_Buttons[id] = st.buttons;
+                    }
+                }
+            }
+            Orig(director);
         }
     };
 
@@ -192,11 +316,15 @@ namespace {
         bool logOpen = sdlog::Open();
         bool hadConfig = config::Load();
         const auto& f = config::Get();
-        LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d",
+        LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
-            f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog);
-        if (f.crashlog)
-            UserExceptionHandler::InstallAtFuncPtr(nn::os::detail::UserExceptionHandler);
+            f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe);
+        if (f.crashlog) {
+            AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
+            AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
+        }
+        /* Not version-specific (SDK function): installed before the site check. */
+        SetSupportedNpadIdType::InstallAtFuncPtr(nn::hid::SetSupportedNpadIdType);
 
         if (!VerifySites()) {
             LOG("this is not MK8DX update v23 (main build id 158C0C73...): mod stays inactive");
@@ -213,6 +341,9 @@ namespace {
 
         if (f.ctrlfix)
             GetFreeController::InstallAtOffset(game::GetFreeController.offset);
+
+        if (f.probe)
+            KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.trace) {

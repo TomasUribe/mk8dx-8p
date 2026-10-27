@@ -1,5 +1,49 @@
 # Status log (newest first)
 
+## 2026-10-26: 0.2.0 deployed for run 3 (route change)
+
+Run 2 showed the 4-local-player assumption is spread through the game (see
+below), so the approach changed. **8 players = the game's 4 local players +
+4 CPU karts driven by controllers No5–No8.** A VS race already has 12 karts,
+and CPUs skip every menu/settings/controller limit. See ROADMAP.md.
+
+0.2.0 is a data-gathering build that should not crash:
+- `cap4`: picking 5–8 keeps the menu choice but runs the game as 4 local
+  players; the requested count is remembered for later.
+- `npad8`: `SetSupportedNpadIdType` is forced to No1–No8 + handheld. The game
+  narrows it to No1–No4 + handheld in some mode (`7C54AC`), which would drop
+  controllers 5–8.
+- `probe`: in races, hook `KartDirector::CalcAI` (`13FA00`) and log the kart
+  table once (pointer, vtable, `info+0xD3` CPU flag, `isHumanOrRemote`), the
+  connection state of No1–No8, then every button change on No5–No8.
+- `crashlog` reworked: inline hooks on both `nn::diag::detail::AbortImpl`
+  variants (cond/func/file/line/result, caller, raw UserExceptionInfo words).
+
+Questions for run 3: does the race start? Which kart indexes are the 4 humans
+and which are CPUs? Do presses on controllers 5–8 show up during the race?
+
+## 2026-10-26: run 2 (0.1.1): past the menu, crash on choosing VS Race
+
+Evidence: `hardware-runs/20261026-223254/` (local). Three launches, identical.
+
+- **proven** (log): the controller manager holds exactly **4** controller objects
+  (`capacity 4`, ids 0–3, one class, vtable `main+11B8C50`). Player 5 shared
+  ctrl[0] (`share`). Menus continued: page transitions from `4DA640`, then
+  two from `435C24`.
+- **proven** (crash reports): choosing VS Race crashed. My `crashlog` hook on
+  `nn::os::detail::UserExceptionHandler` faulted on its first instruction
+  (`PC = src+0x1000`, `LR = rtld+0xB4`). The SDK enters that handler before
+  setting up a stack, so the report shows my fault, not the game's. **Bug of
+  the hook; replaced in 0.2.0.**
+- **proven** (frame chain + disassembly): the game's fault was in `3FDD70`
+  (called from `4B72DC` with `&settings[0x1FA4]`). For each local player i it
+  fetches `8BF158(i)` → `8BE068`, which returns NULL for slot index > 3, then
+  reads `player+0x29C`. It also indexes three 4-entry arrays in the race
+  settings (`+0x36C/+0x37C/+0x38C`).
+
+Conclusion: at least three independent 4-player limits (controller pool, slot
+accessor, fixed-size arrays inside race settings) before the race even starts.
+
 ## 2026-10-26: 0.1.1 deployed for run 2
 
 Changes, each behind a flag (all on in the card's `config.txt`):

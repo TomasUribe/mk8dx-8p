@@ -12,6 +12,18 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 3 (0.2.0)
+
+1. Before launching the game: HOME → Controllers → Change Grip/Order. Connect
+   **5 or more controllers** (each Joy-Con held sideways counts as one). Note
+   which one is number 5 (the player lights show the number).
+2. Launch Mario Kart, pick **5 players**. The game now behaves like 4
+   players: expect a 4-player controller screen and character select. Set up
+   players 1–4 and start a **VS Race** with CPUs on (not "None").
+3. During the race, on controller 5: hold A for 2 seconds, then B for 2
+   seconds, then press the item button (L or R) a few times.
+4. Finish or quit the race, back to HOME, power off, card to the PC.
+
 ## Run 1 (M1)
 
 1. Launch Mario Kart 8 Deluxe. If the game doesn't start or closes with an

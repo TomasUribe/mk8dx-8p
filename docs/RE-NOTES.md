@@ -52,6 +52,23 @@ Readers of `[settings+0x1FA4]` (local player count), each a candidate for M3/M4:
 `4443D4 4922DC 49235C 492698 492718 4B16F8 4B734C 4B7778 4B80A0 4B96AC 4B972C 4BA824 4BA9F4 4BAD7C 4BB924 4C0978 4C17BC 4C3754 4D4000 4DC388 4DC978 4DF3F0 4FB6C8 4FC62C 4FCF40 4FD358 53E480`.
 Writers: `4D6B78 4D853C 4D99A8 4D9B70 4D9CCC 4D9E28 4D9F90 4DA0F8 4FA678 4FA774 4FA7F8 4FA810`.
 
+Local-player slot accessors (run 2 crash path):
+
+| offset | what | conf. |
+|---|---|---|
+| `3FDD70` | per-local-player setup over `settings+0x1FA4` block: count at +0, three 4-entry u32 arrays at `+0x36C/+0x37C/+0x38C` | proven |
+| `8BF158` | local slot object `i` from a 5-entry table (`i >= 5` → slot 0) | proven |
+| `8BE068` | slot object → Player: NULL if `slot+8 > 3`, else `PlayerMgr[86EBF8(idx)]` | proven |
+| `7C54AC` | narrows supported npads to No1–No4 + handheld (table `F72E48`); boot uses No1–No8 + handheld (`F554AC`) | proven |
+
+## Karts (the 8-player route)
+
+| offset | what | conf. |
+|---|---|---|
+| `13FA00` | `KartDirector::CalcAI(director)`: for each kart (`count +0xC0`, `Kart** +0xC8`) not `isHumanOrRemote`, queue AI unit `5ABCC(director+0xB0, i)` into job `director+0x238` | proven |
+| `13F1D8`/`13F26C`/`13F36C` | `CalcPosition` / `CalcMove` / `CalcApply` job stages (labels `EDCC39/54/7B`) | proven (labels) |
+| `16DCA0` | `isHumanOrRemote(kart)`: `kart+0x38 -> [8] == 2` or `kart+0x8 (info) -> [0xD3] == 0` | proven |
+
 ## Rendering / UI (leads for M4–M6)
 
 - UI layer enum (string table at `rodata`): `RaceView0..3`, `RaceViewFront0..3`,

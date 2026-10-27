@@ -10,9 +10,10 @@ all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
 [docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
 mod has to build the missing pieces into the game, one milestone at a time.
 
-> **Status: milestone 1.** The 5–8 player menu choice works on hardware. The
-> game then crashes assigning a controller to player 5 (only 4 controller
-> objects are used). 0.1.1 targets that. See
+> **Status: milestone 2.** The 5–8 player menu choice works on hardware. Runs
+> 1–2 showed the 4-local-player limit is everywhere, so the plan is now 4 local
+> players + 4 CPU karts driven by controllers 5–8 (see the roadmap). 0.2.0
+> gathers the data for that. See
 > [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/STATUS.md](docs/STATUS.md).
 
 ## Requirements
@@ -46,7 +47,10 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `trace`  | log menu decisions, page transitions, controller-applet calls |
 | `ctrlfix` | controller assignment searches every controller object, not just ids 0–3 |
 | `share` | if no controller is free, share one instead of crashing (debug aid) |
-| `crashlog` | on a crash, write the faulting PC/registers to `log.txt` |
+| `crashlog` | on an abort/crash, write the reason and registers to `log.txt` |
+| `cap4` | picking 5–8 runs the game as 4 local players (rest become CPU-kart drivers) |
+| `npad8` | keep controller slots No1–No8 alive (the game narrows to No1–No4) |
+| `probe` | in races, log the kart table and button presses on controllers 5–8 |
 
 ## How it works
 
