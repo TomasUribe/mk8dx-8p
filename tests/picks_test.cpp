@@ -49,6 +49,34 @@ int main() {
     p = picks::For(0);
     CHECK(p && p->character == 51 && p->body == 26 && p->tire == 18 && p->glider == 11);
 
+    /* randpicks58: distinct, valid characters; parts in range; config fields win; rerolls differ */
+    picks::SetRandom(true);
+    CHECK(picks::ParseToken("p6=wario"));
+    CHECK(picks::ParseToken("p7=/prancer"));
+    int same = 0;
+    s32 first[4] = {};
+    for (int round = 0; round < 200; round++) {
+        picks::Reroll(1000 + static_cast<unsigned long>(round));
+        s32 chars[4];
+        for (int s = 0; s < 4; s++) {
+            const picks::Pick* r = picks::For(s);
+            CHECK(r != nullptr);
+            CHECK(r->character >= 0 && r->character <= 51 && r->character != 29 && r->character != 52);
+            CHECK(r->body >= 0 && r->body <= 40 && r->tire >= 0 && r->tire <= 21 && r->glider >= 0 && r->glider <= 14);
+            chars[s] = r->character;
+            if (round == 0) first[s] = r->character;
+        }
+        CHECK(picks::For(1)->character == 10);          /* wario */
+        CHECK(picks::For(2)->body == 8);                /* prancer */
+        CHECK(picks::For(0)->character == 51);          /* the config's p5 pick wins (may duplicate a roll) */
+        CHECK(picks::For(2)->character != picks::For(3)->character);
+        bool eq = true;
+        for (int s = 0; s < 4; s++) eq = eq && chars[s] == first[s];
+        if (eq) same++;
+    }
+    CHECK(same < 20);   /* rerolls give different players */
+    picks::SetRandom(false);
+
     picks::LogAll();
     std::printf("%s (%d failures)\n", s_Fail ? "FAILED" : "all picks tests passed", s_Fail);
     return s_Fail ? 1 : 0;

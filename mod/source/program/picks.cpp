@@ -49,6 +49,18 @@ namespace mk8p::picks {
 
         Pick s_Picks[4];
         bool s_Has[4] = {};
+        bool s_Random = false;
+        bool s_Rolled = false;
+        Pick s_Roll[4];
+        Pick s_Merged[4];
+        u64 s_Rng = 0x9E3779B97F4A7C15ull;
+
+        u32 Next(u32 bound) {
+            s_Rng ^= s_Rng >> 12;
+            s_Rng ^= s_Rng << 25;
+            s_Rng ^= s_Rng >> 27;
+            return static_cast<u32>(((s_Rng * 0x2545F4914F6CDD1Dull) >> 33) % bound);
+        }
         char s_Error[4][48] = {};
 
         /* string_view::substr throws std::out_of_range (pulls exception support into the module); this clamps. */
@@ -165,7 +177,69 @@ namespace mk8p::picks {
         return true;
     }
 
-    const Pick* For(s32 s) { return (s >= 0 && s < 4 && s_Has[s]) ? &s_Picks[s] : nullptr; }
+    void SetRandom(bool on) { s_Random = on; }
+
+    /*
+     * randpicks58: every race players 5-8 get a character (distinct from each other, never the Mii) and a
+     * random kart body, tires and glider. Fields a p5=..p8= config pick sets win over the roll.
+     */
+    void Reroll(u64 seed) {
+        if (!s_Random)
+            return;
+        s_Rng ^= seed * 0xD6E8FEB86659FD93ull + 0x632BE59BD9B4E019ull;
+        if (s_Rng == 0)
+            s_Rng = 0x9E3779B97F4A7C15ull;
+        constexpr s32 NChars = static_cast<s32>(sizeof(Characters) / sizeof(Characters[0]));
+        constexpr s32 NBodies = static_cast<s32>(sizeof(Bodies) / sizeof(Bodies[0]));
+        constexpr s32 NTires = static_cast<s32>(sizeof(Tires) / sizeof(Tires[0]));
+        constexpr s32 NGliders = static_cast<s32>(sizeof(Gliders) / sizeof(Gliders[0]));
+        for (s32 s = 0; s < 4; s++) {
+            s32 c = -1;
+            for (s32 tries = 0; tries < 64 && c < 0; tries++) {
+                s32 cand = static_cast<s32>(Next(NChars));
+                if (cand == MiiA || cand == MiiB)
+                    continue;
+                bool used = false;
+                for (s32 o = 0; o < s; o++)
+                    used = used || s_Roll[o].character == cand;
+                if (!used)
+                    c = cand;
+            }
+            s_Roll[s].character = c < 0 ? 0 : c;
+            s_Roll[s].body = static_cast<s32>(Next(NBodies));
+            s_Roll[s].tire = static_cast<s32>(Next(NTires));
+            s_Roll[s].glider = static_cast<s32>(Next(NGliders));
+            s_Roll[s].variant = -1;
+        }
+        s_Rolled = true;
+        for (s32 s = 0; s < 4; s++) {
+            std::string_view name(CharacterName(s_Roll[s].character));
+            name = Sub(name, 0, name.find('|'));
+            LOG("picks: random player %d: character %d (%.*s), kart %d, tires %d, glider %d", s + 5,
+                s_Roll[s].character, static_cast<int>(name.size()), name.data(), s_Roll[s].body, s_Roll[s].tire,
+                s_Roll[s].glider);
+        }
+    }
+
+    const Pick* For(s32 s) {
+        if (s < 0 || s >= 4)
+            return nullptr;
+        if (!s_Random)
+            return s_Has[s] ? &s_Picks[s] : nullptr;
+        if (!s_Rolled)
+            Reroll(0);
+        Pick& m = s_Merged[s];
+        m = s_Roll[s];
+        if (s_Has[s]) {
+            const Pick& c = s_Picks[s];
+            if (c.character >= 0) m.character = c.character;
+            if (c.variant >= 0) m.variant = c.variant;
+            if (c.body >= 0) m.body = c.body;
+            if (c.tire >= 0) m.tire = c.tire;
+            if (c.glider >= 0) m.glider = c.glider;
+        }
+        return &m;
+    }
 
     const char* CharacterName(s32 id) {
         if (id < 0 || id >= static_cast<s32>(sizeof(Characters) / sizeof(Characters[0])))

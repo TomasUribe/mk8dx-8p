@@ -14,7 +14,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.9.7"
+#define MK8P_VERSION "0.9.8"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -309,6 +309,12 @@ namespace {
                 s_Director = director;
                 s_Count = count;
                 drive::OnRaceStart(director);
+                {
+                    /* randpicks58: the next race's picks are rolled now (the setters run while it loads). */
+                    u64 t;
+                    asm volatile("mrs %0, cntpct_el0" : "=r"(t));
+                    picks::Reroll(t);
+                }
                 if (count > 4)
                     config::BisectNote("race started (got past the loading screen)");
             }
@@ -605,11 +611,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d grid58=%d steady58=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d grid58=%d steady58=%d vpad58=%d vmirror58=%d randpicks58=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58, f.grid58, f.steady58);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58, f.grid58, f.steady58, f.vpad58, f.vmirror58, f.randpicks58);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -623,6 +629,11 @@ namespace {
         }
         LOG("all %zu code sites match v23", sizeof(game::AllSites) / sizeof(game::AllSites[0]));
         picks::LogAll();
+        {
+            u64 t;
+            asm volatile("mrs %0, cntpct_el0" : "=r"(t));
+            picks::Reroll(t);
+        }
 
         if (f.unlock)
             WriteInst(game::Switch2GateBranch,
@@ -680,7 +691,7 @@ namespace {
         if (f.camprobe)
             CamBindViews::InstallAtOffset(game::CamBindViews.offset);   /* bind58 calls it either way */
         /* Config picks (p5=..p8=) go through the same setter hooks as copypicks. */
-        bool picks58 = f.copypicks || picks::For(0) || picks::For(1) || picks::For(2) || picks::For(3);
+        bool picks58 = f.copypicks || f.randpicks58 || picks::For(0) || picks::For(1) || picks::For(2) || picks::For(3);
         if (f.racerprobe || picks58)
             RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);
         if (picks58) {

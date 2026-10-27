@@ -1,5 +1,30 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.9.8 load guard, virtual pads, random picks
+
+The user was away (runs 20-20c hung loading, bisect run 21 not yet done).
+
+- **Load guard**: `sd:/mk8dx-8p/loadguard.txt` is written when the 5-8 player
+  layout is first applied and removed at the race's first frame. If the next
+  start finds it, `guardstage.txt` goes up one stage and that stage's
+  features are off for the boot (1 hud58 + frametrace, 2 grid58 / steady58 /
+  blank58, 3 every shared view). deploy-sd.sh resets it. A hang can no
+  longer trap the game in a loop; the stage reached says which feature hangs.
+- **Race-live gating**: the per-frame HUD switch and the divider code only run from a race's
+  first frame to the next race's layout (never while the scene loads).
+- **vpad58 / vmirror58**: players 5-8 without a controller are driven by
+  a virtual autopilot pad or by a copy of player 1's pad: test with 4 controllers.
+  A PC-side injector isn't possible without extra hardware (the console takes pads from Bluetooth
+  and the USB port only as a controller device).
+- **randpicks58**: players 5-8 get distinct non-Mii characters and random kart body,
+  tires and glider every race (rolled at the previous race's start, so the setters see a stable
+  pick); `p5=..p8=` fields win. Host test (`tests/run_picks_test.sh`) passes.
+- `layout.hpp` + `tests/run_layout_test.sh`: the grid / quadrant maths is
+  host-tested (cells tile the screen without overlap for 5-8 players).
+- Not done: in-game character / kart selection screens for players 5-8
+  (a second pass of the 4-player screens with controllers 5-8; needs hardware
+  sessions), results screen for 5-8, the spare cell's camera.
+
 ## 2026-10-27: run 20c (0.9.6): still hangs; 0.9.7 bisects on the console
 
 Evidence: `hardware-runs/20261027-161522/` (log, local). Same last line as

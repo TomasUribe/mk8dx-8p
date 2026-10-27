@@ -1,0 +1,24 @@
+# run 21 (0.9.8): run 20c's features with the load guard, race-live gating, virtual pads (vpad58) and random picks
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+blank58
+hud58
+grid58
+steady58
+vpad58
+randpicks58

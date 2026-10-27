@@ -4,6 +4,7 @@
 #include "game.hpp"
 #include "ftrace.hpp"
 #include "hud.hpp"
+#include "layout.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -36,9 +37,12 @@ namespace mk8p::share {
         u64 s_ClipThread = 0;     /* thread running ClipMgr::calc (noclip58), 0 = none */
         u32 s_CamHalf = 0;        /* half the last camera update applied (1 = right, player v+5) */
         u32 s_Mismatch = 0;       /* rect half != camera half within a frame (see BeforeSyncCameras) */
-        u32 s_RectHalf = 0;
+        u32 s_RectHalf = 0;       /* half view 0's 3D layer got at the last syncCameras (frametrace), bit 1 = hidden frame */
         bool s_Blank = false;     /* blank58, switched live with Minus on controllers 5-8 */
-        u8* s_TraceLayer = nullptr;  /* slot 0's 3D layer (frametrace) */       /* half view 0's 3D layer got at the last syncCameras (frametrace) */
+        u8* s_TraceLayer = nullptr;  /* slot 0's 3D layer (frametrace) */
+        /* True from a race's first frame to the next race's layout: the HUD pages and the dividers are only
+         * touched while the race runs, never while the scene is still loading (runs 20-20c hung loading). */
+        bool s_RaceLive = false;
         bool s_OwnBind = false;
         u8* s_ViewCfg = nullptr;
 
@@ -119,36 +123,22 @@ namespace mk8p::share {
             return (flag != nullptr && *flag != 0) ? At<u8*>(e, 0x8) : a;
         }
 
-        /* Quadrant q (rect 4..7) of the full-screen rect, whole or its left half. Same coordinates as
-         * the game's rect table (3C9E30): 4 {0,h/2,w/2,h}, 5 {w/2,h/2,w,h}, 6 {0,0,w/2,h/2}, 7 {w/2,0,w,h/2}. */
+        /* Quadrant q (rect 4..7) of the full-screen rect, whole or its left half (layout.hpp). */
         void Quadrant(u8* re, s32 r, bool half, f32 (&out)[4]) {
-            f32* full = Rect(re, 1);
-            f32 w = full[2] - full[0], h = full[3] - full[1];
-            f32 x0 = full[0] + ((r == 5 || r == 7) ? w * 0.5f : 0.0f);
-            f32 y0 = full[1] + ((r == 4 || r == 5) ? h * 0.5f : 0.0f);
-            out[0] = x0;
-            out[1] = y0;
-            out[2] = x0 + (half ? w * 0.25f : w * 0.5f);
-            out[3] = y0 + h * 0.5f;
+            const f32 (&full)[4] = *reinterpret_cast<const f32 (*)[4]>(Rect(re, 1));
+            layout::Quadrant(full, r, half, out);
         }
 
         /*
          * grid58: the Switch 2 layouts (TARGET-LAYOUT.md, from 5-8 player footage): two rows of equal cells,
          * 3 columns for 5-6 players and 4 for 7-8, players in order left to right, top row first (5 and 7
-         * players leave the bottom-right cell spare). y grows upwards (rect 4, player 1's quadrant, is
-         * {0,h/2,w/2,h}). Slot v draws player v+1's cell and, shared, player v+5's.
+         * players leave the bottom-right cell spare). Slot v draws player v+1's cell and, shared, player v+5's.
          */
         bool Grid() { return config::Get().grid58 && Extra() > 0; }
 
         void Cell(u8* re, s32 player, f32 (&out)[4]) {
-            s32 cols = 4 + Extra() <= 6 ? 3 : 4;
-            f32* full = Rect(re, 1);
-            f32 w = full[2] - full[0], h = full[3] - full[1];
-            f32 cw = w / static_cast<f32>(cols);
-            out[0] = full[0] + cw * static_cast<f32>(player % cols);
-            out[1] = full[1] + (player / cols == 0 ? h * 0.5f : 0.0f);
-            out[2] = out[0] + cw;
-            out[3] = out[1] + h * 0.5f;
+            const f32 (&full)[4] = *reinterpret_cast<const f32 (*)[4]>(Rect(re, 1));
+            layout::GridCell(full, 4 + Extra(), player, out);
         }
 
         /* Where slot v draws: its quadrant's left / right half, or with grid58 player v+1's / v+5's cell. */
@@ -230,6 +220,10 @@ namespace mk8p::share {
         }
         for (s32 v = 0; v < 4; v++) {
             s32 r = At<s32>(Slot(re, v), 0x14);
+            if (r >= 4 && r <= 7 && Extra() > 0) {
+                s_RaceLive = false;
+                config::GuardArm();
+            }
             /* grid58 moves every slot to its player's cell, shared or not. */
             if (r < 4 || r > 7 || (!Shared(v) && !Grid()))
                 continue;
@@ -278,7 +272,7 @@ namespace mk8p::share {
                     s_TraceLayer = l3;
                 }
                 /* hud58: player v+5's HUD page is drawn on the right-half frames; the HUD layer follows. */
-                bool hudFollows = hud::PerFrame(v, viewHalf, !blankFrame, onKart);
+                bool hudFollows = s_RaceLive && hud::PerFrame(v, viewHalf, !blankFrame, onKart);
                 if (f.hudalt || hudFollows) {
                     u8* l2 = Layer(re, game::ReLayers2D, At<s32>(slot, 8));
                     if (l2 != nullptr)
@@ -305,7 +299,7 @@ namespace mk8p::share {
             /* With share the camera update latched its own count; count frames where they disagree. */
             if (any && f.views58 && draws != s_DrawsAtCam)
                 s_Mismatch++;
-            if (any && Grid())
+            if (any && Grid() && s_RaceLive)
                 hud::GridDividers(4 + Extra() <= 6 ? 3 : 4, 4 + Extra());
         }
         for (s32 v = 0; v < 4; v++)
@@ -359,6 +353,8 @@ namespace mk8p::share {
     void BeforeRaceFrame(bool newRace) {
         const auto& f = config::Get();
         s_Frames = newRace ? s_Draws : s_Frames + 1;
+        s_RaceLive = true;
+        config::GuardDisarm();
         if (newRace)
             s_Blank = f.blank58;
         if (!On() || Extra() == 0)

@@ -1,6 +1,8 @@
 #include "config.hpp"
 
 #include "picks.hpp"
+#include "sd_log.hpp"
+#include "lib.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -63,6 +65,9 @@ namespace mk8p::config {
             else if (tok == "blank58") s_Flags.blank58 = true;
             else if (tok == "hud58") s_Flags.hud58 = true;
             else if (tok == "grid58") s_Flags.grid58 = true;
+            else if (tok == "vpad58") s_Flags.vpad58 = true;
+            else if (tok == "randpicks58") { s_Flags.randpicks58 = true; picks::SetRandom(true); }
+            else if (tok == "vmirror58") s_Flags.vmirror58 = true;
             else if (tok == "steady58") s_Flags.steady58 = true;
             else picks::ParseToken(tok);   /* p5=.. p8= */
         }
@@ -168,6 +173,71 @@ namespace mk8p::config {
         }
     }
 
+    namespace {
+        constexpr const char* GuardPath = "sd:/mk8dx-8p/loadguard.txt";
+        constexpr const char* GuardStagePath = "sd:/mk8dx-8p/guardstage.txt";
+        s32 s_GuardStage = 0;
+        bool s_GuardArmed = false;
+    }
+
+    /*
+     * Load guard (0.9.8): a race load that hangs leaves loadguard.txt behind (written when the shared layout
+     * is first applied, removed when the race's first frame runs). The next game start sees it, moves one
+     * stage up in guardstage.txt and switches that stage's features off for the boot: 1 = hud58 (and the
+     * frame trace), 2 = grid58, steady58 and blank58, 3 = every shared view (plain 4 screens). The stage
+     * stays until scripts/deploy-sd.sh removes the file.
+     */
+    void ApplyGuard() {
+        char buf[16];
+        s32 stage = 0;
+        if (ReadSmall(GuardStagePath, buf, sizeof(buf)) > 0)
+            for (const char* p = buf; *p >= '0' && *p <= '9'; p++)
+                stage = stage * 10 + (*p - '0');
+        char mark[16];
+        if (ReadSmall(GuardPath, mark, sizeof(mark)) >= 0) {
+            nn::fs::DeleteFile(GuardPath);
+            if (stage < 3)
+                stage++;
+            s32 len = snprintf(buf, sizeof(buf), "%d\n", stage);
+            WriteWhole(GuardStagePath, buf, static_cast<size_t>(len));
+            LOG("loadguard: the last race load never finished -> stage %d", stage);
+        }
+        s_GuardStage = stage;
+        if (stage >= 1) {
+            s_Flags.hud58 = false;
+            s_Flags.frametrace = false;
+        }
+        if (stage >= 2) {
+            s_Flags.grid58 = false;
+            s_Flags.steady58 = false;
+            s_Flags.blank58 = false;
+        }
+        if (stage >= 3) {
+            s_Flags.views58 = false;
+            s_Flags.bind58 = false;
+        }
+        if (stage > 0)
+            LOG("loadguard: stage %d: %s switched off (scripts/deploy-sd.sh resets it)", stage,
+                stage == 1 ? "hud58" : (stage == 2 ? "hud58, grid58, steady58, blank58" : "hud58 and every shared view"));
+    }
+
+    s32 GuardStage() { return s_GuardStage; }
+
+    void GuardArm() {
+        if (s_GuardArmed)
+            return;
+        s_GuardArmed = true;
+        if (s_GuardStage < 3 && (s_Flags.hud58 || s_Flags.grid58 || s_Flags.views58))
+            WriteWhole(GuardPath, "1\n", 2);
+    }
+
+    void GuardDisarm() {
+        if (!s_GuardArmed)
+            return;
+        s_GuardArmed = false;
+        nn::fs::DeleteFile(GuardPath);
+    }
+
     s32 BisectIndex() { return s_BisectIndex; }
 
     void BisectNote(const char* text) {
@@ -178,7 +248,15 @@ namespace mk8p::config {
         Append(BisectResultsPath, note, static_cast<size_t>(m));
     }
 
+    bool LoadBase();
+
     bool Load() {
+        bool had = LoadBase();
+        ApplyGuard();
+        return had;
+    }
+
+    bool LoadBase() {
         if (LoadBisect())
             return true;
         static char buf[0x800];

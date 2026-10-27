@@ -1,0 +1,23 @@
+# run 21 fallback (0.9.8): run 21 without hud58
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+blank58
+grid58
+steady58
+vpad58
+randpicks58

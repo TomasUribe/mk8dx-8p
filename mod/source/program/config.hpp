@@ -46,6 +46,9 @@ namespace mk8p::config {
         bool blank58 = false;  /* views58 + slow58: shared views draw only on the second frame of each pair (Minus switches it) */
         bool grid58 = false;   /* 5-8 players: Switch 2's grids (3x2 for 5-6, 4x2 for 7-8) instead of split quarters */
         bool steady58 = false; /* slow58 + blank58: 3 frames per half (2 shown), so no pairing can freeze a view (~10 pictures/s) */
+        bool vpad58 = false;   /* players 5-8 without a controller are driven by a virtual autopilot pad (testing) */
+        bool vmirror58 = false; /* ... or by a copy of player 1's pad */
+        bool randpicks58 = false; /* players 5-8 get random characters and kart parts every race (config p5=..p8= fields win) */
         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };
@@ -56,6 +59,10 @@ namespace mk8p::config {
     const Flags& Get();
     /* Reads the file (SD must be mounted). Returns false if the file was missing (defaults used). */
     bool Load();
+    /* Load guard (see ApplyGuard): arm when a 5-8 player race starts loading, disarm at its first frame. */
+    void GuardArm();
+    void GuardDisarm();
+    s32 GuardStage();
     /*
      * Bisecting without the PC: if sd:/mk8dx-8p/bisect.txt exists, each boot takes its next non-comment line
      * (a whole config on one line) instead of config.txt, round robin (bisect-next.txt keeps the index), and

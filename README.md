@@ -71,6 +71,9 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `hudalt` | `target58` + a shared quarter's HUD alternates between its two players' halves |
 | `blank58` | `views58 slow58`: shared views drawn only on the second frame of each pair, so the pairing can't come out a frame off (Minus on controller 5 switches it; Plus shifts the pairs) |
 | `grid58` | the Switch 2 layouts: two rows of equal cells, 3 columns for 5–6 players and 4 for 7–8, players left to right, top row first (instead of split quarters) |
+| `vpad58` | players 5–8 without a controller are driven by a virtual autopilot pad (accelerates, weaves, pulses the item button): test 5–8 players with the controllers at hand |
+| `vmirror58` | ... or by a copy of player 1's pad |
+| `randpicks58` | players 5–8 get random characters (distinct, no Mii) and kart parts every race; `p5=`..`p8=` fields win |
 | `hud58` | `views58`: players 5-8 get a race HUD in their half (an extra RaceView page per shared quarter) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 
@@ -163,3 +166,20 @@ tools/ghidra/decompile.sh <ghidra dir> <jdk dir> <project dir> mk8dx_v23 out.c 1
 
 GPL-2.0 (inherited from exlaunch). Mario Kart is a trademark of Nintendo. This
 project isn't affiliated with or endorsed by Nintendo.
+
+## Testing 5-8 players with the controllers at hand
+
+Players 1–4 are normal local players and need real controllers (the game's own rule). Players 5–8 only
+need one if you want to drive them:
+
+- `vpad58`: a player 5–8 without a controller is driven by a virtual autopilot pad (accelerates, weaves,
+  pulses the item button every ~6 s), so each shared view, HUD and item box has something to show.
+- `vmirror58`: the same, but the virtual pad copies player 1's pad (karts drive like player 1).
+- `randpicks58`: every race players 5–8 get other characters and karts without editing the config.
+- `configs/test8.txt` is these plus the Switch 2 grid, ready to deploy.
+
+Connect a real controller No5.. and that player is driven by it again (Plus on it shifts the frame pairs,
+Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the next game
+start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
+view) and says so in `sd:/mk8dx-8p/log.txt` (`loadguard: ...`); `scripts/deploy-sd.sh` resets it.
+

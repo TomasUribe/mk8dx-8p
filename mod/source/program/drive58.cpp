@@ -57,6 +57,8 @@ namespace mk8p::drive {
         u64 s_LastButtons[MaxExtra] = {};
         f32 s_StickY[MaxExtra] = {};
         u8 s_SavedCpuFlag = 0;
+        u32 s_VFrame[MaxExtra] = {};      /* frames a virtual pad has been driving (vpad58 pattern clock) */
+        bool s_VLogged[MaxExtra] = {};
         bool s_DriftHeld[MaxExtra] = {};
         u32 s_LastBits[MaxExtra] = {};
 
@@ -95,6 +97,8 @@ namespace mk8p::drive {
             s_Unit[slot] = unit;
             s_DriftHeld[slot] = false;
             s_LastBits[slot] = ~0u;
+            s_VFrame[slot] = 0;
+            s_VLogged[slot] = false;
             s_Extra = slot + 1;
             LOG("drive58: player %d drives kart[%d] with controller No%d", 5 + slot, k, FirstPad + slot + 1);
         }
@@ -111,7 +115,34 @@ namespace mk8p::drive {
         std::memset(input, 0, InEnd);
         u32 style;
         StateRaw st;
-        const Mapping* m = Read(FirstPad + slot, style, st) ? MappingFor(style) : nullptr;
+        bool real = Read(FirstPad + slot, style, st);
+        const Mapping* m = real ? MappingFor(style) : nullptr;
+        /*
+         * Virtual pads (0.9.8), for testing 5-8 players with the controllers at hand: a slot without a
+         * connected controller is driven by `vmirror58` (the pad of player 1, copied) or `vpad58` (an
+         * autopilot: accelerates, weaves, pulses the item button every ~6 s).
+         */
+        if (!real && m == nullptr) {
+            const auto& f = config::Get();
+            if (f.vmirror58 && Read(0, style, st)) {
+                m = MappingFor(style);
+            } else if (f.vpad58 || f.vmirror58) {
+                u32 t = s_VFrame[slot]++ + static_cast<u32>(slot) * 70;
+                s32 phase = static_cast<s32>(t % 260);
+                s32 tri = phase < 130 ? phase : 260 - phase;   /* 0..130..0 */
+                st = {};
+                st.buttons = A;
+                if ((t % 360) < 8)
+                    st.buttons |= L;
+                st.lx = (tri - 65) * (StickMax / 130);          /* about +-0.5 of the stick */
+                style = 1;
+                m = &FullKeyMap;
+            }
+            if (m != nullptr && !s_VLogged[slot]) {
+                s_VLogged[slot] = true;
+                LOG("drive58: player %d has no controller: %s", 5 + slot, f.vmirror58 ? "mirrors player 1's pad" : "virtual autopilot pad");
+            }
+        }
         u32 bits = 0;
         if (m != nullptr) {
             u64 b = st.buttons;
@@ -135,9 +166,9 @@ namespace mk8p::drive {
         s_ItemHeld[slot] = (bits & Item) != 0;
         /* The game never reads controllers 5-8's Plus / Minus: Plus shifts views58's frame pairs by one (run 15:
          * toggles the flicker off and on), Minus switches blank58 on and off. */
-        if (m != nullptr && (st.buttons & Plus) != 0 && (s_LastButtons[slot] & Plus) == 0)
+        if (real && m != nullptr && (st.buttons & Plus) != 0 && (s_LastButtons[slot] & Plus) == 0)
             share::TogglePhase(5 + slot);
-        if (m != nullptr && (st.buttons & Minus) != 0 && (s_LastButtons[slot] & Minus) == 0)
+        if (real && m != nullptr && (st.buttons & Minus) != 0 && (s_LastButtons[slot] & Minus) == 0)
             share::ToggleBlank(5 + slot);
         s_LastButtons[slot] = m != nullptr ? st.buttons : 0;
         s_StickY[slot] = At<f32>(input, InSteerY);

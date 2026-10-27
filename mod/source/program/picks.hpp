@@ -23,7 +23,10 @@ namespace mk8p::picks {
 
     /* A config token "p5=..".."p8=..": stores it and returns true (errors are kept for LogAll). */
     bool ParseToken(std::string_view tok);
-    /* Player 5+s's pick, or nullptr if the config has none. */
+    /* randpicks58: players 5-8 get random picks, re-rolled with `seed` at every call of Reroll. */
+    void SetRandom(bool on);
+    void Reroll(u64 seed);
+    /* Player 5+s's pick (the config's, or with randpicks58 the roll with the config's fields on top), or nullptr if there is none. */
     const Pick* For(s32 s);
     /* Logs what was read (after the config line). */
     void LogAll();
