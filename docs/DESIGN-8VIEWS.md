@@ -124,6 +124,28 @@ again right after `CameraMgr::calc`.
   state, so this may flicker); the proper fix is a second HUD instance per
   shared quadrant (RE of the race HUD pages `RaceView0..3` / `rc_RaceView_4P`).
 
+### HUD findings (static, 2026-10-27)
+
+The race HUD pages are fixed members of the UI page enum (string table at
+`EE5434`: `… RaceView0, RaceView1, RaceView2, RaceView3, Race, RaceViewFront0
+… RaceViewFront3, Race_Intro …`), with layouts `rc_RaceView_1P_00`,
+`rc_RaceView_2P_Ml`, `rc_RaceView_4P_Ml` (+ `_Front_`). So there are exactly
+four HUD page instances and four "front" overlays; extra pages would mean
+growing that enum and every array sized by it. Options, cheapest first:
+
+1. `hudalt` (built, untested): one HUD page per quadrant, retargeted every
+   frame. Risk: per-page state (rank / coin / lap animations, item roulette)
+   reacting to the other player's values each frame.
+2. Per-frame state swap: keep two copies of each RaceView page's dynamic
+   state and swap them with the half (needs the page's state layout).
+3. Draw-only second pass: render each RaceView page twice per frame into the
+   two halves with different data, bypassing its animations.
+
+Next RE step: find the RaceView page class (its ctor takes the view index;
+callers of `C8F48`, the view target accessor, include the HUD), list what it
+reads per frame (rank, coins, lap, item slot) and how its animations are
+triggered.
+
 ## Steps
 
 1. Run 7: `view5` (a view follows another kart), `halfviews` (8P column shape),
