@@ -126,6 +126,20 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 
 ## Rendering / UI (leads for M4–M6)
 
+Race mode `settings+0x1FA8` (menus write 1 single, 2 two players, 3 three/four
+players; 4–7 other session types) has predicates `isMode1..7` at
+`7C6D8..7CA44` and `3FE6EC..3FE7F0`, `4070EC..407274`, plus ~30 more readers
+(`495C78`, `49EB4C`, `4A0D50..4A1988`, `4B1098`, `4B134C`, `4B8718`, `4B8AFC`,
+`4C124C`, `4CBB64..4CE008`, `4E6020..4E8FDC`, `4FA520`, `4FA700`, `51DE98`).
+The view layout is chosen from this mode and the local player count.
+
+Camera leads (static, unconfirmed): `CameraEngine` (`C7A88`, `7B2E48`),
+`CameraHeight` (`7E2F30`), `camera_velocity_map` (`70C084`), `cCamWorld` /
+`cViewport` shader params (`67C794`, `67DD08`), `RecorderKartCamera` (replay
+recorder, `3B0260`). `ReplayCamera` / `IntroCamera` / `SplitWidth` near
+`800D0C` / `80AFFC` are course-data object types, not render setup.
+
+
 - UI layer enum (string table at `rodata`): `RaceView0..3`, `RaceViewFront0..3`,
   `CharaS/CharaM2/CharaM4`, `PartsS/PartsM2/PartsM4`, `CharaList0..3`.
 - Race HUD layouts: `rc_RaceView_1P_00`, `rc_RaceView_2P_Ml`, `rc_RaceView_4P_Ml`,
