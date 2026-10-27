@@ -12,7 +12,7 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
-## Run 15 (0.7.5): when does the shared quarter flicker? (frametrace)
+## Run 15 (0.7.6): when does the shared quarter flicker? (frametrace)
 
 Same setup as run 14 (5 players, VS Race, record; player 5 = Yoshi). The
 mod now records the order of the game's frame steps in a few short windows

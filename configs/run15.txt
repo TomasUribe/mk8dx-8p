@@ -1,4 +1,4 @@
-# run 15 (0.7.5): run 14 + frametrace (per-frame order of calc / camera / draw steps at race start and around pauses)
+# run 15 (0.7.6): run 14 + frametrace (per-frame order of calc / camera / draw steps at race start and around pauses)
 unlock
 split4
 trace

@@ -36,9 +36,11 @@ namespace mk8p::ftrace {
         bool s_InRace = false;
         Counts s_Counts = {};
 
+        /* The physical counter, as nn::os::GetSystemTick reads it. Run 15: Horizon doesn't let games read the
+         * virtual one (cntvct_el0); the first event of a window killed the game. */
         u64 Ticks() {
             u64 t;
-            asm volatile("mrs %0, cntvct_el0" : "=r"(t));
+            asm volatile("mrs %0, cntpct_el0" : "=r"(t));
             return t;
         }
 

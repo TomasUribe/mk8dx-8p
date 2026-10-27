@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-10-27: run 15 (0.7.5): crash when a trace window opened; 0.7.6
+
+Evidence: `hardware-runs/20261027-131543/` (logs of two boots, local) and
+the user ("runs fine for a few seconds and then it crashes due to an
+error"). No Atmosphère crash report for the game.
+
+- Boot 1: the log stops at the title demo race's start; boot 2 got through
+  the demo race, title select (5 players) and the controller screen, then
+  stopped right after it. Both match the moment `frametrace` opens its first
+  window (race frame 1000 of the demo race / the first frames after the
+  controller screen, which count as a pause).
+- **proven** (static): the event timestamp read `cntvct_el0`; the game's SDK
+  reads only `cntpct_el0` (34 places, no `cntvct_el0`), the only counter
+  Horizon lets EL0 read. 0.7.6 reads `cntpct_el0` (checked: no `cntvct` left
+  in the build). Same run 15 steps.
+
 ## 2026-10-27: run 14 (0.7.4): whole track, no intro flicker; pairs still drift
 
 Evidence: `hardware-runs/20261027-125112/` (log, local) and the user's
