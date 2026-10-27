@@ -1,0 +1,11 @@
+# run 7 fallback B: only the racer experiments
+unlock
+split4
+cap4
+npad8
+probe
+keep58
+drive58
+racerprobe
+copypicks
+crashlog

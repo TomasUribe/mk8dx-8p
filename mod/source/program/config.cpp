@@ -37,6 +37,9 @@ namespace mk8p::config {
             else if (tok == "view5") s_Flags.view5 = true;
             else if (tok == "halfviews") s_Flags.halfviews = true;
             else if (tok == "viewprobe") s_Flags.viewprobe = true;
+            else if (tok == "racerprobe") s_Flags.racerprobe = true;
+            else if (tok == "copypicks") s_Flags.copypicks = true;
+            else if (tok == "alt4") s_Flags.alt4 = true;
         }
 
         void Parse(const char* text, size_t len) {

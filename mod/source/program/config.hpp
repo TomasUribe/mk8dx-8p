@@ -28,6 +28,9 @@ namespace mk8p::config {
         bool view5 = false;    /* experiment: player 4's screen follows kart 5 (player 5) */
         bool halfviews = false; /* experiment: the 4 quadrant views use the left half of their quadrant */
         bool viewprobe = false; /* log the view configuration and screen slots at race start */
+        bool racerprobe = false; /* log the 12 racer configs (character / kart parts) during race loading */
+        bool copypicks = false; /* players 5-8 get the same character and kart parts as players 1-4 */
+        bool alt4 = false;     /* experiment: player 4's view alternates between the halves of its quadrant each frame */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */

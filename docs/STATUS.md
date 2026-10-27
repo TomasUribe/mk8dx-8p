@@ -1,5 +1,34 @@
 # Status log (newest first)
 
+## 2026-10-27 (overnight): Ghidra, 8-view design, 0.5.1 ready for run 7 (not on the card)
+
+Tooling: Ghidra 12.1.4 + Temurin JDK 21.0.12 on the Crucial drive (both
+checksum-verified), `tools/nso2elf.py` (NSO → ELF at base 0x7100000000 with
+SDK names and our labels), headless analysis in 196 s, decompile scripts
+(single functions, address ranges).
+
+Research: official 8P layout from public footage (TARGET-LAYOUT.md: 4×2 grid,
+each view = half a 4P quadrant, 4P HUD per view, shared character/kart screens).
+
+RE (all **proven** from decompiled code; see RE-NOTES "Views", "Racers"):
+- Views: view config `sys+0x7F8` → render engine's 4 screen slots → gsys
+  layers; rect table of 13 rects; per-frame camera sync; 14 fixed layer slots.
+  Design and options in DESIGN-8VIEWS.md.
+- Racers: 12 racer configs at `sys+0x808 + 0x4D1C` applied (with model
+  loading) in the racer manager's load phases; overriding configs 4–7 before
+  those phases sets players 5–8's character and kart parts.
+
+0.5.1 (built and verified on the PC, **not deployed: the card wasn't mounted**):
+- `view5`: after the race view fill, view 4 follows kart 5.
+- `halfviews`: the 4 quadrant rects become their left halves (8P column shape).
+- `alt4`: every frame, view 4 alternates between the two halves of its
+  quadrant: tests whether undrawn pixels persist (needed for option A).
+- `viewprobe`, `racerprobe`: log view config, screen slots, rects, racer configs.
+- `copypicks`: players 5–8 get the character and kart parts of players 1–4
+  (Mii-like special characters 0x1D/0x34 skipped).
+- configs: `configs/run7.txt` (all), `run7-views-only.txt`, `run7-racers-only.txt`,
+  `play.txt` (everyday 4+N without experiments).
+
 ## 2026-10-26: run 6 (0.4.0): **controller 5 drives a kart**: milestone 3 done
 
 Evidence: `hardware-runs/20261026-232710/` (local). No crash.

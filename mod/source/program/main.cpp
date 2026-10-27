@@ -5,11 +5,12 @@
 #include "game.hpp"
 #include "npad.hpp"
 #include "sd_log.hpp"
+#include "racers.hpp"
 #include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.5.0"
+#define MK8P_VERSION "0.5.1"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -312,9 +313,15 @@ namespace {
                 for (s32 i = 0; i < count && i < 16; i++) {
                     u8* k = karts[i];
                     u8* info = k ? At<u8*>(k, game::KartInfo) : nullptr;
-                    LOG("  kart[%d] %p vtable=main+%lx info=%p isCpu=%d humanOrRemote=%d", i, k,
+                    auto playerOfKart = reinterpret_cast<s32 (*)(u32)>(Base() + game::KartToPlayer);
+                    s32 p = playerOfKart(i);
+                    u8* pmgr = reinterpret_cast<u8* (*)()>(Base() + game::GetPlayerMgr)();
+                    s32 racerId = -1;
+                    if (pmgr && p >= 0 && p < At<s32>(pmgr, game::PlayerMgrPlayers))
+                        racerId = At<s32>(At<u8**>(pmgr, game::PlayerMgrPlayers + 8)[p], game::PlayerRacerId);
+                    LOG("  kart[%d] %p vtable=main+%lx info=%p isCpu=%d humanOrRemote=%d player=%d racer=%d", i, k,
                         k ? Off(At<void*>(k, 0)) : 0, info, info ? info[game::KartInfoIsCpu] : -1,
-                        k ? isHumanOrRemote(k) : -1);
+                        k ? isHumanOrRemote(k) : -1, p, racerId);
                 }
                 for (u32 id = 0; id < 8; id++) {
                     NpadStateRaw st;
@@ -324,12 +331,15 @@ namespace {
                 }
             }
 
+            views::PerFrame(s_Frame);
+
             /* Only after a menu choice: the title-screen demo race has no human input. */
             if (config::Get().inputtrace && count > 0 && config::g_RequestedPlayers > 0)
                 TraceInput(director);
 
             /* Controllers No5-No8: log every change of buttons or style (stick moves are not logged). */
-            if (config::Get().probe && ++s_Frame % 2 == 0) {
+            ++s_Frame;
+            if (config::Get().probe && s_Frame % 2 == 0) {
                 for (u32 id = 4; id < 8; id++) {
                     u32 style;
                     NpadStateRaw st;
@@ -392,6 +402,15 @@ namespace {
         }
     };
 
+    /* ---- racers (character / kart parts for players 5-8) ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(RacerLoadPhase) {
+        static void Callback(u8* mgr, s64 phase) {
+            racers::BeforeLoadPhase(mgr, static_cast<s32>(phase));
+            Orig(mgr, phase);
+        }
+    };
+
     /* ---- startup ---- */
 
     void OnFsReady() {
@@ -399,10 +418,10 @@ namespace {
         bool hadConfig = config::Load();
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
-            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d",
+            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
-            f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe);
+            f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -428,14 +447,16 @@ namespace {
 
         if (f.trace)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
-        if (f.probe || f.inputtrace || f.drive58)
+        if (f.probe || f.inputtrace || f.drive58 || f.alt4)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
         if (f.view5 || f.viewprobe)
             ViewFill::InstallAtOffset(game::ViewFill.offset);
-        if (f.halfviews || f.viewprobe)
+        if (f.halfviews || f.viewprobe || f.alt4)
             ApplyLayout::InstallAtOffset(game::ApplyLayout.offset);
+        if (f.racerprobe || f.copypicks)
+            RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);
         if (f.keep58)
             DisconnectNpad::InstallAtFuncPtr(nn::hid::DisconnectNpad);
         if (f.skipapplet && !f.trace)

@@ -128,13 +128,32 @@ namespace mk8p::game {
     constexpr ptrdiff_t ReSlotSize        = 0x20;
     constexpr ptrdiff_t ReRects           = 0xA38;
     constexpr ptrdiff_t ReLayout          = 0xBD8;
+    constexpr ptrdiff_t ReScale           = 0xBDC;  /* f32 resolution scale applied to rects */
+    constexpr ptrdiff_t ReLayers3D        = 0x120;  /* PtrArray of the 3D main layers (Sub0..Sub3) */
+    constexpr ptrdiff_t LayerRect         = 0x30;   /* gsys layer: f32 {x0,y0,x1,y1}, copied to its context each frame */
+    constexpr ptrdiff_t LayerViewBlock    = 0x70;   /* gsys 3D layer: view block (aspect f32 at +0xB0, dirty u8 at +0x8) */
+
+    /*
+     * Racer manager (sys+0x808): 12 racer configs of 0x1C B at +0x4D1C {body, tire, glider,
+     * character, u16 variant, type (0 human / 1 CPU), ?}, racer id map at +0x2D8 (12 x s32).
+     * Its load step (vtable method 882A1C, (mgr, phase 1-12)) applies the configs to the racer
+     * infos and loads their models in every phase whose flag (table F73D50) has bit 2.
+     */
+    constexpr Site RacerLoadPhase       { "RacerMgr::loadPhase",      0x882A1C, 0xD10283FF };
+    constexpr ptrdiff_t RacerConfigs      = 0x4D1C;
+    /* kart index -> PlayerMgr player index (86E8E4: PlayerMgr+0x1CC[k]); player+0x230 = racer id. */
+    constexpr uintptr_t KartToPlayer = 0x86E8E4;
+    constexpr uintptr_t GetPlayerMgr = 0x8ACE28;
+    constexpr ptrdiff_t PlayerRacerId = 0x230;
+    constexpr ptrdiff_t RacerIdMap        = 0x2D8;
+    constexpr u32 RacerLoadPhaseFlags[12] = { 0x1FE, 0x10, 0xC, 0x1, 0xC, 0x2, 0xF2, 0x82, 0xFE, 0x200, 0xF2, 0xB2 };
 
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
-        ViewFill, ViewSetup, ApplyLayout,
+        ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
     };
 
     constexpr u32 InstNop = 0xD503201F;

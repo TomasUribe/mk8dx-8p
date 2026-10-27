@@ -1,0 +1,12 @@
+# run 7 fallback A: only the view experiments
+unlock
+split4
+cap4
+npad8
+keep58
+drive58
+view5
+halfviews
+alt4
+viewprobe
+crashlog

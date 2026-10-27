@@ -29,8 +29,11 @@ mod has to build the missing pieces into the game, one milestone at a time.
 
 ```bash
 scripts/build.sh                      # devkitPro in Docker -> mod/deploy/
-scripts/deploy-sd.sh "/media/$USER/SWITCH SD"
+scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"
 ```
+
+`configs/` holds ready-made flag sets: `play.txt` for normal 4+N play,
+`run<N>*.txt` for the hardware tests.
 
 This writes `atmosphere/contents/0100152000022000/exefs/{subsdk9,main.npdm}`.
 Remove that folder (`scripts/deploy-sd.sh --uninstall`) to get the stock game
@@ -53,6 +56,9 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `keep58` | with more than 4 picked, ignore disconnects of controllers 5–8 |
 | `inputtrace` | in races, log controllers 1–4 and their karts' input |
 | `drive58` | players 5–8 drive CPU karts 5–8 with controllers 5–8 |
+| `copypicks` | players 5–8 get players 1–4's character and kart parts |
+| `view5`, `halfviews`, `alt4` | screen experiments (DESIGN-8VIEWS.md) |
+| `viewprobe`, `racerprobe` | log the view setup / racer configs |
 
 ## How it works
 

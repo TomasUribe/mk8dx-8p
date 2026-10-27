@@ -12,6 +12,23 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 7 (0.5.1): view and character experiments
+
+1. Mount the card on the PC (hekate USB), then:
+   `scripts/deploy-sd.sh --config configs/run7.txt "/media/$USER/SWITCH SD"`
+2. Connect 5 controllers (controller 5 = a full controller), launch Mario Kart,
+   pick **5 players**, characters for players 1–4, **VS Race**, CPUs on.
+3. What to look at and write down:
+   - Are the 4 views **narrow columns** (left half of each quadrant)?
+   - Does **player 4's view show kart 5** (the kart controller 5 drives)?
+   - Player 4's view alternates between the left and right half of its
+     quadrant every frame: do both halves show the game (a bit choppy), or
+     does one half **flicker black**? A phone video of that quadrant helps.
+   - Does kart 5 have **player 1's character and kart**?
+4. Drive a bit with controller 5, quit, power off, card back to the PC.
+5. If the game crashes or misbehaves, try `configs/run7-views-only.txt` and
+   `configs/run7-racers-only.txt` separately (same steps).
+
 ## Run 6 (0.4.0): first driving test
 
 1. With Mario Kart closed, connect your controllers so that **controller 5 is

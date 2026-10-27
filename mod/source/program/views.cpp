@@ -27,6 +27,38 @@ namespace mk8p::views {
         }
 
         f32* Rect(u8* re, s32 idx) { return reinterpret_cast<f32*>(re + game::ReRects + idx * 0x10); }
+
+        u8* s_RenderEngine = nullptr;
+    }
+
+    void PerFrame(u32 frame) {
+        u8* re = s_RenderEngine;
+        if (re == nullptr || !config::Get().alt4 || config::g_RequestedPlayers < 5)
+            return;
+        /* Slot 3's quadrant from the full-screen rect, independent of halfviews' table edits. */
+        u8* slot = re + game::ReSlots + 3 * game::ReSlotSize;
+        s32 r = At<s32>(slot, 0x14);
+        if (r < 4 || r > 7)
+            return;
+        s32 layer = At<s32>(slot, 4);
+        if (layer < 0 || layer >= At<s32>(re, game::ReLayers3D))
+            return;
+        u8* l = At<u8**>(re, game::ReLayers3D + 8)[layer];
+        f32* full = Rect(re, 1);
+        f32 w = full[2] - full[0], h = full[3] - full[1], sc = At<f32>(re, game::ReScale);
+        f32 qx0 = (r == 5 || r == 7) ? w * 0.5f : 0.0f, qy0 = (r == 4 || r == 5) ? h * 0.5f : 0.0f;
+        f32 x0 = full[0] + qx0 + ((frame & 1) ? w * 0.25f : 0.0f);
+        f32 y0 = full[1] + qy0;
+        f32 x1 = x0 + w * 0.25f, y1 = y0 + h * 0.5f;
+        At<f32>(l, game::LayerRect + 0x0) = sc * x0;
+        At<f32>(l, game::LayerRect + 0x4) = sc * y0;
+        At<f32>(l, game::LayerRect + 0x8) = sc * x1;
+        At<f32>(l, game::LayerRect + 0xC) = sc * y1;
+        u8* vb = At<u8*>(l, game::LayerViewBlock);
+        if (vb != nullptr) {
+            At<f32>(vb, 0xB0) = (x1 - x0) / (y1 - y0);
+            vb[0x8] = 1;
+        }
     }
 
     void AfterViewFill(u8* cfg) {
@@ -45,6 +77,7 @@ namespace mk8p::views {
     }
 
     void BeforeApplyLayout(u8* re) {
+        s_RenderEngine = re;
         const auto& f = config::Get();
         if (f.halfviews && config::g_RequestedPlayers >= 5) {
             /* Full screen is rect 1 {x0,y0,x1,y1}; rebuild the 4 quadrants as their left halves. */

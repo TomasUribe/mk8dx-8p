@@ -124,6 +124,35 @@ Plan for driving karts 4..7 (superseded by the input-struct fill in 0.4.0): clea
 return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 4..7, filled each frame from `nn::hid` No5–No8 with the mapping from run 4.
 
+## Views (Ghidra, 2026-10-27)
+
+| offset | what | conf. |
+|---|---|---|
+| `3CA4A4` | render layer setup: `3D Main\|Sub0`, `3D Sub1..3` (layer ids 2–5, `gsys::Layer3D` 0x1090 B, ctor `68D0E4`), `3D Back`, `3D Extra` (11), `2D Back` (1), `2D Sub0..3` (6–9), `2D Main/Front/Overlay`; 3D list at `re+0x120`, 2D list `re+0xB8`, back `re+0x158`, extra `re+0x178` | proven |
+| `3C6A20` | `RenderEngine::draw_`: iterates the layer renderer's **14** fixed slots | proven |
+| `3C9E30` | rect table `re+0xA38`, 13 × `{x0,y0,x1,y1}`: 1 full, 2/3 left/right half, 4 `{0,h/2,w/2,h}`, 5 `{w/2,h/2,w,h}`, 6 `{0,0,w/2,h/2}`, 7 `{w/2,0,w,h/2}`, 8–11 offset by constants | proven |
+| `3CBD94` | `setupViews`: view config → 4 screen slots `re+0x9BC` (0x20 each: entry, 3D layer, 2D layer, 3D id, 2D id, rect idx `+0x14`, flags `+0x18`); layout `re+0xBD8` | proven |
+| `3CD194` | `applyLayout`: `layer.rect (+0x30) = re+0xBDC (scale) * rect[slot.rect]`, view block (`layer+0x70`) aspect `+0xB0`, dirty `+0x8`; same rect for the slot's 2D (HUD) layer + HUD scale tables `133EB0C/14` | proven |
+| `3CC218` | per frame: `layer.ctx (+0x68) = re+0x958[entry]`, view block `re+0x238+layer*0xC0` ← camera `re+0x978[entry]` (fovy/near/far via vtable `+0x30/+0x28/+0x20`, `+0xB4/+0xB8`) | proven |
+| `665xxx` | gsys layer calc copies `layer.rect` into its context (`ctx+0x370..+0x37C` x, y, w, h) each frame | proven |
+| `8AC320` | view config = `sys+0x7F8`, created by `8ACC24` (0x128 B) | proven |
+| `7E76B8` | `ViewConfig::fillRace`: split `+0xCC`, per local player i: entry i `{slot=i, kind=1, target=kart of player i}`; `7E7AF8` rebuilds slot map `+0xB0` | proven |
+| `7E7950` | view config modes (1/7 single, 2 four fixed, 3 race fill, 4/5, 6 two) | proven |
+| `C9200` | camera target: view entry kind 1/3, `entry.target` → racer object → position | proven |
+| `C8328` | camera system ctor: 4 look-at cameras + 4 projections | proven (structure), roles inferred |
+
+## Racers (character / kart parts)
+
+| offset | what | conf. |
+|---|---|---|
+| `8AC21C` | racer manager = `sys+0x808` (0x9A50 B) | proven |
+| `882A1C` | racer manager load step `(mgr, phase 1..12)` (vtable method); phase flags table `F73D50`; bit 2 applies the 12 configs at `mgr+0x4D1C` (0x1C each) to the racer infos, bit 3 loads models | proven |
+| `892080` / `8920EC` / `892338` | racer info setters: copy config into `info+0xD40` (body, tire, glider, character, u16 variant, type, ?); `8920EC` also requests the character model (`info+0x2C0`) and vehicle model (`info+0x360`) | proven |
+| `884B50` | racer info by id: `mgr + id*0x20`, double-buffered `+0x160/+0x168`, index `+0x170`; fallback `mgr+0xF8[id]` | proven |
+| `16DEF4` | kart driver creation from the racer info: body class from `+0xD40`, character size table from `+0xD4C` (0x1D, 0x34 special) | proven |
+| `89FC4C` | racer info for a kart: kart → player (`86E8E4`: `PlayerMgr+0x1CC[k]`), player `+0x230` id → `884B50` | proven |
+| `8ACE28` | `PlayerMgr` = `sys+0x800` | proven |
+
 ## Rendering / UI (leads for M4–M6)
 
 Race mode `settings+0x1FA8` (menus write 1 single, 2 two players, 3 three/four

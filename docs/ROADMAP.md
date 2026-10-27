@@ -47,11 +47,21 @@ crash in the controller pool (run 1) and the local-slot accessors (run 2).
 
 ## M4: character choice for players 5–8
 
+Found (see RE-NOTES "Racers"): racer configs 4–7 can be overwritten before the
+racer manager's load phases; the game then loads the right models itself.
+`copypicks` (0.5.1) is the first step (players 5–8 mirror 1–4). Next: a second
+pass of the 4-player character/kart screens driven by controllers 5–8, writing
+configs 4–7.
+
 - First: players 5–8 drive whatever CPU character the game picked.
 - Then: let them choose (a second pass of the 4-player character screen, or a
   small mod menu).
 
 ## M5: 8 viewports
+
+See DESIGN-8VIEWS.md for the engine structure and the options (alternate
+frames first). Run 7 tests view retargeting, half-width views and pixel
+persistence.
 
 The core of the project. The race renders `RaceView0..3`, one camera per local
 player. Candidate approaches:

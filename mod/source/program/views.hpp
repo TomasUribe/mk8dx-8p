@@ -8,4 +8,6 @@ namespace mk8p::views {
     void AfterViewFill(u8* cfg);
     /* Before the render engine writes slot rects into its layers (halfviews, viewprobe). */
     void BeforeApplyLayout(u8* re);
+    /* Once per race frame (alt4: slot 3 alternates between the halves of its quadrant). */
+    void PerFrame(u32 frame);
 }
