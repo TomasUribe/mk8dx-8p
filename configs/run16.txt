@@ -1,0 +1,19 @@
+# run 16 (0.8.0): which frame of each pair draws longer (pairs58 lines), Plus shifts pairs, Minus switches the auto lock
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+p5=yoshi

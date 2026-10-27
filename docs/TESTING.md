@@ -12,6 +12,23 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 16 (0.8.0): automatic pair lock
+
+Same setup (5 players, VS Race, record, player 5 = Yoshi). Controller 5:
+**Plus** shifts the frame pairs (run 15: toggles the flicker), **Minus**
+switches the automatic lock on / off (starts off).
+
+1. `scripts/deploy-sd.sh --config configs/run16.txt "/media/$USER/SWITCH SD"`
+2. Race ~15 s after the start without pressing anything.
+3. Press Plus, ~5 s, Plus again, ~5 s (gives clean and flickering stretches
+   to compare in the log).
+4. Press **Minus** (auto lock on). If it flickers, does it stop by itself
+   within a second?
+5. With the lock on: pause and unpause 3-4 times, and press Plus once or
+   twice. Each time: does the flicker come back, and does it go away by
+   itself?
+6. Quit, power off, card back.
+
 ## Run 15 (0.7.6): when does the shared quarter flicker? (frametrace)
 
 Same setup as run 14 (5 players, VS Race, record; player 5 = Yoshi). The

@@ -133,10 +133,12 @@ namespace mk8p::drive {
             At<f32>(input, InStickX) = x;
         }
         s_ItemHeld[slot] = (bits & Item) != 0;
-        /* The game never reads controllers 5-8: their Minus / Plus is free to realign views58's frame pairs. */
-        constexpr u64 Realign = Minus | Plus;
-        if ((st.buttons & Realign) != 0 && (s_LastButtons[slot] & Realign) == 0 && m != nullptr)
+        /* The game never reads controllers 5-8's Plus / Minus: Plus shifts views58's frame pairs by one (run 15:
+         * toggles the flicker off and on), Minus switches the automatic pair lock (auto58) on and off. */
+        if (m != nullptr && (st.buttons & Plus) != 0 && (s_LastButtons[slot] & Plus) == 0)
             share::TogglePhase(5 + slot);
+        if (m != nullptr && (st.buttons & Minus) != 0 && (s_LastButtons[slot] & Minus) == 0)
+            share::ToggleAuto(5 + slot);
         s_LastButtons[slot] = m != nullptr ? st.buttons : 0;
         s_StickY[slot] = At<f32>(input, InSteerY);
         At<u32>(input, 0) = bits;

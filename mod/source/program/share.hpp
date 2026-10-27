@@ -25,8 +25,12 @@ namespace mk8p::share {
     void AfterCameraCalc(u8* camMgr);
     /* Every race logic frame (KartCalcAI): pairing clock, `bind58` rebinding and `hudalt` view-entry switching. */
     void BeforeRaceFrame(bool newRace);
-    /* Minus on controllers 5-8: shift the frame pairs by one (if the halves flicker between two karts). */
+    /* Plus on controllers 5-8: shift the frame pairs by one (if the halves flicker between two karts). */
     void TogglePhase(s32 player);
+    /* Minus on controllers 5-8: switch the automatic pair lock on / off (starts on with `auto58`). */
+    void ToggleAuto(s32 player);
+    /* After invokeDrawTV: times the draw for the pair statistics and the automatic lock. */
+    void AfterDrawTV();
     /* ClipMgr::calc (noclip58): shared views report no target racer while it runs on this thread. */
     void BeforeClipCalc();
     void AfterClipCalc();

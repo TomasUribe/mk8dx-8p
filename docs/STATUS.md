@@ -1,5 +1,35 @@
 # Status log (newest first)
 
+## 2026-10-27: run 15 (0.7.6): Plus on controller 5 fixes the flicker; frame trace
+
+Evidence: `hardware-runs/20261027-132330/` (log, local), the user's capture
+`switch_2026-10-27_13-20-04.mp4` and report ("I can toggle the flickering by
+pressing + on the P5 controller").
+
+- **proven** (user + video + log): shifting the pairs by one frame (Plus on
+  controller 5) switches the flicker off and on, every time (8 presses).
+  Video measure (`tools/quarter_flicker.py`: frame-to-frame vs two-frame
+  change in the shared quarter's halves): flicker from the race start to the
+  first pause, clean after it, and each press flips it.
+- **measured** (trace, `tools/frametrace_table.py`): race logic, camera
+  update, syncCameras, calcFrame, frame calc, calcCommand, invokeDrawTV, the
+  draw gate and the clip calc all run on **one thread**, in that order, once
+  per 16.7 ms. The frame calc counter, calcFrame and shown frames stay equal
+  through pauses, so the pairing problem isn't a missed or doubled frame.
+- **measured**: in the 5-player race window (flickering, per the video),
+  invokeDrawTV took ~88 µs on the first frame of every pair and ~118 µs on
+  the second (and the race logic ~2.2 / ~2.45 ms), for all 68 frames,
+  across a dropped vsync. Not seen in the demo-race windows (no camera
+  switching there). Either the game's every-other-frame work, or a side
+  effect of the camera switch at each pair start; one flickering window
+  can't tell.
+
+0.8.0 (deployed with `configs/run16.txt`): `pairs58` log lines once a second
+of race: in how many pairs the second / first frame drew (and ran the
+logic) longer. Plus shifts the pairs (as before), Minus switches an
+automatic lock (`auto58`, off at start in run 16) that shifts the pairs
+whenever the second frames keep drawing longer.
+
 ## 2026-10-27: run 15 (0.7.5): crash when a trace window opened; 0.7.6
 
 Evidence: `hardware-runs/20261027-131543/` (logs of two boots, local) and

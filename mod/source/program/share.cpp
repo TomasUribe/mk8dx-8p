@@ -58,13 +58,40 @@ namespace mk8p::share {
          * had the kart-5 binding. `slow58` switches every two shown frames (~15 pictures/s per half), the
          * pair starting on an odd count with `phase58` (where run 12's state was taken), else on an even one.
          */
+        u32 Phase() { return (config::Get().phase58 ? 1u : 0u) ^ s_PhaseToggle; }
+
         u32 HalfFor(u32 n) {
-            const auto& f = config::Get();
-            if (!f.slow58)
+            if (!config::Get().slow58)
                 return n & 1;
-            u32 phase = (f.phase58 ? 1u : 0u) ^ s_PhaseToggle;
-            return ((n + phase) >> 1) & 1;
+            return ((n + Phase()) >> 1) & 1;
         }
+
+        u64 Ticks() {
+            u64 t;
+            asm volatile("mrs %0, cntpct_el0" : "=r"(t));
+            return t;
+        }
+
+        /*
+         * Pair statistics and auto58 (0.8.0). Run 15's frame trace (5 players, flickering): invokeDrawTV took
+         * ~88 us on the first frame of every pair and ~118 us on the second, every pair (and the race logic
+         * ~2.2 / ~2.45 ms). Either the game's own every-other-frame work, whose frames the pairs should start
+         * on, or a side effect of the camera switch at each pair start; the per-second counts tell them apart
+         * against the video. auto58 shifts the pairs whenever the second frames are the long ones.
+         */
+        constexpr u64 Margin = 154;           /* 8 us at 19.2 MHz */
+        constexpr s32 ScoreMax = 20, ScoreShift = 12;
+        struct PairStats { u32 pairs, drawLater, drawEarlier, logicLater, logicEarlier; };
+        PairStats s_Stats = {};
+        u64 s_DrawStart = 0, s_RaceTick = 0, s_LogicDur = 0;
+        u64 s_FirstDraw = 0, s_FirstLogic = 0;
+        bool s_FirstValid = false;
+        u32 s_LastDrawFrame = ~0u;
+        s32 s_Score = 0;
+        bool s_Auto = false;
+        u32 s_AutoShifts = 0;
+        u32 s_RaceFrame = 0;
+        u32 s_StatLines = 0;
 
         u64 ThreadId() {
             u64 t;
@@ -118,13 +145,69 @@ namespace mk8p::share {
         }
     }
 
-    void OnDrawTV() { s_Draws = s_Draws + 1; }
+    void OnDrawTV() {
+        s_Draws = s_Draws + 1;
+        s_DrawStart = Ticks();
+    }
+
+    void AfterDrawTV() {
+        const auto& f = config::Get();
+        if (!f.views58 || !f.slow58 || Extra() == 0)
+            return;
+        u64 dur = Ticks() - s_DrawStart;
+        u32 n = s_Frames;
+        if (n == s_LastDrawFrame)
+            return;   /* paused: the same race frame drawn again */
+        bool consecutive = n == s_LastDrawFrame + 1;
+        s_LastDrawFrame = n;
+        if (((n + Phase()) & 1) == 0) {
+            s_FirstDraw = dur;
+            s_FirstLogic = s_LogicDur;
+            s_FirstValid = true;
+            return;
+        }
+        if (!consecutive || !s_FirstValid)
+            return;
+        s_FirstValid = false;
+        s_Stats.pairs++;
+        s32 vote = 0;
+        if (dur > s_FirstDraw + Margin) {
+            s_Stats.drawLater++;
+            vote = 1;
+        } else if (s_FirstDraw > dur + Margin) {
+            s_Stats.drawEarlier++;
+            vote = -1;
+        }
+        if (s_LogicDur > s_FirstLogic + Margin * 4)
+            s_Stats.logicLater++;
+        else if (s_FirstLogic > s_LogicDur + Margin * 4)
+            s_Stats.logicEarlier++;
+        if (!s_Auto)
+            return;
+        s_Score += vote;
+        s_Score = s_Score > ScoreMax ? ScoreMax : (s_Score < -ScoreMax ? -ScoreMax : s_Score);
+        if (s_Score >= ScoreShift) {
+            /* The second frames keep drawing longer: start the pairs one frame later. */
+            s_PhaseToggle ^= 1;
+            s_Score = 0;
+            s_AutoShifts++;
+            s_FirstValid = false;
+        }
+    }
 
     void TogglePhase(s32 player) {
         s_PhaseToggle ^= 1;
-        LOG("views58: player %d pressed Minus/Plus: frame pairs shifted by one (phase %u)", player,
-            (config::Get().phase58 ? 1u : 0u) ^ s_PhaseToggle);
+        s_Score = 0;
+        LOG("views58: player %d pressed Plus: frame pairs shifted by one (phase %u, auto lock %s)", player, Phase(),
+            s_Auto ? "on" : "off");
         ftrace::Record(ftrace::Toggle, static_cast<u32>(player));
+    }
+
+    void ToggleAuto(s32 player) {
+        s_Auto = !s_Auto;
+        s_Score = 0;
+        LOG("views58: player %d pressed Minus: auto lock %s (phase %u)", player, s_Auto ? "on" : "off", Phase());
+        ftrace::Record(ftrace::Toggle, static_cast<u32>(100 + player));
     }
 
     void BeforeClipCalc() { s_ClipThread = ThreadId(); }
@@ -227,6 +310,7 @@ namespace mk8p::share {
     void AfterCameraCalc(u8* mgr) {
         const auto& f = config::Get();
         s_CamCalcs++;
+        s_LogicDur = Ticks() - s_RaceTick;
         if (!f.views58 || mgr == nullptr || Extra() == 0)
             return;
         s_DrawsAtCam = s_Frames;
@@ -265,6 +349,24 @@ namespace mk8p::share {
     void BeforeRaceFrame(bool newRace) {
         const auto& f = config::Get();
         s_Frames = newRace ? s_Draws : s_Frames + 1;
+        s_RaceTick = Ticks();
+        if (newRace) {
+            s_Auto = f.auto58;
+            s_Score = 0;
+            s_AutoShifts = 0;
+            s_RaceFrame = 0;
+            s_StatLines = 0;
+            s_FirstValid = false;
+            s_LastDrawFrame = ~0u;
+            s_Stats = {};
+        } else if (++s_RaceFrame % 60 == 0 && f.views58 && f.slow58 && Extra() > 0 && s_StatLines < 600) {
+            /* Once a second of race: which frame of the pairs drew (and ran the race logic) longer. */
+            s_StatLines++;
+            LOG("pairs58 %u: %u pairs, draw longer on 2nd %u / 1st %u, logic longer on 2nd %u / 1st %u; phase %u, "
+                "auto %s (score %d, shifts %u)", s_RaceFrame / 60, s_Stats.pairs, s_Stats.drawLater, s_Stats.drawEarlier,
+                s_Stats.logicLater, s_Stats.logicEarlier, Phase(), s_Auto ? "on" : "off", s_Score, s_AutoShifts);
+            s_Stats = {};
+        }
         if (!On() || Extra() == 0)
             return;
         u32 half = HalfFor(s_Frames) ^ Flip();
