@@ -1,0 +1,17 @@
+# run 8 (0.5.2): camera probe, alt4 per drawn frame, copypicks at the racer setters
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+view5
+halfviews
+alt4
+camprobe
+viewprobe
+racerprobe
+copypicks
+crashlog

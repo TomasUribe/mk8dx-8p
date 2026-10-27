@@ -1,5 +1,41 @@
 # Status log (newest first)
 
+## 2026-10-27: run 7 (0.5.1): narrow columns work, pixels persist; cameras and picks need more
+
+Evidence: `hardware-runs/20261027-065939/` (log, local) and the user's 60 s
+capture (Switch Frame Tap, 1280×720, analysed frame by frame; not stored here).
+No crash. 5 players, VS race, user drove player 2 and controller 5.
+
+- **proven** (video): `halfviews` works. All 4 views draw their 3D scene and
+  their HUD into the left half of their quadrant (the 8P column shape).
+- **proven** (video): undrawn pixels persist. The right halves are never
+  cleared: they still show the menu background from before the race. In
+  player 4's quadrant both halves showed the game, so a picture drawn into a
+  half stays there until something draws over it (option A is viable).
+- **measured** (video): `alt4` did not alternate. Player 4's right half changed
+  in 21 of 3404 captured frames. It was toggled from the race logic hook, and
+  the 4-way split runs the race logic about twice per drawn frame (player 2's
+  view changed in ~44 % of 57 fps capture frames, i.e. ~25–30 fps drawn), so
+  every drawn frame saw the same half. Fix in 0.5.2: toggle per drawn frame.
+- **proven** (log + video): `view5` retargeted view 4 to kart 5, but view 4
+  showed a still, high camera over the start straight with no kart in it.
+  Static RE afterwards: views take the camera of their target kart from the
+  camera manager's 12-entry table (`C89CC`), and every kart registers a kart
+  camera there (`1184E4` → `C8F24`). So kart 5's camera exists but did not
+  follow kart 5: either it never got bound to view 4 or nothing updates it.
+  0.5.2's `camprobe` logs the binding and the camera/kart positions.
+- **proven** (log): `copypicks` did not change racer 5 (still char 45). The
+  disassembly of the build is correct and the branch conditions held (view5
+  ran 9 ms earlier on the same player count), so the table entry was most
+  likely rewritten during the ~60 ms of probe logging (the CPU picks appear in
+  the table at exactly this load phase). Fix in 0.5.2: substitute in the
+  three racer info setters (`892080`, `8920EC`, `892338`), which the load step
+  calls with a pointer into the config table; that's where the models load.
+- `viewprobe` used up its 8 log entries in the menus; 0.5.2 logs changes only.
+- Racer configs in the race: player 1 Funky Kong (char 49, body 8, tire 2,
+  glider 10), players 2–4 char 0 (Mario) with default parts; CPUs 45, 35, 16,
+  17, 26, 34, 46, 40.
+
 ## 2026-10-27 (overnight): Ghidra, 8-view design, 0.5.1 ready for run 7 (not on the card)
 
 Tooling: Ghidra 12.1.4 + Temurin JDK 21.0.12 on the Crucial drive (both

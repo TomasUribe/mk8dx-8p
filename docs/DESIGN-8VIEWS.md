@@ -71,10 +71,25 @@ Rejected for now: per-layer GPU uniform data (view matrices) is written once per
 frame; a second draw in the same frame would reuse the second camera's data
 for both draws.
 
+## Run 7 results (2026-10-27)
+
+- `halfviews` works: 3D and HUD of every view draw into the left half of
+  their quadrant.
+- Pixel persistence is **proven**: nothing clears the undrawn halves (they kept
+  the menu background), and a half drawn once keeps its picture. Option A holds.
+- The toggle must run per drawn frame, not per race logic frame (the 4-way
+  split runs the logic ~2× per drawn frame).
+- Cameras: every kart registers a kart camera with the camera manager, and
+  `bindViews` (`C89CC`) gives each view its target kart's camera. Option A
+  can then alternate the 4 views' targets (karts i / i+4) and rebind per drawn
+  frame, if the cameras of karts 4–7 are updated (run 8's `camprobe`).
+
 ## Steps
 
 1. Run 7: `view5` (a view follows another kart), `halfviews` (8P column shape),
-   `alt4` (pixel persistence across frames), probes.
+   `alt4` (pixel persistence across frames), probes. **Done**, see above.
+   Run 8: `camprobe` (camera binding and updates), `alt4` per drawn frame,
+   `copypicks` at the setters.
 2. If `alt4` shows persistence: camera-state duplication for 4 extra karts and
    the odd-frame swap (option A), then HUD for players 5–8.
 3. If not: look at where the 3D layers' colour buffer is cleared / resolved

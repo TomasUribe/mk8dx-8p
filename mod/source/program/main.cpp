@@ -10,7 +10,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.5.1"
+#define MK8P_VERSION "0.5.2"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -331,7 +331,7 @@ namespace {
                 }
             }
 
-            views::PerFrame(s_Frame);
+            views::PerRaceFrame(newRace);
 
             /* Only after a menu choice: the title-screen demo race has no human input. */
             if (config::Get().inputtrace && count > 0 && config::g_RequestedPlayers > 0)
@@ -402,6 +402,22 @@ namespace {
         }
     };
 
+    /* Once per drawn frame (run 7: the race logic runs about twice per drawn frame in 4-way split). */
+    HOOK_DEFINE_TRAMPOLINE(RenderSyncCameras) {
+        static void Callback(u8* re) {
+            views::BeforeSyncCameras(re);
+            Orig(re);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(CamBindViews) {
+        static void Callback(u8* camMgr) {
+            uintptr_t caller = Off(__builtin_return_address(0));
+            Orig(camMgr);
+            views::AfterBindViews(camMgr, caller);
+        }
+    };
+
     /* ---- racers (character / kart parts for players 5-8) ---- */
 
     HOOK_DEFINE_TRAMPOLINE(RacerLoadPhase) {
@@ -411,6 +427,18 @@ namespace {
         }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(RacerSetInfo) {
+        static void Callback(u8* info, const u8* cfg) { Orig(info, racers::ConfigForSetter(cfg, "set")); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RacerSetInfoLoad) {
+        static void Callback(u8* info, const u8* cfg) { Orig(info, racers::ConfigForSetter(cfg, "setAndLoad")); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RacerSetInfoSwap) {
+        static void Callback(u8* info, const u8* cfg) { Orig(info, racers::ConfigForSetter(cfg, "setBuffered")); }
+    };
+
     /* ---- startup ---- */
 
     void OnFsReady() {
@@ -418,10 +446,12 @@ namespace {
         bool hadConfig = config::Load();
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
-            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d",
+            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
+            "alt4=%d camprobe=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
-            f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks);
+            f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
+            f.alt4, f.camprobe);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -447,16 +477,25 @@ namespace {
 
         if (f.trace)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
-        if (f.probe || f.inputtrace || f.drive58 || f.alt4)
+        if (f.probe || f.inputtrace || f.drive58 || f.camprobe)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
         if (f.view5 || f.viewprobe)
             ViewFill::InstallAtOffset(game::ViewFill.offset);
-        if (f.halfviews || f.viewprobe || f.alt4)
+        if (f.halfviews || f.viewprobe)
             ApplyLayout::InstallAtOffset(game::ApplyLayout.offset);
+        if (f.alt4 || f.camprobe)
+            RenderSyncCameras::InstallAtOffset(game::RenderSyncCameras.offset);
+        if (f.camprobe)
+            CamBindViews::InstallAtOffset(game::CamBindViews.offset);
         if (f.racerprobe || f.copypicks)
             RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);
+        if (f.copypicks) {
+            RacerSetInfo::InstallAtOffset(game::RacerSetInfo.offset);
+            RacerSetInfoLoad::InstallAtOffset(game::RacerSetInfoLoad.offset);
+            RacerSetInfoSwap::InstallAtOffset(game::RacerSetInfoSwap.offset);
+        }
         if (f.keep58)
             DisconnectNpad::InstallAtFuncPtr(nn::hid::DisconnectNpad);
         if (f.skipapplet && !f.trace)

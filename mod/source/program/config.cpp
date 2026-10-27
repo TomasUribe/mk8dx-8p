@@ -40,6 +40,7 @@ namespace mk8p::config {
             else if (tok == "racerprobe") s_Flags.racerprobe = true;
             else if (tok == "copypicks") s_Flags.copypicks = true;
             else if (tok == "alt4") s_Flags.alt4 = true;
+            else if (tok == "camprobe") s_Flags.camprobe = true;
         }
 
         void Parse(const char* text, size_t len) {

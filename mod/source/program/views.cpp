@@ -5,10 +5,14 @@
 #include "sd_log.hpp"
 #include "lib.hpp"
 
+#include <cstdio>
+
 namespace mk8p::views {
     namespace {
         template<typename T>
         T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
+
+        uintptr_t Base() { return exl::util::modules::GetTargetStart(); }
 
         s32 Milli(f32 v) { return static_cast<s32>(v * 1000.0f); }
 
@@ -28,11 +32,31 @@ namespace mk8p::views {
 
         f32* Rect(u8* re, s32 idx) { return reinterpret_cast<f32*>(re + game::ReRects + idx * 0x10); }
 
-        u8* s_RenderEngine = nullptr;
+        /* Drawn frames (syncCameras calls), for comparing with race logic frames. */
+        u32 s_DrawnFrames = 0;
+
+        /* The camera manager's entry for kart k (camera, alternate camera, ?, use-alternate flag). */
+        u8* CamEntry(u8* mgr, s32 k) { return mgr + game::CamMgrTable + k * game::CamMgrTableStride; }
+
+        /* Which kart's camera table entry holds `cam` (A = camera, B = alternate), or -1. */
+        s32 OwnerOf(u8* mgr, u8* cam, char& which) {
+            for (s32 k = 0; k < 12; k++) {
+                u8* e = CamEntry(mgr, k);
+                if (cam != nullptr && At<u8*>(e, 0x0) == cam) { which = 'A'; return k; }
+                if (cam != nullptr && At<u8*>(e, 0x8) == cam) { which = 'B'; return k; }
+            }
+            which = '-';
+            return -1;
+        }
+
+        u8* CameraMgr() {
+            u8* scene = reinterpret_cast<u8* (*)()>(Base() + game::GetCameraScene)();
+            return scene != nullptr ? At<u8*>(scene, game::CameraSceneMgr) : nullptr;
+        }
     }
 
-    void PerFrame(u32 frame) {
-        u8* re = s_RenderEngine;
+    void BeforeSyncCameras(u8* re) {
+        u32 frame = s_DrawnFrames++;
         if (re == nullptr || !config::Get().alt4 || config::g_RequestedPlayers < 5)
             return;
         /* Slot 3's quadrant from the full-screen rect, independent of halfviews' table edits. */
@@ -61,6 +85,69 @@ namespace mk8p::views {
         }
     }
 
+    void AfterBindViews(u8* mgr, uintptr_t caller) {
+        static s32 s_Logged = 0;
+        if (!config::Get().camprobe || mgr == nullptr || s_Logged++ >= 8)
+            return;
+        auto viewTarget = reinterpret_cast<s32 (*)(u8*, u32)>(Base() + game::CamViewTarget);
+        LOG("cameras bound to views (from main+%lx), camera manager %p:", caller, mgr);
+        for (u32 v = 0; v < 4; v++) {
+            u8* node = At<u8*>(mgr, game::CamMgrViewNodes + v * 8);
+            u8* cam = node != nullptr ? At<u8*>(node, 0) : nullptr;
+            char which;
+            s32 owner = OwnerOf(mgr, cam, which);
+            LOG("  view %u: target kart %d -> camera %p (kart %d's %c)", v, viewTarget(mgr, v), cam, owner, which);
+        }
+        for (s32 k = 0; k < 12; k++) {
+            u8* e = CamEntry(mgr, k);
+            u8* a = At<u8*>(e, 0x0);
+            u8* flag = At<u8*>(e, 0x18);
+            u8* kart = a != nullptr ? At<u8*>(a - 8, game::KartCamKart) : nullptr;
+            LOG("  kart %2d: camera %p alternate %p use-alternate %d, camera's kart index %d", k, a, At<u8*>(e, 0x8),
+                flag != nullptr ? *flag : -1, kart != nullptr ? At<s32>(kart, game::KartIndex) : -1);
+        }
+    }
+
+    void PerRaceFrame(bool newRace) {
+        static u32 s_Frames = 0, s_Ticks = 0, s_DrawnAtTick = 0;
+        if (!config::Get().camprobe)
+            return;
+        if (newRace) {
+            s_Frames = 0;
+            s_Ticks = 0;
+            s_DrawnAtTick = s_DrawnFrames;
+        }
+        /* About once a second for the first ~40 ticks of a race (two lines per tick). */
+        if (s_Frames++ % 60 != 0 || s_Ticks >= 40 || config::g_RequestedPlayers < 5)
+            return;
+        s_Ticks++;
+        u8* mgr = CameraMgr();
+        if (mgr == nullptr)
+            return;
+        char eye[512], pos[512];
+        s32 ne = 0, np = 0;
+        for (s32 k = 0; k < 8; k++) {
+            u8* a = At<u8*>(CamEntry(mgr, k), 0x0);
+            u8* kc = a != nullptr ? a - 8 : nullptr;
+            u8* kart = kc != nullptr ? At<u8*>(kc, game::KartCamKart) : nullptr;
+            u8* unit = kart != nullptr ? At<u8*>(kart, game::KartInfo) : nullptr;
+            if (kc != nullptr) {
+                f32* p = reinterpret_cast<f32*>(kc + game::KartCamPoseB);
+                ne += snprintf(eye + ne, sizeof(eye) - ne, " %d:(%d,%d,%d)", k + 1, (s32)p[0], (s32)p[1], (s32)p[2]);
+            } else {
+                ne += snprintf(eye + ne, sizeof(eye) - ne, " %d:none", k + 1);
+            }
+            if (unit != nullptr) {
+                f32* p = reinterpret_cast<f32*>(unit + game::UnitPosition);
+                np += snprintf(pos + np, sizeof(pos) - np, " %d:(%d,%d,%d)", k + 1, (s32)p[0], (s32)p[1], (s32)p[2]);
+            } else {
+                np += snprintf(pos + np, sizeof(pos) - np, " %d:none", k + 1);
+            }
+        }
+        LOG("camprobe %u (race frames %u, drawn frames %u): kart pos%s", s_Ticks, s_Frames - 1, s_DrawnFrames - s_DrawnAtTick, pos);
+        LOG("  camera pos%s", eye);
+    }
+
     void AfterViewFill(u8* cfg) {
         const auto& f = config::Get();
         if (f.viewprobe)
@@ -77,7 +164,6 @@ namespace mk8p::views {
     }
 
     void BeforeApplyLayout(u8* re) {
-        s_RenderEngine = re;
         const auto& f = config::Get();
         if (f.halfviews && config::g_RequestedPlayers >= 5) {
             /* Full screen is rect 1 {x0,y0,x1,y1}; rebuild the 4 quadrants as their left halves. */
@@ -94,9 +180,22 @@ namespace mk8p::views {
                     Rect(re, 4 + q)[k] = full[k & 1] + quads[q][k];
         }
         if (f.viewprobe) {
+            /* Only when the layout or a slot's entry/rect changed (run 7: menus used up a fixed budget). */
             static s32 s_Logged = 0;
-            if (s_Logged++ < 8) {
-                LOG("render layout %d (scale %d/1000):", At<s32>(re, game::ReLayout), Milli(At<f32>(re, 0xBDC)));
+            static s32 s_Last[9] = { -2 };
+            s32 sig[9] = { At<s32>(re, game::ReLayout) };
+            for (s32 i = 0; i < 4; i++) {
+                u8* sl = re + game::ReSlots + i * game::ReSlotSize;
+                sig[1 + i * 2] = At<s32>(sl, 0);
+                sig[2 + i * 2] = At<s32>(sl, 0x14);
+            }
+            bool changed = false;
+            for (s32 i = 0; i < 9; i++)
+                changed |= sig[i] != s_Last[i];
+            if (changed && s_Logged++ < 16) {
+                for (s32 i = 0; i < 9; i++)
+                    s_Last[i] = sig[i];
+                LOG("render layout %d (scale %d/1000):", At<s32>(re, game::ReLayout), Milli(At<f32>(re, game::ReScale)));
                 for (s32 i = 0; i < 4; i++) {
                     u8* sl = re + game::ReSlots + i * game::ReSlotSize;
                     s32 r = At<s32>(sl, 0x14);

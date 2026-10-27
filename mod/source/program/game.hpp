@@ -147,6 +147,32 @@ namespace mk8p::game {
     constexpr ptrdiff_t PlayerRacerId = 0x230;
     constexpr ptrdiff_t RacerIdMap        = 0x2D8;
     constexpr u32 RacerLoadPhaseFlags[12] = { 0x1FE, 0x10, 0xC, 0x1, 0xC, 0x2, 0xF2, 0x82, 0xFE, 0x200, 0xF2, 0xB2 };
+    /* Racer info setters (info, const RacerConfig* cfg); the load step passes cfg = &configs[slot]. */
+    constexpr Site RacerSetInfo         { "RacerInfo::set",           0x892080, 0xF81E0FF3 };
+    constexpr Site RacerSetInfoLoad     { "RacerInfo::setAndLoad",    0x8920EC, 0xD10243FF };  /* + model requests */
+    constexpr Site RacerSetInfoSwap     { "RacerInfo::setBuffered",   0x892338, 0xD10383FF };
+    constexpr ptrdiff_t RacerConfigSize   = 0x1C;
+
+    /*
+     * Cameras. Every kart owns a kart camera (ctor 117DE8, made for all karts by the KartDirector ctor),
+     * whose init (1184E4) registers it in the camera manager (= C7A48()+0x1F8) by kart index (C8F24):
+     * 12 entries of 0x28 B at +0x3D0 {camera (kartCam+0x8), alternate (kartCam+0x40), kartCam+0x78,
+     * u8* use-alternate (kartCam+0xCA)}. BindViews (C89CC; called from the KartDirector at 13EF00)
+     * gives view v the camera of its view entry's target kart (C8F48); the bound node of view v is at
+     * +0x3B0 + v*8 (node+0 = camera).
+     */
+    constexpr Site CamBindViews         { "CameraMgr::bindViews",     0xC89CC,  0xD101C3FF };
+    constexpr uintptr_t GetCameraScene    = 0xC7A48;
+    constexpr uintptr_t CamViewTarget     = 0xC8F48;  /* (mgr, view) -> target kart, -1 if none */
+    constexpr ptrdiff_t CameraSceneMgr    = 0x1F8;
+    constexpr ptrdiff_t CamMgrViewNodes   = 0x3B0;
+    constexpr ptrdiff_t CamMgrTable       = 0x3D0;
+    constexpr ptrdiff_t CamMgrTableStride = 0x28;
+    constexpr ptrdiff_t KartCamKart       = 0xB0;   /* kart camera -> its kart (index at +0x40, unit at +0x8) */
+    constexpr ptrdiff_t KartCamPoseB      = 0x20;   /* f32 x3 written at placement (11864C): kart pos + offsets */
+    constexpr ptrdiff_t UnitPosition      = 0x2A8;  /* driver unit: f32 x, y, z */
+    /* RenderEngine per drawn frame (from 3C495C): layer contexts and view blocks from the 4 cameras. */
+    constexpr Site RenderSyncCameras    { "RenderEngine::syncCameras", 0x3CC218, 0xFC1A0FE8 };
 
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
@@ -154,6 +180,7 @@ namespace mk8p::game {
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
+        RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
     };
 
     constexpr u32 InstNop = 0xD503201F;

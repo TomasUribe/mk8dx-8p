@@ -31,6 +31,7 @@ namespace mk8p::config {
         bool racerprobe = false; /* log the 12 racer configs (character / kart parts) during race loading */
         bool copypicks = false; /* players 5-8 get the same character and kart parts as players 1-4 */
         bool alt4 = false;     /* experiment: player 4's view alternates between the halves of its quadrant each frame */
+        bool camprobe = false; /* log camera-to-view binding and, in races, camera and kart positions once a second */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */

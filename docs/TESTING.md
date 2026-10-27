@@ -12,6 +12,23 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 8 (0.5.2): camera probe, alt4 per drawn frame, copypicks at the setters
+
+1. Mount the card on the PC (hekate USB), then from the project folder:
+   `scripts/deploy-sd.sh --config configs/run8.txt "/media/$USER/SWITCH SD"`
+2. Same setup as run 7: 5 controllers (controller 5 = a full controller),
+   **5 players**, characters for players 1–4, **VS Race**, CPUs on.
+   Recording the screen again (Switch Frame Tap) is the best evidence.
+3. In the race:
+   - For the first ~10 s **don't touch controller 5**; then drive kart 5 with
+     it for at least 20 s (the camera probe compares kart 5's position with
+     its camera's).
+   - Bottom right (player 4): do **both halves** now show a moving picture,
+     the left and right half updating in turn?
+   - Which character and kart does **kart 5** have? Player 1's would be the
+     expected result.
+4. Quit, power off, card back to the PC.
+
 ## Run 7 (0.5.1): view and character experiments
 
 1. Mount the card on the PC (hekate USB), then:

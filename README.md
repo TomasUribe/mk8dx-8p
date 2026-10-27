@@ -59,6 +59,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `copypicks` | players 5–8 get players 1–4's character and kart parts |
 | `view5`, `halfviews`, `alt4` | screen experiments (DESIGN-8VIEWS.md) |
 | `viewprobe`, `racerprobe` | log the view setup / racer configs |
+| `camprobe` | log which camera each view gets, and camera/kart positions in races |
 
 ## How it works
 

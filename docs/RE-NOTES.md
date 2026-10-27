@@ -142,6 +142,17 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 | `C8328` | camera manager ctor (0xB00 B, created by `C7B74` at `cameraScene+0x1F8`): 4 look-at cameras (`+0x5B0/+0x610/+0x670/+0x6D0`) + 4 projections (`+0x730..`, ctor `61BD1C`) | proven (structure), roles inferred |
 | `C8F48` | `viewTargetRacer(view)`: `entry.target` (kind 1/3), unless a scene override at `scene+0x228` (replay/spectate) answers; 19 callers (HUD, kart, sound…) | proven |
 | `C9380` | per-view target info used by the per-view loop at `112440` (kart-camera region `110000..116000`) | proven (call), meaning open |
+| `13D778` | KartDirector ctor: for every kart (0..count-1) `new 0x368` kart (`16E3DC`), `16CA28` creates its parts incl. the kart camera (ctor `117DE8`), and sets `kartCam+0xCB = 1` (`119CE4`) | proven |
+| `1184E4` | kart camera init (from the kart's virtual `16CF70`): registers `{kartCam+0x8, +0x40, +0x78, &kartCam[0xCA]}` for its kart index (`kartCam+0xB0` → kart, index `+0x40`) | proven |
+| `C8F24` | `CameraMgr::setKartCameras(mgr, kart, rec)`: copies 0x28 B to `mgr+0x3D0 + kart*0x28` (12 entries; only caller `1184E4`) | proven |
+| `C89CC` | `CameraMgr::bindViews(mgr)`: per view v: `target = C8F48(v)`; camera = entry `+0x3D0` (or the alternate `+0x3D8` when `*entry[+0x18]`); new node at `mgr+0x3B0+v*8`, `node+0 = camera`. Callers `13EF00` (KartDirector), `CEDB0`, `3D763C` | proven |
+| `11864C` | kart camera placement (start / respawn, from `16D82C`, `173144`): pose from the kart matrix, `kartCam+0x20` = kart position + offsets, `+0x14` look-at | proven (code), field roles inferred |
+| `3CC218` | `RenderEngine::syncCameras`, called once per drawn frame from `3C495C` | proven (call); rate measured in run 8 |
+| `UnitPosition` | driver unit `+0x2A8` f32 x/y/z (read by `11864C`) | inferred |
+
+Run 7 (`view5`): view 4 retargeted to kart 5 showed a still, high camera
+with no kart in it. Every kart has a registered camera, so kart 5's camera
+was either not bound or not updated; `camprobe` (0.5.2) decides which.
 
 ## Racers (character / kart parts)
 
@@ -149,7 +160,7 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 |---|---|---|
 | `8AC21C` | racer manager = `sys+0x808` (0x9A50 B) | proven |
 | `882A1C` | racer manager load step `(mgr, phase 1..12)` (vtable method); phase flags table `F73D50`; bit 2 applies the 12 configs at `mgr+0x4D1C` (0x1C each) to the racer infos, bit 3 loads models | proven |
-| `892080` / `8920EC` / `892338` | racer info setters: copy config into `info+0xD40` (body, tire, glider, character, u16 variant, type, ?); `8920EC` also requests the character model (`info+0x2C0`) and vehicle model (`info+0x360`) | proven |
+| `892080` / `8920EC` / `892338` | racer info setters: copy config into `info+0xD40` (body, tire, glider, character, u16 variant, type, ?); `8920EC` also requests the character model (`info+0x2C0`) and vehicle model (`info+0x360`). The load step calls them with `cfg = mgr+0x4D1C + slot*0x1C` (`8830B4`, `883074`, `883280`, `88304C`, `88309C`) | proven |
 | `884B50` | racer info by id: `mgr + id*0x20`, double-buffered `+0x160/+0x168`, index `+0x170`; fallback `mgr+0xF8[id]` | proven |
 | `16DEF4` | kart driver creation from the racer info: body class from `+0xD40`, character size table from `+0xD4C` (0x1D, 0x34 special) | proven |
 | `89FC4C` | racer info for a kart: kart → player (`86E8E4`: `PlayerMgr+0x1CC[k]`), player `+0x230` id → `884B50` | proven |
