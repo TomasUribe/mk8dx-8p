@@ -10,7 +10,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.5.5"
+#define MK8P_VERSION "0.6.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -481,11 +481,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "alt4=%d camprobe=%d cam58=%d human58=%d items58=%d",
+            "alt4=%d camprobe=%d cam58=%d human58=%d items58=%d share4=%d shareflip=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.alt4, f.camprobe, f.cam58, f.human58, f.items58);
+            f.alt4, f.camprobe, f.cam58, f.human58, f.items58, f.share4, f.shareflip);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -511,7 +511,7 @@ namespace {
 
         if (f.trace)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
-        if (f.probe || f.inputtrace || f.drive58 || f.camprobe)
+        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.share4)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
@@ -519,7 +519,7 @@ namespace {
             ViewFill::InstallAtOffset(game::ViewFill.offset);
         if (f.halfviews || f.viewprobe)
             ApplyLayout::InstallAtOffset(game::ApplyLayout.offset);
-        if (f.alt4 || f.camprobe) {
+        if (f.alt4 || f.camprobe || f.share4) {
             RenderSyncCameras::InstallAtOffset(game::RenderSyncCameras.offset);
             InvokeDrawTV::InstallAtOffset(game::InvokeDrawTV.offset);
         }

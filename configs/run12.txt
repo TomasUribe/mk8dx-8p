@@ -1,0 +1,17 @@
+# run 12 (0.6.0): player 4's quadrant shared by player 4 (left half) and player 5 (right half)
+# (share4), with items58 / human58 / copypicks from runs 8-11
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+halfviews
+share4
+camprobe
+crashlog

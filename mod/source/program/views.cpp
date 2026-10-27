@@ -6,6 +6,7 @@
 #include "lib.hpp"
 
 #include <cstdio>
+#include <cstring>
 
 namespace mk8p::views {
     namespace {
@@ -37,6 +38,11 @@ namespace mk8p::views {
         u32 s_SyncFrames = 0;
         volatile u32 s_Draws = 0;
         u8 s_SavedCpuFlag = 0;
+        /* share4: the half (0 left = player 4's kart 3, 1 right = player 5's kart 4) chosen for this logic
+         * frame, and whether the mod itself is calling bindViews (no logging then). */
+        u32 s_Half = 0;
+        bool s_InShareBind = false;
+        u8* s_RenderEngine = nullptr;
 
         /* The camera manager's entry for kart k (camera, alternate camera, ?, use-alternate flag). */
         u8* CamEntry(u8* mgr, s32 k) { return mgr + game::CamMgrTable + k * game::CamMgrTableStride; }
@@ -70,9 +76,12 @@ namespace mk8p::views {
      */
     void BeforeSyncCameras(u8* re) {
         s_SyncFrames++;
-        if (re == nullptr || !config::Get().alt4 || config::g_RequestedPlayers < 5)
+        s_RenderEngine = re;
+        const auto& f = config::Get();
+        if (re == nullptr || !(f.alt4 || f.share4) || config::g_RequestedPlayers < 5)
             return;
-        u32 frame = s_Draws;
+        /* share4: the half latched by this logic frame's camera choice, so they always pair up. */
+        u32 frame = f.share4 ? s_Half : s_Draws;
         /* Slot 3's quadrant from the full-screen rect, independent of halfviews' table edits. */
         u8* slot = re + game::ReSlots + 3 * game::ReSlotSize;
         s32 r = At<s32>(slot, 0x14);
@@ -126,7 +135,8 @@ namespace mk8p::views {
     void AfterBindViews(u8* mgr, uintptr_t caller) {
         /* Only after a 5-8 player pick (run 8: the menus used up a fixed budget before the race). */
         static s32 s_Logged = 0;
-        if (!config::Get().camprobe || mgr == nullptr || config::g_RequestedPlayers < 5 || s_Logged++ >= 16)
+        if (s_InShareBind || !config::Get().camprobe || mgr == nullptr || config::g_RequestedPlayers < 5 ||
+            s_Logged++ >= 16)
             return;
         auto viewTarget = reinterpret_cast<s32 (*)(u8*, u32)>(Base() + game::CamViewTarget);
         LOG("cameras bound to views (from main+%lx), camera manager %p:", caller, mgr);
@@ -148,8 +158,43 @@ namespace mk8p::views {
         }
     }
 
+    /*
+     * share4: player 4's quadrant shows player 4 (kart 3) in its left half and player 5 (kart 4) in its
+     * right half, alternating every shown frame (run 11: the game draws all views every shown frame
+     * while their content changes every other frame, so each half still gets ~30 new pictures a
+     * second). On right-half frames kart 4's entry in the camera manager's kart camera table stands in
+     * for kart 3's while bindViews runs, so view 3 gets kart 4's camera but keeps its view entry
+     * (player 4's HUD); the table is restored right after.
+     */
+    void ShareFrame() {
+        const auto& f = config::Get();
+        if (!f.share4 || config::g_RequestedPlayers < 5)
+            return;
+        u8* mgr = CameraMgr();
+        if (mgr == nullptr)
+            return;
+        u8* own = CamEntry(mgr, 3);
+        u8* other = CamEntry(mgr, 4);
+        if (At<u8*>(own, 0) == nullptr || At<u8*>(other, 0) == nullptr)
+            return;
+        s_Half = (s_Draws & 1) ^ (f.shareflip ? 1u : 0u);
+        auto bindViews = reinterpret_cast<void (*)(u8*)>(Base() + game::CamBindViews.offset);
+        s_InShareBind = true;
+        if (s_Half != 0) {
+            u8 saved[game::CamMgrTableStride];
+            std::memcpy(saved, own, sizeof(saved));
+            std::memcpy(own, other, sizeof(saved));
+            bindViews(mgr);
+            std::memcpy(own, saved, sizeof(saved));
+        } else {
+            bindViews(mgr);
+        }
+        s_InShareBind = false;
+    }
+
     void PerRaceFrame(bool newRace) {
         static u32 s_Frames = 0, s_Ticks = 0, s_SyncAtStart = 0, s_DrawsAtStart = 0;
+        ShareFrame();
         if (!config::Get().camprobe)
             return;
         if (newRace) {
@@ -189,6 +234,23 @@ namespace mk8p::views {
         LOG("camprobe %u (race frames %u, camera syncs %u, shown frames %u): kart pos%s", s_Ticks, s_Frames - 1,
             s_SyncFrames - s_SyncAtStart, s_Draws - s_DrawsAtStart, pos);
         LOG("  camera pos%s", eye);
+        /* The plumbing between bound kart cameras and the renderer (first 10 ticks). */
+        if (s_Ticks <= 10) {
+            u8** cams = At<u8**>(mgr, 0x60);
+            u8** projs = At<u8**>(mgr, 0x68);
+            u8* re = s_RenderEngine;
+            LOG("  half %u, view cams [%p %p %p %p] projs [%p %p %p %p]", s_Half, cams ? cams[0] : nullptr,
+                cams ? cams[1] : nullptr, cams ? cams[2] : nullptr, cams ? cams[3] : nullptr, projs ? projs[0] : nullptr,
+                projs ? projs[1] : nullptr, projs ? projs[2] : nullptr, projs ? projs[3] : nullptr);
+            if (re != nullptr)
+                LOG("  render cams [%p %p %p %p] projs [%p %p %p %p]", At<u8*>(re, 0x958), At<u8*>(re, 0x960),
+                    At<u8*>(re, 0x968), At<u8*>(re, 0x970), At<u8*>(re, 0x978), At<u8*>(re, 0x980), At<u8*>(re, 0x988),
+                    At<u8*>(re, 0x990));
+            for (s32 k = 3; k < 5; k++) {
+                u8* e = CamEntry(mgr, k);
+                LOG("  kart %d cams: %p %p %p", k, At<u8*>(e, 0), At<u8*>(e, 8), At<u8*>(e, 0x10));
+            }
+        }
     }
 
     void AfterViewFill(u8* cfg) {

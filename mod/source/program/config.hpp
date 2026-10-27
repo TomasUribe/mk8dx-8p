@@ -35,6 +35,8 @@ namespace mk8p::config {
         bool cam58 = false;    /* karts 5-8 get a player (active) kart camera, built as for players 1-4 */
         bool human58 = false;  /* karts 5-8's driver units are built as human ones (camera, stats) */
         bool items58 = false;  /* players 5-8 use items: their button / stick feed the karts' item owners */
+        bool share4 = false;   /* experiment: player 4's quadrant shows player 4 (left half) and player 5 (right) */
+        bool shareflip = false; /* share4 with the halves' cameras swapped (if run 12 shows them on the wrong side) */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */

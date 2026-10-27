@@ -63,6 +63,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `cam58` | karts 5–8 get an active kart camera like players 1–4 (needed for their views) |
 | `human58` | karts 5–8 are built as human karts: player camera, kart-parts stats |
 | `items58` | players 5–8 use items (item button and stick feed their karts' item owners) |
+| `share4`, `shareflip` | experiment: player 4's quarter shows player 4 (left) and player 5 (right) |
 
 ## How it works
 

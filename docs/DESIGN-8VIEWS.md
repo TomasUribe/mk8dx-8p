@@ -84,6 +84,20 @@ for both draws.
   can then alternate the 4 views' targets (karts i / i+4) and rebind per drawn
   frame, if the cameras of karts 4–7 are updated (run 8's `camprobe`).
 
+## Runs 9–11 (2026-10-27)
+
+- A view can follow kart 5 once kart 5's kart camera is active (`cam58` /
+  `human58`); alternating a view's rect per **shown** frame (`invokeDrawTV`)
+  makes both halves of a quadrant live (`alt4`, run 10).
+- Draw timing (run 11, measured): every view is drawn on every shown frame
+  (60/s); the scene changes every other frame (~30/s). Alternating each view
+  between kart i (left half) and kart i+4 (right half) per shown frame costs
+  no more GPU time than 4 players and gives every one of 8 views ~30 new
+  pictures a second.
+- Camera switching per frame, first try (`share4`, run 12): rebind view 4
+  with `bindViews` every logic frame, kart 5's camera standing in for kart 4's
+  on right-half frames.
+
 ## Steps
 
 1. Run 7: `view5` (a view follows another kart), `halfviews` (8P column shape),

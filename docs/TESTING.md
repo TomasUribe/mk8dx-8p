@@ -12,6 +12,18 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 12 (0.6.0): players 4 and 5 share the bottom-right quarter
+
+1. From the project folder, with the card mounted:
+   `scripts/deploy-sd.sh --config configs/run12.txt "/media/$USER/SWITCH SD"`
+2. Same setup: 5 controllers, **5 players**, **VS Race**. Record.
+3. In the race, drive **both** player 4 (controller 4) and player 5
+   (controller 5) for a while; look at the bottom-right quarter:
+   - left half = player 4's kart, right half = player 5's (Funky Kong)?
+     Or the other way round? Or both halves the same?
+   - does either half flicker, jump between the two karts, or look wrong?
+4. Quit, power off, card back to the PC.
+
 ## Run 11 (0.5.5): items for player 5
 
 1. From the project folder, with the card mounted:

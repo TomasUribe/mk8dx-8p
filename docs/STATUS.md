@@ -1,5 +1,30 @@
 # Status log (newest first)
 
+## 2026-10-27: run 11 (0.5.5): **player 5 uses items**; how the 4-way split draws
+
+Evidence: `hardware-runs/20261027-082332/` (local), the user's 113 s capture
+and report ("items work fine"). No crash.
+
+- **proven** (user + log): `items58` works: controller 5's item presses
+  reach kart 5's item owner (`items58: player 5 item button down (stick y
+  900)` ... `(stick y -973)`) and the items are used. Player 5 now has a
+  kart, a character, a view, steering and items.
+- **measured** (videos of runs 9 and 11, per-frame change of 3D-only spots):
+  with view 4 fixed on its left half (run 9) player 3's view and player 4's
+  view change on the **same** frames, every other shown frame. With `alt4`
+  (run 11) player 4's right half changes with player 3's view and its left
+  half on the frames in between. So the game draws every view on **every**
+  shown frame (60/s) while their content changes every other frame (~30/s).
+  Alternating a view between two karts every shown frame therefore gives
+  both halves ~30 new pictures a second at the 4-player GPU cost: 8 views at
+  ~30 fps each, the official 8-player mode's rate, look reachable on Switch 1.
+
+0.6.0 `share4`: player 4's quadrant shows player 4 (left half) and player 5
+(right half) by rebinding view 4's camera to kart 5 on right-half frames
+(kart 5's camera table entry stands in for kart 4's while `bindViews` runs).
+`camprobe` logs the camera manager's per-view camera / projection pointers
+and the render engine's camera tables to pin down the plumbing.
+
 ## 2026-10-27: run 10 (0.5.4): both halves alive; why items don't work
 
 Evidence: `hardware-runs/20261027-080646/` (log, local) and the user's 126 s
