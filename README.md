@@ -60,6 +60,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `view5`, `halfviews`, `alt4` | screen experiments (DESIGN-8VIEWS.md) |
 | `viewprobe`, `racerprobe` | log the view setup / racer configs |
 | `camprobe` | log which camera each view gets, and camera/kart positions in races |
+| `cam58` | karts 5–8 get an active kart camera like players 1–4 (needed for their views) |
 
 ## How it works
 

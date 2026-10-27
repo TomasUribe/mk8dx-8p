@@ -32,8 +32,13 @@ namespace mk8p::views {
 
         f32* Rect(u8* re, s32 idx) { return reinterpret_cast<f32*>(re + game::ReRects + idx * 0x10); }
 
-        /* Drawn frames (syncCameras calls), for comparing with race logic frames. */
-        u32 s_DrawnFrames = 0;
+        /* syncCameras calls (race logic frames) and draw_ calls, for comparing rates. */
+        u32 s_SyncFrames = 0;
+        u32 s_Draws = 0;
+        /* alt4 pacing: true when draw_ runs on every logic frame (then only every other one reaches
+         * the screen, so the half switches every second draw_); measured over windows of 64 draws. */
+        bool s_DrawEveryFrame = false;
+        u8 s_SavedCpuFlag = 0;
 
         /* The camera manager's entry for kart k (camera, alternate camera, ?, use-alternate flag). */
         u8* CamEntry(u8* mgr, s32 k) { return mgr + game::CamMgrTable + k * game::CamMgrTableStride; }
@@ -55,10 +60,29 @@ namespace mk8p::views {
         }
     }
 
-    void BeforeSyncCameras(u8* re) {
-        u32 frame = s_DrawnFrames++;
+    void BeforeSyncCameras(u8*) {
+        s_SyncFrames++;
+    }
+
+    /*
+     * Run 7 toggled per race logic frame and run 8 per syncCameras call: both run 60 times a second
+     * while the 4-way split shows ~30 frames, so every shown frame saw the same half.
+     */
+    void BeforeDraw(u8* re) {
+        static u32 s_WinSync = 0, s_WinDraw = 0;
+        u32 draw = s_Draws++;
+        if (s_Draws - s_WinDraw >= 64) {
+            bool every = (s_SyncFrames - s_WinSync) * 2 <= (s_Draws - s_WinDraw) * 3;
+            if (every != s_DrawEveryFrame && config::Get().camprobe)
+                LOG("alt4 pacing: %u draws per %u logic frames -> switch every %s draw", s_Draws - s_WinDraw,
+                    s_SyncFrames - s_WinSync, every ? "second" : "");
+            s_DrawEveryFrame = every;
+            s_WinSync = s_SyncFrames;
+            s_WinDraw = s_Draws;
+        }
         if (re == nullptr || !config::Get().alt4 || config::g_RequestedPlayers < 5)
             return;
+        u32 frame = s_DrawEveryFrame ? draw >> 1 : draw;
         /* Slot 3's quadrant from the full-screen rect, independent of halfviews' table edits. */
         u8* slot = re + game::ReSlots + 3 * game::ReSlotSize;
         s32 r = At<s32>(slot, 0x14);
@@ -85,9 +109,34 @@ namespace mk8p::views {
         }
     }
 
+    u8* BeforeKartCamera(u8* kart) {
+        const auto& f = config::Get();
+        s32 extra = config::g_RequestedPlayers - 4;
+        if (!f.cam58 || !f.drive58 || kart == nullptr || extra <= 0)
+            return nullptr;
+        s32 k = At<s32>(kart, game::KartIndex);
+        if (k < 4 || k >= 4 + extra || k >= 8)
+            return nullptr;
+        u8* unit = At<u8*>(kart, game::KartInfo);
+        if (unit == nullptr)
+            return nullptr;
+        s_SavedCpuFlag = unit[game::UnitCpuFlag];
+        unit[game::UnitCpuFlag] = 0;
+        return unit;
+    }
+
+    void AfterKartCamera(u8* cam, u8* kart, u8* unit) {
+        if (unit == nullptr)
+            return;
+        unit[game::UnitCpuFlag] = s_SavedCpuFlag;
+        LOG("cam58: kart %d's camera built as a player camera (unit CPU flag %d, ghost flag %d) -> active %d",
+            At<s32>(kart, game::KartIndex), s_SavedCpuFlag, unit[game::UnitGhostFlag], cam[game::KartCamActive]);
+    }
+
     void AfterBindViews(u8* mgr, uintptr_t caller) {
+        /* Only after a 5-8 player pick (run 8: the menus used up a fixed budget before the race). */
         static s32 s_Logged = 0;
-        if (!config::Get().camprobe || mgr == nullptr || s_Logged++ >= 8)
+        if (!config::Get().camprobe || mgr == nullptr || config::g_RequestedPlayers < 5 || s_Logged++ >= 16)
             return;
         auto viewTarget = reinterpret_cast<s32 (*)(u8*, u32)>(Base() + game::CamViewTarget);
         LOG("cameras bound to views (from main+%lx), camera manager %p:", caller, mgr);
@@ -98,24 +147,26 @@ namespace mk8p::views {
             s32 owner = OwnerOf(mgr, cam, which);
             LOG("  view %u: target kart %d -> camera %p (kart %d's %c)", v, viewTarget(mgr, v), cam, owner, which);
         }
-        for (s32 k = 0; k < 12; k++) {
+        for (s32 k = 0; k < 8; k++) {
             u8* e = CamEntry(mgr, k);
             u8* a = At<u8*>(e, 0x0);
             u8* flag = At<u8*>(e, 0x18);
             u8* kart = a != nullptr ? At<u8*>(a - 8, game::KartCamKart) : nullptr;
-            LOG("  kart %2d: camera %p alternate %p use-alternate %d, camera's kart index %d", k, a, At<u8*>(e, 0x8),
-                flag != nullptr ? *flag : -1, kart != nullptr ? At<s32>(kart, game::KartIndex) : -1);
+            LOG("  kart %d: camera %p alternate %p use-alternate %d, active %d, camera's kart index %d", k, a,
+                At<u8*>(e, 0x8), flag != nullptr ? *flag : -1, a != nullptr ? (a - 8)[game::KartCamActive] : -1,
+                kart != nullptr ? At<s32>(kart, game::KartIndex) : -1);
         }
     }
 
     void PerRaceFrame(bool newRace) {
-        static u32 s_Frames = 0, s_Ticks = 0, s_DrawnAtTick = 0;
+        static u32 s_Frames = 0, s_Ticks = 0, s_SyncAtStart = 0, s_DrawsAtStart = 0;
         if (!config::Get().camprobe)
             return;
         if (newRace) {
             s_Frames = 0;
             s_Ticks = 0;
-            s_DrawnAtTick = s_DrawnFrames;
+            s_SyncAtStart = s_SyncFrames;
+            s_DrawsAtStart = s_Draws;
         }
         /* About once a second for the first ~40 ticks of a race (two lines per tick). */
         if (s_Frames++ % 60 != 0 || s_Ticks >= 40 || config::g_RequestedPlayers < 5)
@@ -133,7 +184,8 @@ namespace mk8p::views {
             u8* unit = kart != nullptr ? At<u8*>(kart, game::KartInfo) : nullptr;
             if (kc != nullptr) {
                 f32* p = reinterpret_cast<f32*>(kc + game::KartCamPoseB);
-                ne += snprintf(eye + ne, sizeof(eye) - ne, " %d:(%d,%d,%d)", k + 1, (s32)p[0], (s32)p[1], (s32)p[2]);
+                ne += snprintf(eye + ne, sizeof(eye) - ne, " %d:(%d,%d,%d)%s", k + 1, (s32)p[0], (s32)p[1], (s32)p[2],
+                               kc[game::KartCamActive] ? "" : "off");
             } else {
                 ne += snprintf(eye + ne, sizeof(eye) - ne, " %d:none", k + 1);
             }
@@ -144,7 +196,8 @@ namespace mk8p::views {
                 np += snprintf(pos + np, sizeof(pos) - np, " %d:none", k + 1);
             }
         }
-        LOG("camprobe %u (race frames %u, drawn frames %u): kart pos%s", s_Ticks, s_Frames - 1, s_DrawnFrames - s_DrawnAtTick, pos);
+        LOG("camprobe %u (race frames %u, camera syncs %u, draws %u): kart pos%s", s_Ticks, s_Frames - 1,
+            s_SyncFrames - s_SyncAtStart, s_Draws - s_DrawsAtStart, pos);
         LOG("  camera pos%s", eye);
     }
 

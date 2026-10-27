@@ -171,8 +171,21 @@ namespace mk8p::game {
     constexpr ptrdiff_t KartCamKart       = 0xB0;   /* kart camera -> its kart (index at +0x40, unit at +0x8) */
     constexpr ptrdiff_t KartCamPoseB      = 0x20;   /* f32 x3 written at placement (11864C): kart pos + offsets */
     constexpr ptrdiff_t UnitPosition      = 0x2A8;  /* driver unit: f32 x, y, z */
-    /* RenderEngine per drawn frame (from 3C495C): layer contexts and view blocks from the 4 cameras. */
+    /*
+     * Kart camera ctor (kartCam, kart): the camera starts active (+0xC8 = 1) unless the kart's unit has
+     * +0xD2 (CPU: set from the racer config type by the unit ctor at 16FB20; 1730B4 sets +0xD2 and +0xD3
+     * together) or +0xE7 (ghost). Inactive cameras are never placed or updated (run 8: karts 5-8's
+     * camera position stayed at 0,0,0 while kart 5 drove).
+     */
+    constexpr Site KartCamCtor          { "KartCamera::ctor",         0x117DE8, 0xD101C3FF };
+    constexpr ptrdiff_t KartCamActive     = 0xC8;
+    constexpr ptrdiff_t UnitCpuFlag       = 0xD2;
+    constexpr ptrdiff_t UnitGhostFlag     = 0xE7;
+    /* RenderEngine calc, once per race logic frame (run 8: 60/s like KartCalcAI, from 3C495C). */
     constexpr Site RenderSyncCameras    { "RenderEngine::syncCameras", 0x3CC218, 0xFC1A0FE8 };
+    /* RenderEngine::draw_ (vtable method; this = render engine, u32*): runs the calc of the 14 fixed
+     * layers (664F80, which copies layer.rect into the layer context). */
+    constexpr Site RenderDraw           { "RenderEngine::draw_",      0x3C6A20, 0xD10143FF };
 
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
@@ -181,6 +194,7 @@ namespace mk8p::game {
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
+        KartCamCtor, RenderDraw,
     };
 
     constexpr u32 InstNop = 0xD503201F;

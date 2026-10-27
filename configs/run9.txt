@@ -1,0 +1,19 @@
+# run 9 (0.5.3): kart 5 gets a player camera (cam58) and player 4's view follows it (view5);
+# alt4 switches at RenderEngine::draw_ with measured pacing
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+cam58
+view5
+halfviews
+alt4
+camprobe
+viewprobe
+racerprobe
+copypicks
+crashlog

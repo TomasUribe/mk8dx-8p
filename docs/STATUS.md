@@ -1,5 +1,31 @@
 # Status log (newest first)
 
+## 2026-10-27: run 8 (0.5.2): kart 5 gets player 1's picks; why kart 5's camera is dead
+
+Evidence: `hardware-runs/20261027-072906/` (log, local) and the user's 99 s
+capture (menus + race). No crash. User drove player 3 and controller 5.
+
+- **proven** (log + video): `copypicks` works. The setters `setBuffered` and
+  `setAndLoad` (model loading) got player 1's picks for racer 4, and the video
+  shows kart 5 as Funky Kong in player 1's pink kart driving past player 2.
+  Added to `configs/play.txt`.
+- **proven** (camprobe): every kart has a registered kart camera in the race,
+  but karts 5–8's cameras never move: their position stays (0,0,0) all race
+  while kart 5 drives, whereas players 1–4's track their karts (~11 units
+  above). Static RE: the kart camera ctor (`117DE8`) makes the camera inactive
+  (`+0xC8 = 0`) when the unit's CPU flag `+0xD2` is set (`16FB20`: from the
+  racer config type); inactive cameras are never placed (`11864C` checks it)
+  nor updated. `drive58` only clears `+0xD3`. Fix in 0.5.3 (`cam58`): lower
+  `+0xD2` while kart 5's camera is constructed, then restore it.
+- **measured** (camprobe): `syncCameras` runs once per race logic frame (60/s,
+  same count as KartCalcAI), so `alt4` still switched halves at 60/s and the
+  ~30 fps screen kept showing the same half (video: right half frozen again).
+  0.5.3 switches in `RenderEngine::draw_` (`3C6A20`, which copies the layer
+  rects into the layer contexts) with measured pacing: every second draw if
+  `draw_` also runs 60/s.
+- The binding log ran out in the menus again; 0.5.3 logs it only after a 5–8
+  player pick.
+
 ## 2026-10-27: run 7 (0.5.1): narrow columns work, pixels persist; cameras and picks need more
 
 Evidence: `hardware-runs/20261027-065939/` (log, local) and the user's 60 s

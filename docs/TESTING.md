@@ -12,6 +12,18 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 9 (0.5.3): player 4's view follows kart 5 with a real camera
+
+1. From the project folder, with the card mounted:
+   `scripts/deploy-sd.sh --config configs/run9.txt "/media/$USER/SWITCH SD"`
+2. Same setup as runs 7–8: 5 controllers (controller 5 = a full controller),
+   **5 players**, **VS Race**, CPUs on. Record the screen.
+3. In the race, drive kart 5 with controller 5 for at least 20 s.
+   - Bottom right (player 4): does it now show **kart 5 from behind**, like a
+     normal player view, following it while you drive?
+   - Bottom right: do **both halves** update now (left and right in turn)?
+4. Quit, power off, card back to the PC.
+
 ## Run 8 (0.5.2): camera probe, alt4 per drawn frame, copypicks at the setters
 
 1. Mount the card on the PC (hekate USB), then from the project folder:

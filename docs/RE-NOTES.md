@@ -150,9 +150,16 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 | `3CC218` | `RenderEngine::syncCameras`, called once per drawn frame from `3C495C` | proven (call); rate measured in run 8 |
 | `UnitPosition` | driver unit `+0x2A8` f32 x/y/z (read by `11864C`) | inferred |
 
+| `117DE8` | kart camera ctor `(kartCam, kart)`: active flag `+0xC8` starts 1, cleared if unit `+0xD2` (CPU) or `+0xE7` (ghost), forced 1 if unit `+0xE9`; when active (and mode 2) it also creates a 0x338 helper (`3AF77C`) at `+0xD0` | proven |
+| `16FB20` | driver unit ctor: `unit+0xD2 = (racer config type == 1)` | proven |
+| `1730B4` | `unit.setCpu(b)`: writes `+0xD3` and `+0xD2` together | proven |
+| `3C6A20` | `RenderEngine::draw_(re, u32*)` (vtable): runs the calc of the 14 fixed layers (`664F80`, copies `layer.rect` into the context) | proven |
+
 Run 7 (`view5`): view 4 retargeted to kart 5 showed a still, high camera
-with no kart in it. Every kart has a registered camera, so kart 5's camera
-was either not bound or not updated; `camprobe` (0.5.2) decides which.
+with no kart in it. Run 8 (`camprobe`): karts 5–8's cameras are registered
+but inactive (position 0,0,0 all race, flag `+0xC8` from the ctor above);
+players 1–4's follow their karts. 0.5.3 `cam58` builds them as active.
+Rates (run 8): KartCalcAI and `syncCameras` both 60/s in the 4-way split.
 
 ## Racers (character / kart parts)
 
