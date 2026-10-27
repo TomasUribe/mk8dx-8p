@@ -23,8 +23,9 @@ players 5-8 have none yet.
    `scripts/deploy-sd.sh --config configs/run12.txt "/media/$USER/SWITCH SD"`
 2. As many controllers as you have (5+), pick that many players, **VS Race**.
    Record.
-3. In the race, drive player 1 and player 5 (and any others) and look at
-   the split quarter(s):
+3. Player 5 should be **Yoshi** (`p5=yoshi` in the config; the other extra
+   players still copy players 1-4). In the race, drive player 1 and player 5
+   (and any others) and look at the split quarter(s):
    - left half = player i's kart, right half = player i+4's? Or swapped?
      Or both halves the same kart?
    - does either half flicker, jump between karts, or look wrong?

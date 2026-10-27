@@ -10,3 +10,6 @@ copypicks
 human58
 items58
 crashlog
+# players 5-8 pick in this file (README "Picks"), e.g.:
+# p5=yoshi
+# p6=funkykong/prancer/roller/mktvparafoil

@@ -179,6 +179,16 @@ Rates (run 8): KartCalcAI and `syncCameras` both 60/s in the 4-way split.
 | `162F0` | `item.setThrowDir(f32 y)`: `+0x218 = y`; back = `y < -0.5` (`y < 0.5` for kind 2), kind 5 never | proven |
 | `14222C` / `142238` / `142268` | kart getters (`kart+0x48` = unit): `+0xD2` isCpu, `+0xD3` AI driving, `+0xD4` | proven |
 
+## Character and kart part ids
+
+| offset | what | conf. |
+|---|---|---|
+| `412B5C` | builds the character name table (54 entries, `Sample` at 0): character id = index - 1. `Mario` 0 … `DK` 9 … `Mii` 29 … `FK` (Funky Kong) 49, `Kinopeach` 50, `Pauline` 51, `Mii` 52; 29 and 52 are the two ids kart creation special-cases (`16DEF4`) | proven (ids 0 and 49 match runs 7-11) |
+| `40C5F4` | builds the parts name tables: bodies at `+0x90` (`Sample_Body`, `K_Std` …, 41), tires `+0xA0` (`T_Std` …, 22), gliders `+0xB0` (`G_Std` …, 15); id = index - 1 | proven (body 8 `K_Pch` Prancer and glider 10 `G_Ptv` MKTV Parafoil match run 8's player 1) |
+
+Internal names in id order are in `mod/source/program/picks.cpp`; English
+names for the newer parts are inferred from them.
+
 ## Racers (character / kart parts)
 
 | offset | what | conf. |

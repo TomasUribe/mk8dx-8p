@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.7.1 picks for players 5-8 from the config
+
+- RE: the game's character and kart part id tables (`412B5C`, `40C5F4`);
+  ids checked against runs 7-11 (Mario 0, Funky Kong 49, Prancer 8, MKTV
+  Parafoil 10) and the Mii special cases (29, 52).
+- `p5=` … `p8=` config tokens (`picks.cpp`): character / kart / tires /
+  glider by name or number, `@N` colour variant; they win over `copypicks`.
+  Host test `tests/run_picks_test.sh` (parser: names, aliases, numbers,
+  partial picks, Mii refusal, unknown names) passes.
+- Found and removed a 33 KB regression: `std::string_view::substr` pulled in
+  C++ exception support (`std::out_of_range`, `__cxa_throw`, unwinder).
+- `configs/run12*.txt` set `p5=yoshi`.
+
 ## 2026-10-27 (no hardware): 0.7.0 `views58` for all four quadrants
 
 The user has no console access for a while; run 12 (0.6.0, `share4`) was

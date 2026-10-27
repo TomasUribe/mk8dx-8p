@@ -2,6 +2,7 @@
 
 #include "config.hpp"
 #include "game.hpp"
+#include "picks.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -58,7 +59,7 @@ namespace mk8p::racers {
     const u8* ConfigForSetter(const u8* cfg, const char* setter) {
         const auto& f = config::Get();
         s32 extra = config::g_RequestedPlayers - 4;
-        if (!f.copypicks || !f.drive58 || extra <= 0 || s_Mgr == nullptr || cfg == nullptr)
+        if (!f.drive58 || extra <= 0 || s_Mgr == nullptr || cfg == nullptr)
             return cfg;
         const u8* table = s_Mgr + game::RacerConfigs;
         ptrdiff_t d = cfg - table;
@@ -68,29 +69,42 @@ namespace mk8p::racers {
         s32 s = slot - 4;
         if (s < 0 || s >= extra || s >= 4)
             return cfg;
-        const RacerConfig& src = Configs(s_Mgr)[s];
-        const RacerConfig& cur = *reinterpret_cast<const RacerConfig*>(cfg);
-        if (src.type != 0 || cur.type != 1)
-            return cfg;   /* only human -> CPU slots, as seen in the probe */
-        static s32 s_Logged = 0;
-        /* 0x1D and 0x34 are special-cased at kart creation (16DEF4); one is likely the Mii, whose appearance
-         * data the CPU slot doesn't have. Leave those alone for now. */
-        if (src.character == 0x1D || src.character == 0x34) {
-            if (s_Logged++ < 24)
-                LOG("copypicks (%s): player %d's character %d is special (Mii?); player %d keeps the CPU's", setter,
-                    s + 1, src.character, s + 5);
+        const picks::Pick* pick = picks::For(s);
+        if (!f.copypicks && pick == nullptr)
             return cfg;
-        }
+        const RacerConfig& cur = *reinterpret_cast<const RacerConfig*>(cfg);
+        if (cur.type != 1)
+            return cfg;   /* only the CPU slots players 5-8 drive */
+        static s32 s_Logged = 0;
         RacerConfig& out = s_Picked[slot];
         out = cur;
-        out.body = src.body;
-        out.tire = src.tire;
-        out.glider = src.glider;
-        out.character = src.character;
-        out.variant = src.variant;
+        const char* from = "the CPU's";
+        const RacerConfig& src = Configs(s_Mgr)[s];
+        /* 0x1D and 0x34 are the Mii (412B5C names both "Mii"), whose appearance data the CPU slot doesn't
+         * have: copypicks leaves those alone. */
+        if (f.copypicks && src.type == 0 && src.character != 0x1D && src.character != 0x34) {
+            out.body = src.body;
+            out.tire = src.tire;
+            out.glider = src.glider;
+            out.character = src.character;
+            out.variant = src.variant;
+            from = "player 1-4's";
+        } else if (f.copypicks && src.type == 0 && s_Logged++ < 24) {
+            LOG("copypicks (%s): player %d's character %d is a Mii; player %d keeps the CPU's", setter, s + 1,
+                src.character, s + 5);
+        }
+        /* The config's p5=..p8= picks win over copypicks; fields they leave out keep the value above. */
+        if (pick != nullptr) {
+            if (pick->character >= 0) out.character = static_cast<u32>(pick->character);
+            if (pick->variant >= 0) out.variant = static_cast<u16>(pick->variant);
+            if (pick->body >= 0) out.body = static_cast<u32>(pick->body);
+            if (pick->tire >= 0) out.tire = static_cast<u32>(pick->tire);
+            if (pick->glider >= 0) out.glider = static_cast<u32>(pick->glider);
+            from = "the config's";
+        }
         if (s_Logged++ < 24)
-            LOG("copypicks (%s): racer %d gets player %d's picks: char %d body %d tire %d glider %d (was char %d)", setter,
-                slot, s + 1, out.character, out.body, out.tire, out.glider, cur.character);
+            LOG("racer %d (player %d, %s): %s picks: char %d variant %d body %d tire %d glider %d (was char %d)", slot,
+                s + 5, setter, from, out.character, out.variant, out.body, out.tire, out.glider, cur.character);
         return reinterpret_cast<const u8*>(&out);
     }
 }

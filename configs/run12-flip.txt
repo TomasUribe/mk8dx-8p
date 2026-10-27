@@ -14,3 +14,4 @@ camprobe
 crashlog
 views58
 flip58
+p5=yoshi

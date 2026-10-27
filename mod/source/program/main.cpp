@@ -5,13 +5,14 @@
 #include "game.hpp"
 #include "npad.hpp"
 #include "sd_log.hpp"
+#include "picks.hpp"
 #include "racers.hpp"
 #include "share.hpp"
 #include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.7.0"
+#define MK8P_VERSION "0.7.1"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -509,6 +510,7 @@ namespace {
             return;
         }
         LOG("all %zu code sites match v23", sizeof(game::AllSites) / sizeof(game::AllSites[0]));
+        picks::LogAll();
 
         if (f.unlock)
             WriteInst(game::Switch2GateBranch,
@@ -546,9 +548,11 @@ namespace {
             ItemOwnerInput::InstallAtOffset(game::ItemOwnerInput.offset);
         if (f.camprobe)
             CamBindViews::InstallAtOffset(game::CamBindViews.offset);   /* bind58 calls it either way */
-        if (f.racerprobe || f.copypicks)
+        /* Config picks (p5=..p8=) go through the same setter hooks as copypicks. */
+        bool picks58 = f.copypicks || picks::For(0) || picks::For(1) || picks::For(2) || picks::For(3);
+        if (f.racerprobe || picks58)
             RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);
-        if (f.copypicks) {
+        if (picks58) {
             RacerSetInfo::InstallAtOffset(game::RacerSetInfo.offset);
             RacerSetInfoLoad::InstallAtOffset(game::RacerSetInfoLoad.offset);
             RacerSetInfoSwap::InstallAtOffset(game::RacerSetInfoSwap.offset);

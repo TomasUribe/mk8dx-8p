@@ -1,5 +1,7 @@
 #include "config.hpp"
 
+#include "picks.hpp"
+
 #include <cstring>
 #include <string_view>
 #include <nn/fs.hpp>
@@ -47,6 +49,7 @@ namespace mk8p::config {
             else if (tok == "bind58") s_Flags.bind58 = true;
             else if (tok == "hudalt") s_Flags.hudalt = true;
             else if (tok == "flip58") s_Flags.flip58 = true;
+            else picks::ParseToken(tok);   /* p5=.. p8= */
         }
 
         void Parse(const char* text, size_t len) {

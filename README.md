@@ -67,6 +67,50 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `bind58`, `flip58` | `views58` by per-frame rebinding (fallback) / with the halves swapped |
 | `hudalt` | experiment: a shared quarter's HUD alternates between its two players |
 
+## Picks for players 5-8
+
+Without a character screen of their own (yet), players 5-8 either copy
+players 1-4 (`copypicks`) or take what the config file says, one token per
+player (it wins over `copypicks`; left-out parts keep the other value):
+
+```
+p5=yoshi
+p6=funkykong/prancer/roller/mktvparafoil
+p7=shyguy@3/7/0/1
+p8=/teddybuggy//paraglider
+```
+
+`character/kart/tires/glider`, by name (lower case, no spaces) or the game's
+number; `@N` picks a colour variant (only for characters that have colours,
+e.g. Yoshi, Shy Guy, Birdo, Inklings; an unknown variant is untested). Miis
+can't be picked (the CPU slot has no Mii data).
+
+- Characters (0-52): mario luigi peach daisy yoshi toad toadette koopatroopa
+  bowser donkeykong wario waluigi rosalina metalmario pinkgoldpeach lakitu
+  shyguy babymario babyluigi babypeach babydaisy babyrosalina larry lemmy
+  wendy ludwig iggy roy morton (mii) tanookimario link villagerboy isabelle
+  catpeach drybowser villagergirl goldmario drybones bowserjr kingboo
+  inklinggirl inklingboy linkbotw birdo kamek peteypiranha wiggler diddykong
+  funkykong peachette pauline (mii). Short forms: koopa dk villager inkling
+  championlink petey diddy funky.
+- Karts (0-40): standardkart pipeframe mach8 steeldriver catcruiser
+  circuitspecial trispeeder badwagon prancer biddybuggy landship sneeker
+  sportscoupe goldstandard standardbike comet sportbike theduke flamerider
+  varmint mrscooty jetbike yoshibike standardatv wildwiggler teddybuggy gla
+  w25silverarrow 300slroadster bluefalcon tanookikart bdasher mastercycle
+  streetle pwing citytripper bonerattler koopaclown splatbuggy inkstriker
+  mastercyclezero.
+- Tires (0-21): standard monster roller slim slick metal button offroad sponge
+  wood cushion bluestandard hotmonster azureroller crimsonslim cyberslick
+  retrooffroad goldtires glatires triforcetires leaftires ancienttires.
+- Gliders (0-14): superglider cloudglider wariowing waddlewing peachparasol
+  parachute parafoil flowerglider bowserkite planeglider mktvparafoil
+  goldglider hyliankite paperglider paraglider.
+
+The order is the game's own (its name tables at `main+412B5C` and
+`main+40C5F4`); names for the newer parts are inferred from their internal
+names and the usual list order, so a few may be off by one in that group.
+
 ## How it works
 
 [exlaunch](https://github.com/shadowninja108/exlaunch) (GPL-2.0) builds a

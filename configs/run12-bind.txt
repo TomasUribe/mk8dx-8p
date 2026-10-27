@@ -13,3 +13,4 @@ copypicks
 camprobe
 crashlog
 bind58
+p5=yoshi
