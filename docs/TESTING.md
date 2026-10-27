@@ -12,6 +12,30 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+After any run: `python3 -I tools/analyze_run.py hardware-runs/<run folder> [capture.mp4 [players]]` prints the facts
+(log: version, flags, load hang detection, hud58 / grid58 / load guard lines; capture: per-cell update rates and
+frozen stretches). For a stock 4-player capture add `4`. See PROTOTYPE.md.
+
+## Run 22 (0.9.11): the next run (a working-prototype attempt plus probes)
+
+`scripts/deploy-sd.sh --config configs/run22.txt "/media/$USER/SWITCH SD"`. (`configs/run22.txt` = `run21.txt` +
+`selprobe` + `frametrace`; `configs/run21-nohud.txt` / `configs/test8.txt` are the fallbacks without the player 5-8 HUD.)
+
+1. Start the game, go **slowly** through the menus with 5 players: title select -> players -> character -> parts ->
+   rule -> course (`selprobe` logs every page: SELECTION-PLAN.md).
+2. If the race load hangs, close the game and start again; the load guard drops the newest feature (the log says
+   `loadguard: stage N`; stage 1 = no player 5-8 HUD). Repeat until it loads. Bring the card back whatever happens.
+3. If it loads: drive players 1 and 5 for ~30 s. Players without a controller (5 and up) drive themselves
+   (`vpad58`) and get random characters / karts (`randpicks58`); connect real controllers to drive them. Note: does any
+   view freeze or flicker? Do players 5+ have a HUD of their own (position, coins, item)? The bottom row is centred;
+   is the centre line gone? Pause once.
+4. Quit. Afterwards: `tools/frametrace_flags.py hardware-runs/<run>/log.txt` (bits that alternate every frame = the
+   game's every-other-frame rhythm); the `ui:` lines (menu flow); the `hud58: view N probe` lines (does the game
+   rewrite a HUD root pane's visible flag?).
+
+Earlier probes and variants: `configs/bisect-run21.txt` with `scripts/deploy-sd.sh --bisect ...` tries five configs
+on five game starts (results in `sd:/mk8dx-8p/bisect-results.txt`).
+
 ## Run 18 (0.9.0): HUD for player 5, flicker-free pairing (replaces run 17)
 
 Same setup (5 players, VS Race, record, player 5 = Yoshi). New: player 5
