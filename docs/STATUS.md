@@ -1,5 +1,27 @@
 # Status log (newest first)
 
+## 2026-10-27: run 12b (0.7.2): **a quarter shared by players 1 and 5 works**
+
+Evidence: `hardware-runs/20261027-122418/` (log, local), the user's 133 s
+capture and report. No crash.
+
+- **proven** (video + user): with 5 players the top-left quarter shows
+  player 1 (Funky Kong) in its left half and player 5 in its right half,
+  both live, switching every two shown frames (`views58 slow58 phase58`).
+  The user: smoother on the TV than in the capture.
+- **proven** (log + video): `p5=yoshi` works: player 5 was Yoshi with player
+  1's parts (copypicks), from the config pick.
+- **measured** (log): `CameraMgr::calc` runs 60/s like the race logic; camera
+  and rect half agreed on every race frame (mismatches only while paused).
+- **user**: "a piece of the track was invisible when playing as P5": course
+  parts are hidden per view by something that still follows player 1 (the
+  view's target kart, or state one frame behind the camera).
+
+0.7.3 (deployed with `configs/run13.txt`): `ahead58` applies the next pair's
+camera on the uncaptured frame; `target58` makes the view entry target kart
+v+4 on player v+5's frames; `hudalt` = target58 + the HUD layer follows the
+half (players 5-8 get a HUD). Variants `run13-cam`, `run13-target`.
+
 ## 2026-10-27: run 12 (0.6.0 `share4`): both halves player 5; 0.7.2 pairs frames
 
 Evidence: `hardware-runs/20261027-121504/` (log, local) and the user ("p4 was

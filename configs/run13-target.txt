@@ -1,0 +1,19 @@
+# run 13 variant: only the view target following the half (no HUD move, camera as in run 12b)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+target58
+p5=yoshi

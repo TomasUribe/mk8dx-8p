@@ -1,0 +1,19 @@
+# run 13 variant: only the camera one frame ahead (HUD stays player 1-4's)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+ahead58
+p5=yoshi

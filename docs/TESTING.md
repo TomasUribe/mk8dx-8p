@@ -12,6 +12,20 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 13 (0.7.3): course visibility and a HUD for player 5
+
+Same as run 12b (5+ players, VS Race, record; player 5 = Yoshi). New:
+player 5's half should show the whole track (run 12b: a piece was missing)
+and have its own HUD (rank, coins, item) in the right half of the quarter.
+
+1. `scripts/deploy-sd.sh --config configs/run13.txt "/media/$USER/SWITCH SD"`
+2. Drive player 5 around the whole lap; look for missing track pieces in
+   either half, and at both halves' HUD (correct player? flickering numbers?).
+3. Quit, power off, card back.
+
+Variants: `configs/run13-cam.txt` (only the early camera; HUD as before),
+`configs/run13-target.txt` (only the view target following the half).
+
 ## Run 12b (0.7.2): screens for players 5-8 (shared quarters)
 
 Quarter i shows player i in its left half and player i+4 in its right half,

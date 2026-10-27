@@ -180,7 +180,10 @@ namespace mk8p::share {
         if (!f.views58 || mgr == nullptr || Extra() == 0)
             return;
         s_DrawsAtCam = s_Draws;
-        s_CamHalf = HalfFor(s_DrawsAtCam) ^ Flip();
+        /* ahead58: the camera for the next frame pair is applied on the pair's second (not captured) frame, so
+         * anything that lags a frame behind the camera (run 12b: a piece of track hidden in player 5's half)
+         * already sees it when the pair's state is taken. */
+        s_CamHalf = HalfFor(s_DrawsAtCam + (f.ahead58 ? 1u : 0u)) ^ Flip();
         if (s_CamHalf == 0)
             return;
         auto apply = reinterpret_cast<void (*)(u8*, u32, u8*)>(Base() + game::CamApplyView);
@@ -237,8 +240,9 @@ namespace mk8p::share {
             }
         }
 
-        /* Experiment: the HUD follows the half too (view entry v targets kart v+4 on right-half frames). */
-        if (f.hudalt && s_ViewCfg != nullptr) {
+        /* target58 / hudalt: the view entry targets kart v+4 on right-half frames, so whatever asks a view for its
+         * kart (course visibility, HUD, sound) follows the half; hudalt also moves the HUD layer. */
+        if ((f.target58 || f.hudalt) && s_ViewCfg != nullptr) {
             for (s32 v = 0; v < Extra(); v++) {
                 u8* e = s_ViewCfg + game::ViewEntries + v * game::ViewEntrySize;
                 if (At<s32>(e, game::ViewEntryKind) == 1)

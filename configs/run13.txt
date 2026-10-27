@@ -1,0 +1,20 @@
+# run 13 (0.7.3): run 12b's shared quarters + camera one frame ahead + view target and HUD following the half (players 5-8 get a HUD)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+ahead58
+hudalt
+p5=yoshi

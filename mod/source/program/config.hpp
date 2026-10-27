@@ -39,6 +39,8 @@ namespace mk8p::config {
         bool flip58 = false;   /* views58 with the halves' cameras swapped (if they come out on the wrong side) */
         bool slow58 = false;   /* views58 switches every two shown frames (run 12: state is taken every other frame) */
         bool phase58 = false;  /* slow58 pairs start on an odd shown-frame count */
+        bool ahead58 = false;  /* views58 applies the next pair's camera one frame early (on the uncaptured frame) */
+        bool target58 = false; /* the shared views' target kart follows the half too (course visibility, HUD data) */
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
     };
 
