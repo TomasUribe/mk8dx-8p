@@ -1,0 +1,11 @@
+# bisect for the run 20 loading hang (0.9.7): each boot of the game takes the next line; results in bisect-results.txt
+# 1: run 20 without hud58
+unlock split4 trace cap4 npad8 probe keep58 drive58 human58 items58 copypicks camprobe crashlog views58 slow58 phase58 noclip58 p5=yoshi blank58 grid58 frametrace steady58
+# 2: run 20 without steady58 (= run 19's config)
+unlock split4 trace cap4 npad8 probe keep58 drive58 human58 items58 copypicks camprobe crashlog views58 slow58 phase58 noclip58 p5=yoshi blank58 hud58 grid58 frametrace
+# 3: run 20 without grid58
+unlock split4 trace cap4 npad8 probe keep58 drive58 human58 items58 copypicks camprobe crashlog views58 slow58 phase58 noclip58 p5=yoshi blank58 hud58 frametrace steady58
+# 4: run 20 without frametrace
+unlock split4 trace cap4 npad8 probe keep58 drive58 human58 items58 copypicks camprobe crashlog views58 slow58 phase58 noclip58 p5=yoshi blank58 hud58 grid58 steady58
+# 5: run 20 config (hung in 20 / 20b / 20c)
+unlock split4 trace cap4 npad8 probe keep58 drive58 human58 items58 copypicks camprobe crashlog views58 slow58 phase58 noclip58 p5=yoshi blank58 hud58 grid58 frametrace steady58

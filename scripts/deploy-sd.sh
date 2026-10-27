@@ -1,16 +1,21 @@
 #!/bin/bash
 # Copy the built mod to a mounted SD card (e.g. hekate UMS).
 #   scripts/deploy-sd.sh [--config configs/<file>.txt] [/media/$USER/SWITCH SD]
+#   scripts/deploy-sd.sh --bisect configs/<list>.txt [/media/$USER/SWITCH SD]
 #   scripts/deploy-sd.sh --uninstall [/media/$USER/SWITCH SD]
 # Installs atmosphere/contents/0100152000022000/exefs/{subsdk9,main.npdm}, and with --config
 # also replaces sd:/mk8dx-8p/config.txt (the feature flags) with the given file.
+# --bisect installs a list of configs (one per line) that the mod takes in turn, one per game
+# boot, starting at the first, with notes in sd:/mk8dx-8p/bisect-results.txt; any deploy without
+# --bisect removes the list again.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-MODE=install CONFIG=""
+MODE=install CONFIG="" BISECT=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --uninstall) MODE=uninstall; shift ;;
         --config) CONFIG="$2"; shift 2 ;;
+        --bisect) BISECT="$2"; shift 2 ;;
         *) break ;;
     esac
 done
@@ -25,6 +30,12 @@ if [ "$MODE" = uninstall ]; then
 fi
 mkdir -p "$DST" "$SD/mk8dx-8p"
 cp "$ROOT/mod/deploy/subsdk9" "$ROOT/mod/deploy/main.npdm" "$DST/"
+rm -f "$SD/mk8dx-8p/bisect.txt" "$SD/mk8dx-8p/bisect-next.txt"
+if [ -n "$BISECT" ]; then
+    cp "$BISECT" "$SD/mk8dx-8p/bisect.txt"
+    rm -f "$SD/mk8dx-8p/bisect-results.txt"
+    echo "bisect: $(grep -c -v '^#' "$BISECT") configs, one per game boot"
+fi
 if [ -n "$CONFIG" ]; then
     cp "$CONFIG" "$SD/mk8dx-8p/config.txt"
     echo "config: $(grep -v '^#' "$CONFIG" | tr '\n' ' ')"

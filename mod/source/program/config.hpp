@@ -56,4 +56,11 @@ namespace mk8p::config {
     const Flags& Get();
     /* Reads the file (SD must be mounted). Returns false if the file was missing (defaults used). */
     bool Load();
+    /*
+     * Bisecting without the PC: if sd:/mk8dx-8p/bisect.txt exists, each boot takes its next non-comment line
+     * (a whole config on one line) instead of config.txt, round robin (bisect-next.txt keeps the index), and
+     * notes go to bisect-results.txt. Returns the line's index, -1 when not bisecting.
+     */
+    s32 BisectIndex();
+    void BisectNote(const char* text);
 }

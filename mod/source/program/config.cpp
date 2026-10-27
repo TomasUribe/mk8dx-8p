@@ -2,9 +2,14 @@
 
 #include "picks.hpp"
 
+#include <cstdio>
 #include <cstring>
 #include <string_view>
 #include <nn/fs.hpp>
+
+namespace nn::fs {
+    Result DeleteFile(char const* path);
+}
 
 namespace mk8p::config {
     namespace {
@@ -83,7 +88,99 @@ namespace mk8p::config {
 
     const Flags& Get() { return s_Flags; }
 
+    namespace {
+        constexpr const char* BisectPath = "sd:/mk8dx-8p/bisect.txt";
+        constexpr const char* BisectNextPath = "sd:/mk8dx-8p/bisect-next.txt";
+        constexpr const char* BisectResultsPath = "sd:/mk8dx-8p/bisect-results.txt";
+        s32 s_BisectIndex = -1;
+
+        /* Reads a whole small file into buf (NUL-terminated); returns its length or -1. */
+        long ReadSmall(const char* path, char* buf, size_t cap) {
+            nn::fs::FileHandle h {};
+            if (nn::fs::OpenFile(&h, path, nn::fs::OpenMode_Read) != 0)
+                return -1;
+            long size = 0;
+            nn::fs::GetFileSize(&size, h);
+            size_t n = std::min<size_t>(size, cap - 1);
+            nn::fs::ReadFile(h, 0, buf, n);
+            nn::fs::CloseFile(h);
+            buf[n] = 0;
+            return static_cast<long>(n);
+        }
+
+        void WriteWhole(const char* path, const char* data, size_t len) {
+            nn::fs::DeleteFile(path);
+            nn::fs::FileHandle h {};
+            if (nn::fs::CreateFile(path, len) == 0 && nn::fs::OpenFile(&h, path, nn::fs::OpenMode_Write) == 0) {
+                nn::fs::WriteFile(h, 0, data, len, nn::fs::WriteOption::CreateOption(nn::fs::WriteOptionFlag_Flush));
+                nn::fs::CloseFile(h);
+            }
+        }
+
+        void Append(const char* path, const char* data, size_t len) {
+            nn::fs::CreateFile(path, 0);
+            nn::fs::FileHandle h {};
+            if (nn::fs::OpenFile(&h, path, nn::fs::OpenMode_Write | nn::fs::OpenMode_Append) != 0)
+                return;
+            long size = 0;
+            nn::fs::GetFileSize(&size, h);
+            nn::fs::WriteFile(h, size, data, len, nn::fs::WriteOption::CreateOption(nn::fs::WriteOptionFlag_Flush));
+            nn::fs::CloseFile(h);
+        }
+
+        /* bisect.txt: the next config line; parses it and returns true. */
+        bool LoadBisect() {
+            static char lines[0x1000];
+            long n = ReadSmall(BisectPath, lines, sizeof(lines));
+            if (n <= 0)
+                return false;
+            const char* starts[32];
+            size_t lens[32];
+            s32 count = 0;
+            for (long i = 0; i < n && count < 32;) {
+                long j = i;
+                while (j < n && lines[j] != '\n' && lines[j] != '\r')
+                    j++;
+                if (j > i && lines[i] != '#') {
+                    starts[count] = lines + i;
+                    lens[count] = static_cast<size_t>(j - i);
+                    count++;
+                }
+                i = j + 1;
+            }
+            if (count == 0)
+                return false;
+            char num[16];
+            s32 next = 0;
+            if (ReadSmall(BisectNextPath, num, sizeof(num)) > 0)
+                for (const char* p = num; *p >= '0' && *p <= '9'; p++)
+                    next = next * 10 + (*p - '0');
+            s_BisectIndex = next % count;
+            s32 after = (s_BisectIndex + 1) % count;
+            s32 len = snprintf(num, sizeof(num), "%d\n", after);
+            WriteWhole(BisectNextPath, num, static_cast<size_t>(len));
+            Parse(starts[s_BisectIndex], lens[s_BisectIndex]);
+            char note[0x400];
+            s32 m = snprintf(note, sizeof(note), "boot: config %d of %d: %.*s\n", s_BisectIndex + 1, count,
+                             static_cast<int>(lens[s_BisectIndex]), starts[s_BisectIndex]);
+            Append(BisectResultsPath, note, static_cast<size_t>(m));
+            return true;
+        }
+    }
+
+    s32 BisectIndex() { return s_BisectIndex; }
+
+    void BisectNote(const char* text) {
+        if (s_BisectIndex < 0)
+            return;
+        char note[0x200];
+        s32 m = snprintf(note, sizeof(note), "  config %d: %s\n", s_BisectIndex + 1, text);
+        Append(BisectResultsPath, note, static_cast<size_t>(m));
+    }
+
     bool Load() {
+        if (LoadBisect())
+            return true;
         static char buf[0x800];
         nn::fs::FileHandle h {};
         if (nn::fs::OpenFile(&h, Path, nn::fs::OpenMode_Read) != 0) {

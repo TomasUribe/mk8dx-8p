@@ -1,5 +1,16 @@
 # Status log (newest first)
 
+## 2026-10-27: run 20c (0.9.6): still hangs; 0.9.7 bisects on the console
+
+Evidence: `hardware-runs/20261027-161522/` (log, local). Same last line as
+runs 20 / 20b (hud58 opening player 5's page), so the divider move wasn't the
+cause either. Two wrong guesses; 0.9.7 adds a bisect mode instead: with
+sd:/mk8dx-8p/bisect.txt present, each game boot takes the next config line
+(round robin), and sd:/mk8dx-8p/bisect-results.txt records the config of
+every boot and "race started" when a 5+ kart race gets past loading.
+`configs/bisect-run21.txt`: run 20 without hud58 / without steady58 (=
+run 19's config) / without grid58 / without frametrace / as is.
+
 ## 2026-10-27: run 20b (0.9.5): same hang; 0.9.6 hides the divider instead
 
 Evidence: `hardware-runs/20261027-160902/` (log, local). Same last line as

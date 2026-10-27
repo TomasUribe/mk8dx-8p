@@ -14,7 +14,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.9.6"
+#define MK8P_VERSION "0.9.7"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -309,6 +309,8 @@ namespace {
                 s_Director = director;
                 s_Count = count;
                 drive::OnRaceStart(director);
+                if (count > 4)
+                    config::BisectNote("race started (got past the loading screen)");
             }
             if (newRace && config::Get().probe) {
                 LOG("race: KartDirector %p, %d karts (menu asked for %d players)", director, count, config::g_RequestedPlayers);
