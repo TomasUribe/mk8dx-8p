@@ -1,5 +1,33 @@
 # Status log (newest first)
 
+## 2026-10-27: run 16 (0.8.0): no frame timing tracks the right pairing; 0.8.1 blank58
+
+Evidence: `hardware-runs/20261027-133415/` (log, local) and the user's
+capture `switch_2026-10-27_13-31-27.mp4`. No crash, no pause in the race.
+
+- **measured** (video vs log, offset ~81 s): in this race phase 0 was clean
+  and phase 1 flickered, every time (race start, 5 Plus presses, 9 automatic
+  shifts). Within a race without pauses the right pairing stays put.
+- **measured**: the draw-time signal didn't follow it: the first frame of
+  each pair drew longer under both phases (after a shift it took ~1 s to
+  settle), so `auto58` was reacting to its own camera switching and
+  flip-flopped at times (video: flicker bursts). The race-logic time has a
+  fixed rhythm, but long-on-2nd went with "clean" here and with
+  "flickering" in run 15. Neither identifies the frames the game takes.
+- **inferred** (runs 12-16): the game takes the camera for drawing on every
+  other frame while drawing every frame with the live rect (run 12: per-frame
+  switching put player 5 in both halves; pairs flicker at the wrong parity).
+  If a camera is held for a pair and the view is drawn only on the pair's
+  second frame, both frames the game may take it on hold that camera, for
+  either parity.
+
+0.8.1 (deployed with `configs/run17.txt`): `blank58` hides each shared
+view's 3D layer on the first frame of every pair with the game's own layer
+setVisible (`6651A8`) and shows it on the second; layers it hid come back when
+the view stops being shared or leaves its kart camera. Minus on controller 5
+switches it live; Plus still shifts the pairs (with blank58 on, that should
+no longer bring the flicker back). `auto58` and the pair statistics are gone.
+
 ## 2026-10-27: run 15 (0.7.6): Plus on controller 5 fixes the flicker; frame trace
 
 Evidence: `hardware-runs/20261027-132330/` (log, local), the user's capture

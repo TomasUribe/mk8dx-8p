@@ -1,0 +1,20 @@
+# run 17 (0.8.1): blank58 (shared views drawn only on the 2nd frame of each pair; Minus switches it, Plus shifts the pairs)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+p5=yoshi
+blank58

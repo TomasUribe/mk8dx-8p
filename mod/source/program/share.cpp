@@ -35,7 +35,8 @@ namespace mk8p::share {
         u64 s_ClipThread = 0;     /* thread running ClipMgr::calc (noclip58), 0 = none */
         u32 s_CamHalf = 0;        /* half the last camera update applied (1 = right, player v+5) */
         u32 s_Mismatch = 0;       /* rect half != camera half within a frame (see BeforeSyncCameras) */
-        u32 s_RectHalf = 0;       /* half view 0's 3D layer got at the last syncCameras (frametrace) */
+        u32 s_RectHalf = 0;
+        bool s_Blank = false;     /* blank58, switched live with Minus on controllers 5-8 */       /* half view 0's 3D layer got at the last syncCameras (frametrace) */
         bool s_OwnBind = false;
         u8* s_ViewCfg = nullptr;
 
@@ -66,32 +67,21 @@ namespace mk8p::share {
             return ((n + Phase()) >> 1) & 1;
         }
 
-        u64 Ticks() {
-            u64 t;
-            asm volatile("mrs %0, cntpct_el0" : "=r"(t));
-            return t;
+        /* blank58: layers this mod hid (shown again when the view stops being shared or leaves its kart camera). */
+        u8* s_HiddenLayer[4] = {};
+
+        void SetLayerVisible(u8* layer, bool on) {
+            reinterpret_cast<void (*)(u8*, bool)>(Base() + game::LayerSetVisible.offset)(layer, on);
         }
 
-        /*
-         * Pair statistics and auto58 (0.8.0). Run 15's frame trace (5 players, flickering): invokeDrawTV took
-         * ~88 us on the first frame of every pair and ~118 us on the second, every pair (and the race logic
-         * ~2.2 / ~2.45 ms). Either the game's own every-other-frame work, whose frames the pairs should start
-         * on, or a side effect of the camera switch at each pair start; the per-second counts tell them apart
-         * against the video. auto58 shifts the pairs whenever the second frames are the long ones.
-         */
-        constexpr u64 Margin = 154;           /* 8 us at 19.2 MHz */
-        constexpr s32 ScoreMax = 20, ScoreShift = 12;
-        struct PairStats { u32 pairs, drawLater, drawEarlier, logicLater, logicEarlier; };
-        PairStats s_Stats = {};
-        u64 s_DrawStart = 0, s_RaceTick = 0, s_LogicDur = 0;
-        u64 s_FirstDraw = 0, s_FirstLogic = 0;
-        bool s_FirstValid = false;
-        u32 s_LastDrawFrame = ~0u;
-        s32 s_Score = 0;
-        bool s_Auto = false;
-        u32 s_AutoShifts = 0;
-        u32 s_RaceFrame = 0;
-        u32 s_StatLines = 0;
+        bool LayerVisible(u8* layer) { return (At<u16>(layer, game::LayerFlags) & 1) != 0; }
+
+        void ShowAgain(s32 v) {
+            u8* l = s_HiddenLayer[v];
+            s_HiddenLayer[v] = nullptr;
+            if (l != nullptr && !LayerVisible(l))
+                SetLayerVisible(l, true);
+        }
 
         u64 ThreadId() {
             u64 t;
@@ -145,68 +135,18 @@ namespace mk8p::share {
         }
     }
 
-    void OnDrawTV() {
-        s_Draws = s_Draws + 1;
-        s_DrawStart = Ticks();
-    }
-
-    void AfterDrawTV() {
-        const auto& f = config::Get();
-        if (!f.views58 || !f.slow58 || Extra() == 0)
-            return;
-        u64 dur = Ticks() - s_DrawStart;
-        u32 n = s_Frames;
-        if (n == s_LastDrawFrame)
-            return;   /* paused: the same race frame drawn again */
-        bool consecutive = n == s_LastDrawFrame + 1;
-        s_LastDrawFrame = n;
-        if (((n + Phase()) & 1) == 0) {
-            s_FirstDraw = dur;
-            s_FirstLogic = s_LogicDur;
-            s_FirstValid = true;
-            return;
-        }
-        if (!consecutive || !s_FirstValid)
-            return;
-        s_FirstValid = false;
-        s_Stats.pairs++;
-        s32 vote = 0;
-        if (dur > s_FirstDraw + Margin) {
-            s_Stats.drawLater++;
-            vote = 1;
-        } else if (s_FirstDraw > dur + Margin) {
-            s_Stats.drawEarlier++;
-            vote = -1;
-        }
-        if (s_LogicDur > s_FirstLogic + Margin * 4)
-            s_Stats.logicLater++;
-        else if (s_FirstLogic > s_LogicDur + Margin * 4)
-            s_Stats.logicEarlier++;
-        if (!s_Auto)
-            return;
-        s_Score += vote;
-        s_Score = s_Score > ScoreMax ? ScoreMax : (s_Score < -ScoreMax ? -ScoreMax : s_Score);
-        if (s_Score >= ScoreShift) {
-            /* The second frames keep drawing longer: start the pairs one frame later. */
-            s_PhaseToggle ^= 1;
-            s_Score = 0;
-            s_AutoShifts++;
-            s_FirstValid = false;
-        }
-    }
+    void OnDrawTV() { s_Draws = s_Draws + 1; }
 
     void TogglePhase(s32 player) {
         s_PhaseToggle ^= 1;
-        s_Score = 0;
-        LOG("views58: player %d pressed Plus: frame pairs shifted by one (phase %u, auto lock %s)", player, Phase(),
-            s_Auto ? "on" : "off");
+        LOG("views58: player %d pressed Plus: frame pairs shifted by one (phase %u, blank58 %s)", player, Phase(),
+            s_Blank ? "on" : "off");
         ftrace::Record(ftrace::Toggle, static_cast<u32>(player));
     }
 
-    void ToggleAuto(s32 player) {
-        s_Auto = !s_Auto;
-        s_Score = 0;
-        LOG("views58: player %d pressed Minus: auto lock %s (phase %u)", player, s_Auto ? "on" : "off", Phase());
+    void ToggleBlank(s32 player) {
+        s_Blank = !s_Blank;
+        LOG("views58: player %d pressed Minus: blank58 %s (phase %u)", player, s_Blank ? "on" : "off", Phase());
         ftrace::Record(ftrace::Toggle, static_cast<u32>(100 + player));
     }
 
@@ -257,49 +197,71 @@ namespace mk8p::share {
      * the left half (player v+1's), except with `hudalt`.
      */
     void BeforeSyncCameras(u8* re) {
-        if (!On() || re == nullptr || Extra() == 0)
-            return;
-        u32 draws = s_Frames;
-        u32 half = HalfFor(draws);
-        u8* mgr = CameraMgr();
-        const auto& f = config::Get();
-        f32 sc = At<f32>(re, game::ReScale);
-        bool any = false;
-        for (s32 v = 0; v < Extra(); v++) {
-            u8* slot = Slot(re, v);
-            s32 r = At<s32>(slot, 0x14);
-            if (r < 4 || r > 7)
-                continue;   /* not the 4-way race layout */
-            /* Course intro, goal cameras etc.: the view is drawn in its left half only. */
-            u32 viewHalf = (mgr != nullptr && OnKartCamera(mgr, v)) ? half : 0;
-            if (v == 0)
-                s_RectHalf = viewHalf;
-            u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
-            if (l3 == nullptr)
-                continue;
-            any = true;
-            f32 rc[4];
-            Quadrant(re, r, true, rc);
-            if (viewHalf) {
-                f32 w = rc[2] - rc[0];
-                rc[0] += w;
-                rc[2] += w;
+        bool shared[4] = {};
+        if (On() && re != nullptr && Extra() > 0) {
+            u32 draws = s_Frames;
+            u32 half = HalfFor(draws);
+            u8* mgr = CameraMgr();
+            const auto& f = config::Get();
+            f32 sc = At<f32>(re, game::ReScale);
+            bool any = false;
+            for (s32 v = 0; v < Extra(); v++) {
+                u8* slot = Slot(re, v);
+                s32 r = At<s32>(slot, 0x14);
+                if (r < 4 || r > 7)
+                    continue;   /* not the 4-way race layout */
+                /* Course intro, goal cameras etc.: the view is drawn in its left half only. */
+                bool onKart = mgr != nullptr && OnKartCamera(mgr, v);
+                u32 viewHalf = onKart ? half : 0;
+                if (v == 0)
+                    s_RectHalf = viewHalf;
+                u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
+                if (l3 == nullptr)
+                    continue;
+                any = true;
+                f32 rc[4];
+                Quadrant(re, r, true, rc);
+                if (viewHalf) {
+                    f32 w = rc[2] - rc[0];
+                    rc[0] += w;
+                    rc[2] += w;
+                }
+                SetLayerRect(l3, rc, sc);
+                u8* vb = At<u8*>(l3, game::LayerViewBlock);
+                if (vb != nullptr) {
+                    At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
+                    vb[0x8] = 1;
+                }
+                if (f.hudalt) {
+                    u8* l2 = Layer(re, game::ReLayers2D, At<s32>(slot, 8));
+                    if (l2 != nullptr)
+                        SetLayerRect(l2, rc, sc);
+                }
+                /*
+                 * blank58: the game takes the camera for drawing on every other frame, with no parity the mod can
+                 * see (run 16: no frame timing follows it; it moves at race start and pauses). Each camera is
+                 * held for a pair of frames, so on a pair's second frame both frames the game may have taken it
+                 * on hold this pair's camera: draw the view then only, and hide its 3D layer on the first.
+                 */
+                if (s_Blank && f.slow58 && onKart) {
+                    shared[v] = true;
+                    if (((draws + Phase()) & 1) != 0) {
+                        ShowAgain(v);
+                    } else if (LayerVisible(l3)) {
+                        if (s_HiddenLayer[v] != l3)
+                            ShowAgain(v);
+                        SetLayerVisible(l3, false);
+                        s_HiddenLayer[v] = l3;
+                    }
+                }
             }
-            SetLayerRect(l3, rc, sc);
-            u8* vb = At<u8*>(l3, game::LayerViewBlock);
-            if (vb != nullptr) {
-                At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
-                vb[0x8] = 1;
-            }
-            if (f.hudalt) {
-                u8* l2 = Layer(re, game::ReLayers2D, At<s32>(slot, 8));
-                if (l2 != nullptr)
-                    SetLayerRect(l2, rc, sc);
-            }
+            /* With share the camera update latched its own count; count frames where they disagree. */
+            if (any && f.views58 && draws != s_DrawsAtCam)
+                s_Mismatch++;
         }
-        /* With share the camera update latched its own count; count frames where they disagree. */
-        if (any && f.views58 && draws != s_DrawsAtCam)
-            s_Mismatch++;
+        for (s32 v = 0; v < 4; v++)
+            if (!shared[v] && s_HiddenLayer[v] != nullptr)
+                ShowAgain(v);
     }
 
     /*
@@ -310,7 +272,6 @@ namespace mk8p::share {
     void AfterCameraCalc(u8* mgr) {
         const auto& f = config::Get();
         s_CamCalcs++;
-        s_LogicDur = Ticks() - s_RaceTick;
         if (!f.views58 || mgr == nullptr || Extra() == 0)
             return;
         s_DrawsAtCam = s_Frames;
@@ -349,24 +310,8 @@ namespace mk8p::share {
     void BeforeRaceFrame(bool newRace) {
         const auto& f = config::Get();
         s_Frames = newRace ? s_Draws : s_Frames + 1;
-        s_RaceTick = Ticks();
-        if (newRace) {
-            s_Auto = f.auto58;
-            s_Score = 0;
-            s_AutoShifts = 0;
-            s_RaceFrame = 0;
-            s_StatLines = 0;
-            s_FirstValid = false;
-            s_LastDrawFrame = ~0u;
-            s_Stats = {};
-        } else if (++s_RaceFrame % 60 == 0 && f.views58 && f.slow58 && Extra() > 0 && s_StatLines < 600) {
-            /* Once a second of race: which frame of the pairs drew (and ran the race logic) longer. */
-            s_StatLines++;
-            LOG("pairs58 %u: %u pairs, draw longer on 2nd %u / 1st %u, logic longer on 2nd %u / 1st %u; phase %u, "
-                "auto %s (score %d, shifts %u)", s_RaceFrame / 60, s_Stats.pairs, s_Stats.drawLater, s_Stats.drawEarlier,
-                s_Stats.logicLater, s_Stats.logicEarlier, Phase(), s_Auto ? "on" : "off", s_Score, s_AutoShifts);
-            s_Stats = {};
-        }
+        if (newRace)
+            s_Blank = f.blank58;
         if (!On() || Extra() == 0)
             return;
         u32 half = HalfFor(s_Frames) ^ Flip();

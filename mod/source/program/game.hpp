@@ -228,6 +228,10 @@ namespace mk8p::game {
     constexpr Site CalcCommand          { "gsys calcCommand",         0x667358, 0xA9BA6FFC };
     constexpr Site DrawGate             { "gsys drawTV gate",         0x66771C, 0xA9BC5FF8 };
     constexpr ptrdiff_t FrameCounter      = 0x57A;
+    /* gsys layer setVisible(layer, bool) (applyLayout's 3D / 2D layers): bit 0 of the u16 flags at +0x78, under the
+     * renderer's lock; the frame calc (666E54) only draws layers whose flags have bits 0-1 set (665FFC). */
+    constexpr Site LayerSetVisible      { "gsys Layer::setVisible",   0x6651A8, 0xA9BE4FF4 };
+    constexpr ptrdiff_t LayerFlags        = 0x78;
 
     /*
      * Driver unit ctor (unit, kart index, kart, racer info, f32): from the racer info type (+0xD54)
@@ -259,7 +263,7 @@ namespace mk8p::game {
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
-        CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate,
+        CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
     };
 
     constexpr u32 InstNop = 0xD503201F;

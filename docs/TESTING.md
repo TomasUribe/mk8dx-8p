@@ -12,6 +12,21 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 17 (0.8.1): blank58 (no flicker for either pairing?)
+
+Same setup (5 players, VS Race, record, player 5 = Yoshi). `blank58` starts
+on. Controller 5: **Plus** shifts the pairs, **Minus** switches blank58.
+
+1. `scripts/deploy-sd.sh --config configs/run17.txt "/media/$USER/SWITCH SD"`
+2. Race ~15 s: does player 1's quarter flicker? Do the halves look smooth
+   enough?
+3. Press Plus a few times, ~5 s apart: does any of them bring the flicker
+   back?
+4. Pause and unpause 2-3 times: flicker after any of them?
+5. Press Minus (blank58 off): compare (it may flicker now; Plus fixes it as
+   before). Minus again to switch it back on.
+6. Quit, power off, card back.
+
 ## Run 16 (0.8.0): automatic pair lock
 
 Same setup (5 players, VS Race, record, player 5 = Yoshi). Controller 5:
