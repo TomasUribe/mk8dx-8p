@@ -146,6 +146,49 @@ callers of `C8F48`, the view target accessor, include the HUD), list what it
 reads per frame (rank, coins, lap, item slot) and how its animations are
 triggered.
 
+## HUD for players 5-8 (`hud58`, 0.9.0, static RE 2026-10-27)
+
+How the 4-player race HUD is built:
+
+- The race scene's UI setup (`406870`) opens the Race page (id 0x69) and, per
+  view entry v, a RaceView page (id 0x65+v) and a RaceViewFront page
+  (0x6A+v): it writes the factory and owner into the page registry
+  (`8BCC5C()`, +8 / +0x448 per id) and calls `openPage(scene, &id, layer)`
+  (`8B3CB0`). Page ids are the UI enum (`EE5434`, id = index - 1).
+- The Race page builds one view object (0x118 bytes, `54FCC4`) per view entry
+  into a list at +0x350 (count, capacity 5, data at +0x358, inline storage at
+  +0x360). A view object holds the entry's kart (+0xF4), player (+0xF8) and
+  slot (+0x100) and the kart's race objects.
+- RaceView onCreate (`547D20`) takes view object
+  `list[viewSlot(kind - 0x65)]` (`86EB84` = view config +0xB0[view]) and
+  builds the HUD parts from it (`547F78`: item box, rank, lap/coins, alarms;
+  each keeps the kart index) and stores the parts back in the object.
+- The Race page sends HUD events to every view object whose kart matches
+  (`5355D8`); its list walks are bounded by the count.
+- The UI manager (`8BDC8C()`) keeps pages by id (+0x30) and a draw layer per
+  id (+0x40, u8, 0xFF = not drawn), written by the page show / hide calls
+  (`724464` / `724484`).
+
+`hud58`, per shared quarter v:
+
+1. After the Race page's list is built, add a view object for kart v+4 (a
+   copy of view entry v targeting kart v+4) and point the list at a 9-slot
+   array.
+2. After the UI setup, open one more RaceView page for it under a page id a
+   one-console race never opens (97+v, local-wireless lobby and trial
+   pages, right below RaceView0 so the scene's opened-id range only grows
+   by these), with the factory, owner and layer of page 0x65+v. Its onCreate
+   runs with kind 0x65+v and `viewSlot` returning the new object's index.
+3. Show / hide of page 0x65+v are mirrored onto the extra page.
+4. Every frame both pages run; the draw table holds only one: player v+1's
+   page on left-half frames, player v+5's on right-half frames, neither on
+   blank58's hidden frames. The quarter's 2D layer follows the half.
+
+Unknowns for the hardware run: whether the draw table is what the UI draws
+from (else both HUDs overlap in the left half, or the extra never shows),
+whether hidden pages still update every frame, and the item box ring colour
+(player v+1's: the copied entry keeps player v+1's player index).
+
 ## Steps
 
 1. Run 7: `view5` (a view follows another kart), `halfviews` (8P column shape),

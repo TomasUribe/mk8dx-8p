@@ -1,5 +1,26 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.9.0 `hud58`, a HUD for players 5-8
+
+The user was away; work done statically, verified on the PC only (51 code
+sites match, 22 imports, no exception code).
+
+- RE of the race HUD (DESIGN-8VIEWS.md "HUD", RE-NOTES "Race HUD"): every
+  RaceView page is built from one of the Race page's view objects, whose
+  kart index its parts keep; the Race page drives the parts through the
+  objects and sends events by kart. The UI manager keeps a per-page-id draw
+  layer (0xFF = not drawn) that show / hide write.
+- `hud58`: per shared quarter, one more view object (kart v+4) and one more
+  RaceView page (page id 97+v); each frame only one of the two pages is in
+  the draw table (player v+1's on left-half frames, v+5's on right-half
+  frames, none on blank58's hidden frames) and the quarter's HUD layer
+  follows the half.
+- exlaunch hook pool doubled (`JitSize` 0x4000, 81 trampolines): 41 install
+  sites now.
+- `configs/play.txt`: now with the shared quarters (views58 slow58 phase58
+  blank58 noclip58); hud58 commented until a run proves it.
+- `configs/run18.txt` (blank58 + hud58), `configs/run18-nohud.txt` (fallback).
+
 ## 2026-10-27: run 16 (0.8.0): no frame timing tracks the right pairing; 0.8.1 blank58
 
 Evidence: `hardware-runs/20261027-133415/` (log, local) and the user's

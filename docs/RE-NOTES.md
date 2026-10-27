@@ -213,6 +213,24 @@ names for the newer parts are inferred from them.
 | `89FC4C` | racer info for a kart: kart → player (`86E8E4`: `PlayerMgr+0x1CC[k]`), player `+0x230` id → `884B50` | proven |
 | `8ACE28` | `PlayerMgr` = `sys+0x800` | proven |
 
+## Race HUD (hud58, 2026-10-27)
+
+| offset | what | status |
+|---|---|---|
+| `406870` | `RaceScene::setupUi(scene)` (vtable `1266010`): Race page 0x69 (or 0x75), then per view entry RaceView 0x65+v / RaceViewFront 0x6A+v: registry factory + owner, `openPage` | proven (code) |
+| `8BCC5C` | page registry: `+8 + id*8` factory, `+0x448 + id*8` owner scene, ids 0..0x87 | proven (code) |
+| `8B3CB0` | `openPage(scene, &id, layer)` → `726330(uiMgr, scene+0x10, id, layer, 0, 0)`; widens scene `+0x20` / `+0x24` (min / max opened id) | proven (code) |
+| `726330` | creates the page through the registry, `page->init` (vtable +0x48, `7240D8`: +0xA0 id, +0xDC layer, loads `<layout>.bflyt`), `mgr+0x30[id] = page` | proven (code) |
+| `8BDC8C` | UI manager: +0x28/+0x30 pages by id, +0x38/+0x40 draw layer per id (0xFF = none) | proven (code), draw use inferred |
+| `724464` / `724484` | page show / hide (vtable +0x28 / +0x30): pending state +0xDD, draw table entry = +0xDC / 0xFF | proven (code) |
+| `40B498` | RaceView factory: `new(0x258)`, ctor `5479DC` (vtable `1289240`) | proven |
+| `547D20` | RaceView onCreate (vtable +0x248): kind +0xE8 - 0x65 = view, view object = Race page list[`86EB84`(view)], parts via `547F78` | proven (code) |
+| `547F78` | RaceView parts: `L_ItemBox_00` (`51035C`, kart at +0xC0), `L_Rank_00` (`50E824`, +0x1D0), `L_LapCoin_00`, alarms (+0xB4), all from view object +0xF4; part pointers stored back in the object | proven (code) |
+| `5326DC` | Race page view list: 5 × `54FCC4(new(0x118), v, viewConfig+0x38+v*0x18, page)` into +0x350 (cap 5, inline +0x360) | proven (code) |
+| `54FCC4` | race view object: +0xF4 kart (entry +0x14), +0xF8 player (+0x10), +0x100 slot (+4), kart objects at +0x18 / +0x20, a Win/FinishLogo 2D layout | proven (code) |
+| `5355D8` | Race page event to a kart: every view object with +0xF4 == kart (and +0x110 set) | proven (code) |
+| `86EB84` | `viewSlot(view)` = view config +0xB0[view] | proven |
+
 ## Rendering / UI (leads for M4–M6)
 
 Race mode `settings+0x1FA8` (menus write 1 single, 2 two players, 3 three/four

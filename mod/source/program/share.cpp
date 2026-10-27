@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "game.hpp"
 #include "ftrace.hpp"
+#include "hud.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -232,7 +233,10 @@ namespace mk8p::share {
                     At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
                     vb[0x8] = 1;
                 }
-                if (f.hudalt) {
+                bool blankFrame = s_Blank && f.slow58 && onKart && ((draws + Phase()) & 1) == 0;
+                /* hud58: player v+5's HUD page is drawn on the right-half frames; the HUD layer follows. */
+                bool hudFollows = hud::PerFrame(v, viewHalf, !blankFrame, onKart);
+                if (f.hudalt || hudFollows) {
                     u8* l2 = Layer(re, game::ReLayers2D, At<s32>(slot, 8));
                     if (l2 != nullptr)
                         SetLayerRect(l2, rc, sc);
@@ -245,7 +249,7 @@ namespace mk8p::share {
                  */
                 if (s_Blank && f.slow58 && onKart) {
                     shared[v] = true;
-                    if (((draws + Phase()) & 1) != 0) {
+                    if (!blankFrame) {
                         ShowAgain(v);
                     } else if (LayerVisible(l3)) {
                         if (s_HiddenLayer[v] != l3)

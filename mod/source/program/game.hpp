@@ -234,6 +234,41 @@ namespace mk8p::game {
     constexpr ptrdiff_t LayerFlags        = 0x78;
 
     /*
+     * Race HUD (hud58, static RE 2026-10-27, see hud.hpp and DESIGN-8VIEWS.md "HUD").
+     * - RaceScene::setupUi (406870, scene vtable): opens the Race page (id 0x69) and, per view entry v, the
+     *   RaceView (0x65+v) and RaceViewFront (0x6A+v) pages: registry[id] = factory / owner, then openPage.
+     * - Page registry (8BCC5C()): +8 + id*8 factory, +0x448 + id*8 owner scene; ids 0..0x87 (string table
+     *   EE5434, id = index - 1). UI manager (8BDC8C()): +0x28 / +0x30 pages by id, +0x38 / +0x40 draw layer
+     *   per id (u8, 0xFF = not drawn; show 724464 / hide 724484 write it).
+     * - Page: +0xA0 id, +0xDC UI layer, +0xE8 page kind (RaceView: 0x65 + view).
+     * - Race page view list (5326DC, from its onCreate): +0x350 count, +0x354 capacity (5, inline at +0x360),
+     *   +0x358 data; objects of 0x118 bytes (54FCC4(obj, view, &viewEntry, racePage)): +0xF4 kart, +0xF8
+     *   player, +0x100 slot; the RaceView builder (547F78) stores its HUD parts in it.
+     * - RaceView onCreate (547D20): view object = racePage list[86EB84(kind - 0x65)] (86EB84 = viewConfig
+     *   +0xB0[view]).
+     */
+    constexpr Site RaceViewList         { "RacePage::buildViews",     0x5326DC, 0xD10103FF };
+    constexpr Site RaceUiSetup          { "RaceScene::setupUi",       0x406870, 0xD101C3FF };
+    constexpr Site RaceViewCreate       { "RaceViewPage::onCreate",   0x547D20, 0xD10183FF };
+    constexpr Site ViewSlot             { "viewSlot(view)",           0x86EB84, 0xF81E0FF3 };
+    constexpr Site PageShow             { "UiPage::show",             0x724464, 0x39C37408 };
+    constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
+    constexpr Site UiOpenPage           { "UiScene::openPage",        0x8B3CB0, 0xF81D0FF5 };
+    constexpr Site UiPageRegistry       { "ui::pageRegistry()",       0x8BCC5C, 0xD0005248 };
+    constexpr Site UiManager            { "ui::manager()",            0x8BDC8C, 0xB0005248 };
+    constexpr Site RaceViewObjCtor      { "RaceViewObj::ctor",        0x54FCC4, 0xD10103FF };
+    constexpr Site GameNew              { "operator new",             0x5FA960, 0xF81E0FF3 };
+    constexpr Site GetViewConfig        { "viewConfig()",             0x8ACE60, 0xA9BF7BFD };
+    constexpr u32 RaceViewPageId          = 0x65;
+    constexpr ptrdiff_t PageId            = 0xA0;
+    constexpr ptrdiff_t PageLayer         = 0xDC;
+    constexpr ptrdiff_t PageKind          = 0xE8;
+    constexpr ptrdiff_t PageViewObj       = 0x1D0;
+    constexpr ptrdiff_t RacePageViews     = 0x350;  /* s32 count, s32 capacity, then the data pointer at +8 */
+    constexpr ptrdiff_t ViewObjKart       = 0xF4;
+    constexpr size_t ViewObjSize          = 0x118;
+
+    /*
      * Driver unit ctor (unit, kart index, kart, racer info, f32): from the racer info type (+0xD54)
      * it sets +0xD0 (type 0 human), +0xD2/+0xD3 (type 1 CPU), +0xD4 (type 3); human units also get a
      * 0x120 component (150498, unit[0x14]); the stats setup (170738) uses the CPU stat row 0x14 when
@@ -264,6 +299,8 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, UiOpenPage, UiPageRegistry,
+        UiManager, RaceViewObjCtor, GameNew, GetViewConfig,
     };
 
     constexpr u32 InstNop = 0xD503201F;

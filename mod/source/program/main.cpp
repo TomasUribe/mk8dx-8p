@@ -8,12 +8,13 @@
 #include "picks.hpp"
 #include "racers.hpp"
 #include "ftrace.hpp"
+#include "hud.hpp"
 #include "share.hpp"
 #include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.8.1"
+#define MK8P_VERSION "0.9.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -459,6 +460,51 @@ namespace {
         }
     };
 
+    /* hud58: the race HUD pages (see hud.hpp). */
+    HOOK_DEFINE_TRAMPOLINE(RaceViewList) {
+        static u8* Callback(u8* racePage, u64 a, u32* b) {
+            u8* r = Orig(racePage, a, b);
+            hud::AfterViewList(racePage);
+            return r;
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RaceUiSetup) {
+        static void Callback(u8* scene) {
+            Orig(scene);
+            hud::AfterUiSetup(scene);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RaceViewCreate) {
+        static void Callback(u8* page) {
+            s32 v = hud::BeforeCreate(page);
+            Orig(page);
+            hud::AfterCreate(page, v);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(ViewSlot) {
+        static u32 Callback(u32 view) {
+            s32 o = hud::SlotOverride();
+            return o >= 0 ? static_cast<u32>(o) : Orig(view);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(PageShow) {
+        static void Callback(u8* page, s32 arg) {
+            Orig(page, arg);
+            hud::OnShow(page, arg);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(PageHide) {
+        static void Callback(u8* page, s32 arg) {
+            Orig(page, arg);
+            hud::OnHide(page, arg);
+        }
+    };
+
     /* noclip58: ClipMgr::calc and the two view target accessors it uses. */
     HOOK_DEFINE_TRAMPOLINE(ClipCalc) {
         static void Callback(u8* clip) {
@@ -557,11 +603,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -603,6 +649,14 @@ namespace {
         }
         if (f.views58 || f.frametrace)
             CamMgrCalc::InstallAtOffset(game::CamMgrCalc.offset);
+        if (f.hud58 && f.views58) {
+            RaceViewList::InstallAtOffset(game::RaceViewList.offset);
+            RaceUiSetup::InstallAtOffset(game::RaceUiSetup.offset);
+            RaceViewCreate::InstallAtOffset(game::RaceViewCreate.offset);
+            ViewSlot::InstallAtOffset(game::ViewSlot.offset);
+            PageShow::InstallAtOffset(game::PageShow.offset);
+            PageHide::InstallAtOffset(game::PageHide.offset);
+        }
         if (f.frametrace) {
             CalcFrame::InstallAtOffset(game::CalcFrame.offset);
             FrameCalc::InstallAtOffset(game::FrameCalc.offset);

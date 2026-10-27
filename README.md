@@ -70,6 +70,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `noclip58` | shared quarters ignore course clip areas (no track pieces hidden for players 5-8) |
 | `hudalt` | `target58` + a shared quarter's HUD alternates between its two players' halves |
 | `blank58` | `views58 slow58`: shared views drawn only on the second frame of each pair, so the pairing can't come out a frame off (Minus on controller 5 switches it; Plus shifts the pairs) |
+| `hud58` | `views58`: players 5-8 get a race HUD in their half (an extra RaceView page per shared quarter) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 
 ## Picks for players 5-8

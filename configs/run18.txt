@@ -1,0 +1,21 @@
+# run 18 (0.9.0): blank58 + hud58 (players 5-8 get a HUD in their half); camprobe for the log
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+p5=yoshi
+blank58
+hud58

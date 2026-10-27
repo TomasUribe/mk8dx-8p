@@ -1,5 +1,6 @@
-# everyday setup (proven in runs 6-11): players 5-8 drive karts 5-8 with controllers 5-8,
-# with players 1-4's characters and karts, player kart stats and items; 4 screens; light logging
+# everyday setup: players 5-8 drive karts 5-8 with controllers 5-8 (runs 6-11) and get their own screen:
+# the right half of players 1-4's quarters (views58 slow58, runs 12b-16; blank58 since run 17 is the
+# flicker-free pairing, Plus on controller 5 shifts the pairs if a quarter ever flickers)
 unlock
 split4
 cap4
@@ -9,7 +10,14 @@ drive58
 copypicks
 human58
 items58
+views58
+slow58
+phase58
+blank58
+noclip58
 crashlog
+# a HUD for players 5-8 (0.9.0, not yet proven on hardware): add
+# hud58
 # players 5-8 pick in this file (README "Picks"), e.g.:
 # p5=yoshi
 # p6=funkykong/prancer/roller/mktvparafoil

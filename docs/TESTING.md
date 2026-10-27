@@ -12,6 +12,28 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 18 (0.9.0): HUD for player 5, flicker-free pairing (replaces run 17)
+
+Same setup (5 players, VS Race, record, player 5 = Yoshi). New: player 5
+should have a HUD (position, item box, coins and lap) in the right half of
+player 1's quarter. Controller 5: **Plus** shifts the pairs, **Minus**
+switches blank58.
+
+1. `scripts/deploy-sd.sh --config configs/run18.txt "/media/$USER/SWITCH SD"`
+   (deploy-sd also installs the 0.9.0 build).
+2. Race ~15 s: does player 1's quarter flicker? Is there a HUD in player 5's
+   half? Whose position / coins does it show?
+3. Pick up an item with player 5: does the item box in player 5's half show
+   it (and player 1's box not)? Use it.
+4. Press Plus a few times, ~5 s apart (flicker?), then pause / unpause 2-3
+   times.
+5. Finish the race if you can (what happens to both HUDs at the goal and on
+   the results screen?).
+6. Quit, power off, card back.
+
+If the game crashes when the race starts, deploy `configs/run18-nohud.txt`
+instead (same as run 17) and run steps 2 and 4.
+
 ## Run 17 (0.8.1): blank58 (no flicker for either pairing?)
 
 Same setup (5 players, VS Race, record, player 5 = Yoshi). `blank58` starts

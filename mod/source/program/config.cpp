@@ -56,6 +56,7 @@ namespace mk8p::config {
             else if (tok == "flip58") s_Flags.flip58 = true;
             else if (tok == "frametrace") s_Flags.frametrace = true;
             else if (tok == "blank58") s_Flags.blank58 = true;
+            else if (tok == "hud58") s_Flags.hud58 = true;
             else picks::ParseToken(tok);   /* p5=.. p8= */
         }
 
