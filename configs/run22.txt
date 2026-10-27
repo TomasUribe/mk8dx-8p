@@ -1,4 +1,4 @@
-# run 22 (0.9.10): run 21 plus two probes: selprobe (every UI page opened / shown / hidden, to map the character / kart select flow) and frametrace with the frame flag words (is there a CPU-visible every-other-frame signal?)
+# run 22 (0.9.11): run 21 plus two probes: selprobe (every UI page opened / shown / hidden, to map the character / kart select flow) and frametrace with the frame flag words (is there a CPU-visible every-other-frame signal?)
 unlock
 split4
 trace

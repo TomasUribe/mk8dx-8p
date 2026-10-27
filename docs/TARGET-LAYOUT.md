@@ -54,18 +54,27 @@ instead of one empty corner. 5 players: P1-P3 on top, P4-P5 centred below
 top, P5-P7 centred below. The game's vertical divider (`P_Partition_y`) is
 hidden for 5-7 players because it would cut through a view.
 
-## Character select (8 players)
+## Menus (8 players; footage "Mario Kart 8 Deluxe - All Courses 200cc (8 Player Split Screen)", ProsafiaGaming, YouTube
+`Ro6H_nkBa5c`, first minute, checked 2026-10-27)
 
-- One shared character grid in the centre; 8 player panels at the sides
-  (4 on the left, 4 on the right), each with the character on a kart and a
-  name banner in the player's colour; cursors on the shared grid.
+- **Player colours**: P1 yellow, P2 cyan, P3 red, P4 green, then (read from compressed video, approximate) P5 pink /
+  red-ish, P6 blue, P7 purple, P8 orange. The same colours frame the controller slots, name banners and the race HUD
+  rings.
+- **Controller screen**: one row of 8 numbered slots (coloured frames for joined controllers, plain "5 6 7 8" for the
+  empty ones), "Press L + R on the controller you want to use", "Press A when you're ready". (Switch 1 uses the
+  system controller applet for this; the mod can't change it.)
+- **Character select**: **one shared character grid in the centre** (6 columns, all characters), **4 player panels on
+  the left and 4 on the right**: each a kart with its driver and a name banner in the player's colour. Players
+  alternate sides: left column P1, P3, P5, P7, right column P2, P4, P6, P8 (so P1 Mario, P2 Luigi, P3 Peach, P4 Daisy,
+  P5 Rosalina, P6 Yoshi, P7 Donkey Kong, P8 Bowser in the footage's CPU-style order). The grid fades out when everyone is
+  ready.
+- **Kart parts select**: two columns of 4 rows; each row: the player's character on a kart at the outer edge with the
+  kart name under it, and a strip of three slots (body, tires, glider) in the player's colour; a finished player shows a
+  large "Ready!" banner instead; the focused player's stats panel replaces the strip's neighbour.
+- **Cup / course select** is the stock screen (one cursor, any player decides).
 
-## Kart parts select (8 players)
-
-- Two columns of 4 player rows. Each row: body / tires / glider strip in the
-  player's colour, character preview on the outer edge, kart name below,
-  stats panel (speed, acceleration, weight, handling, traction) for the
-  focused player.
+The Switch 1 `CharaM4` / `PartsM4` screens are the same design with 4 panels (2 left, 2 right) and 4 colours, so a second
+pass for players 5-8 would show their panels with players 1-4's colours (docs/SELECTION-PLAN.md).
 
 ## Consequences for the mod
 

@@ -195,6 +195,19 @@ from (else both HUDs overlap in the left half, or the extra never shows),
 whether hidden pages still update every frame, and the item box ring colour
 (player v+1's: the copied entry keeps player v+1's player index).
 
+## HUD style and colour per cell (0.9.11 notes)
+
+Switch 2 (5-8 player footage): in 3-column layouts (5-6 players) every cell has the item box top left, position bottom
+right and coins / lap bottom left; in 4-column layouts (7-8) item box and position sit on the outer side of the screen
+(left for columns 1-2, right for 3-4). The stock 4-player HUD of slot v is left-style for v = 0, 2 and right-style for
+1, 3 (item box and rank on the same side, coins / lap bottom). The style belongs to the RaceView page of slot v
+(`50EFA8(root, view)` picks it), i.e. to the player index, and the player index also fixes camera, controller and
+HUD data, so a player's cell can't take another slot's style without moving the player. For the grid the styles come
+out as: 5-6 players P1 left, P2 right, P3 left (Switch 2: item left / rank right everywhere); 7-8 players P1 left, P2
+right, P3 left, P4 right (Switch 2: P1, P2 left, P3, P4 right). Matching the style would need per-pane edits of the HUD
+layout: not planned. Player colours (item ring, rank numbers) come from `420D18(player)`, a table for players 1-4 and
+team colours 5 / 6, so players 5-8 use their partner's colour (Switch 2: pink, blue, purple, orange).
+
 ## `grid58` (0.9.2): the Switch 2 grids for 5-8 players
 
 Switch 2 (TARGET-LAYOUT.md "5-7 players") uses two rows of equal cells:

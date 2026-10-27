@@ -23,6 +23,12 @@ character grid, 8 panels). Today: `p5=..` config picks, `copypicks` (copy of pla
   and read the 4 local Player controllers. Controllers 5-8 are never read by the game.
 - Players 1-4's choices end up in racer configs 0-3 (the mod's `copypicks` reads them at the setters).
 
+## Switch 2 reference
+
+See TARGET-LAYOUT.md "Menus": one shared character grid, 4 + 4 player panels (left P1 P3 P5 P7, right P2 P4 P6 P8), player
+colours yellow / cyan / red / green / pink / blue / purple / orange, a parts strip per player and a "Ready!" banner. The
+Switch 1 screens have the same design for 4 players.
+
 ## Approaches (cheapest first)
 
 1. **Config / random picks** (done). No menu.

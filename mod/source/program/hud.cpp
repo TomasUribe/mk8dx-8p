@@ -30,6 +30,9 @@ namespace mk8p::hud {
         u8* s_ViewObj[MaxViews] = {};
         u8* s_RealObj[MaxViews] = {};          /* player v+1's view object (its RaceView page's parts) */
         bool s_PaneLogged[MaxViews] = {};
+        u8 s_LastReal[MaxViews] = { 0xFF, 0xFF, 0xFF, 0xFF };   /* the visible flag PerFrame last left on each root pane */
+        u8 s_LastExtra[MaxViews] = { 0xFF, 0xFF, 0xFF, 0xFF };
+        u32 s_Calls[MaxViews] = {};
         s32 s_ListIndex[MaxViews] = { -1, -1, -1, -1 };
         bool s_RealShown[MaxViews] = {};
         bool s_HidReal[MaxViews] = {};
@@ -283,6 +286,20 @@ namespace mk8p::hud {
         }
         if (realRoot == nullptr || extraRoot == nullptr)
             return false;
+        /*
+         * Probe (run 22+): does the game rewrite a root pane's visible flag between our writes (then the pane
+         * approach needs a later hook), and what do the panes look like? A line every 30th call while the
+         * view is on its kart camera, the first 24 times.
+         */
+        if (s_RealShown[v] && active && (s_Calls[v]++ % 30) == 0 && s_Calls[v] / 30 < 24) {
+            f32* tr = reinterpret_cast<f32*>(realRoot + game::PaneTranslate);
+            f32* te = reinterpret_cast<f32*>(extraRoot + game::PaneTranslate);
+            LOG("hud58: view %d probe %u: flags seen real %02x (left %02x) extra %02x (left %02x); translate real "
+                "(%d,%d) extra (%d,%d); state real %02x %02x %02x extra %02x %02x %02x", v, s_Calls[v] - 1,
+                realRoot[game::PaneFlags], s_LastReal[v], extraRoot[game::PaneFlags], s_LastExtra[v],
+                static_cast<s32>(tr[0]), static_cast<s32>(tr[1]), static_cast<s32>(te[0]), static_cast<s32>(te[1]),
+                real[0xDD], real[0xDE], real[0xE7], extra[0xDD], extra[0xDE], extra[0xE7]);
+        }
         if (!s_RealShown[v] || !active) {
             /* Not racing on the kart camera (intro, goal) or hidden by the game: player v+1's HUD as the game has
              * it, player v+5's off. */
@@ -297,6 +314,8 @@ namespace mk8p::hud {
         SetPaneVisible(realRoot, realOn);
         s_HidReal[v] = !realOn;
         SetPaneVisible(extraRoot, extraOn);
+        s_LastReal[v] = realRoot[game::PaneFlags];
+        s_LastExtra[v] = extraRoot[game::PaneFlags];
         return true;
     }
 
