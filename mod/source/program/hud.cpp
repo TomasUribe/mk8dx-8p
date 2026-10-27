@@ -200,6 +200,9 @@ namespace mk8p::hud {
                 LOG("hud58: opening page %u for player %d's HUD gave nothing", sid, v + 5);
                 continue;
             }
+            /* Out of the UI's active-page set until the game shows player v+1's page (OnShow mirrors it). Run 20
+             * left it in: the race never finished loading (the load waits for active pages to be ready). */
+            *DrawTable(mgr, sid) = 0xFF;
             LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, shown %d; %u ids skipped)",
                 v + 5, extra, sid, real[game::PageLayer], v + 1, real, s_RealShown[v], taken);
             if (s_RealShown[v])

@@ -1,5 +1,22 @@
 # Status log (newest first)
 
+## 2026-10-27: run 20 (0.9.4): stuck loading the race; 0.9.5
+
+Evidence: `hardware-runs/20261027-160337/` (log, local), user: "stuck in the
+loading screen before the race". No crash report.
+
+- **log**: the last lines are hud58 opening player 5's page (id 100), ~0.1 s
+  before run 19 went on to the race; the per-frame HUD switch never ran.
+- **inferred**: 0.9.4 no longer took the new page out of the UI's active-page
+  set (mgr+0x40[id]) after opening it (run 19 did); the load waits for active
+  pages to be ready, and the extra page is only shown later (mirrored show).
+  The draw table still decides "active", just not what is drawn.
+- **proven** (log): `P_Partition_y` is the vertical divider (2 × 720 at the
+  centre); the sanity check passed.
+
+0.9.5: the extra page leaves the active set right after opening again;
+redeployed with `configs/run20.txt` (run 20b).
+
 ## 2026-10-27: run 19 (0.9.3): HUD page opened but not shown; freeze is GPU-side
 
 Evidence: `hardware-runs/20261027-155406/` (log, local), capture
