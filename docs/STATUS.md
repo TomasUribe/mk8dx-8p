@@ -1,5 +1,14 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): 0.9.2 Switch 2 layouts for 5-8 players
+
+- **observed** (YouTube `1YMfV90srJQ`, 5/6/7/8-player races on Switch 2):
+  two rows of equal cells, 3 columns for 5-6 players and 4 for 7-8, players
+  left to right, top row first; the spare cell (5 and 7 players) shows a
+  chase camera on the leader; minimap at the centre (TARGET-LAYOUT.md).
+- `grid58` now follows those grids for every player count (was 8 only);
+  in `configs/play.txt` and both run 18 configs.
+
 ## 2026-10-27 (no hardware): 0.9.1 `grid58`; hud58 race-end path checked
 
 - **proven** (static): the race scene closes every page it opened by id

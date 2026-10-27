@@ -15,8 +15,8 @@ footage is stored in this repo.
 ## Race screen (8 players)
 
 - **4 columns × 2 rows.** Each view is 1/4 of the width and 1/2 of the height
-  (480×540 at 1080p), i.e. **a 4-player quadrant split into a left and a right
-  half**. Top row players 1–4 left to right, bottom row players 5–8.
+  (480×540 at 1080p). Top row players 1–4 left to right, bottom row players
+  5–8. (5-7 players: see below.)
 - Each view is a normal chase camera, just narrower (portrait-ish, ~0.89:1).
 - HUD per view, same element size as in 4-player:
   - item box (with second slot) at the top, on the **outer** side: top-left in
@@ -27,6 +27,22 @@ footage is stored in this repo.
 
 So the 8-player layout = the 4-player layout with every quadrant split
 vertically, the 4P HUD reused per half (outer-side placement per column).
+
+## 5-7 players (footage: "Mario Kart 8 Deluxe - 5 to 8 Player Splitscreen", Nathan DeBoer, YouTube `1YMfV90srJQ`, checked 2026-10-27)
+
+- **5 players: 3 × 2 grid** of equal 640×540 cells. Players 1–3 in the top
+  row, 4–5 in the bottom row left to right; the bottom-right cell shows a
+  close chase camera on the race leader (plus the CameraPlay face if a
+  camera is connected).
+- **6 players: 3 × 2 grid**, all six cells players (1–3 top, 4–6 bottom).
+- **7 players: 4 × 2 grid** of 480×540 cells, players 1–4 top, 5–7 bottom;
+  the bottom-right cell is the spare camera view.
+- **8 players: 4 × 2 grid**, all cells players.
+- HUD per cell, 3 columns: item box top-left, position bottom-right, coins
+  and lap bottom-left in every cell. 4 columns: item box and position on the
+  outer side (left for columns 1–2, right for 3–4), coins and lap bottom-left.
+- The minimap stays at the screen centre in every layout.
+- Players 5–8 have their own colours (item box ring, position numbers).
 
 ## Character select (8 players)
 

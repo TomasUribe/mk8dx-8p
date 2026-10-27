@@ -14,7 +14,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.9.1"
+#define MK8P_VERSION "0.9.2"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);

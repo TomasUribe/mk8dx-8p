@@ -195,14 +195,23 @@ from (else both HUDs overlap in the left half, or the extra never shows),
 whether hidden pages still update every frame, and the item box ring colour
 (player v+1's: the copied entry keeps player v+1's player index).
 
-## `grid58` (0.9.1): the Switch 2 grid for 8 players
+## `grid58` (0.9.2): the Switch 2 grids for 5-8 players
 
-With all four quarters shared (8 players), `grid58` gives slot v the cell
-"top row, column v" for player v+1 and "bottom row, column v" for player
-v+5 instead of the quarter's two halves: the official 4×2 order. Same cell
-size (480×540 at 1080p), same pairing, HUD and camera logic. With 5-7
-players the unshared quarters would overlap the grid, so it only applies at
-8.
+Switch 2 (TARGET-LAYOUT.md "5-7 players") uses two rows of equal cells:
+3 columns for 5-6 players, 4 for 7-8, players left to right, top row first.
+`grid58` moves every slot v to player v+1's cell at applyLayout and, on
+shared slots, to player v+5's cell on that player's frames: the 4 render
+slots can draw anywhere, so the cell order doesn't have to follow the slot
+pairing. Same pairing, HUD and camera logic as split quarters.
+
+Differences from Switch 2 that remain:
+- shared cells get ~15 new pictures a second (unshared ~30);
+- the spare cell with 5 or 7 players gets no leader camera (nothing draws
+  there, so it keeps whatever was on screen before the race);
+- HUD orientation follows the slot's 4-player quadrant (players 1 and 3 left
+  style, 2 and 4 right style; players 5-8 copy their slot partner), not
+  Switch 2's per-column placement;
+- players 5-8 have players 1-4's colours.
 
 ## Steps
 

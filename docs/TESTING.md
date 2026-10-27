@@ -31,8 +31,9 @@ switches blank58.
    the results screen?).
 6. Quit, power off, card back.
 
-With 8 controllers, also try 8 players with `grid58` added to the config
-(Switch 2 layout: players 1-4 on top, 5-8 below).
+The layout is now Switch 2's (`grid58`): with 5 players a 3 × 2 grid,
+players 1-3 on top, 4-5 below, bottom-right cell empty. Does every player
+get an equal cell? What's in the empty cell?
 
 If the game crashes when the race starts, deploy `configs/run18-nohud.txt`
 instead (same as run 17) and run steps 2 and 4.

@@ -44,7 +44,7 @@ namespace mk8p::config {
         bool noclip58 = false; /* shared quarters ignore course clip areas (run 13: track pieces hidden for player 5) */
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
         bool blank58 = false;  /* views58 + slow58: shared views draw only on the second frame of each pair (Minus switches it) */
-        bool grid58 = false;   /* 8 players: Switch 2's 4x2 grid (players 1-4 top row, 5-8 below) instead of split quarters */
+        bool grid58 = false;   /* 5-8 players: Switch 2's grids (3x2 for 5-6, 4x2 for 7-8) instead of split quarters */
         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };

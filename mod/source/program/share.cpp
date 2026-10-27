@@ -123,25 +123,28 @@ namespace mk8p::share {
         }
 
         /*
-         * grid58: the Switch 2 8-player layout (TARGET-LAYOUT.md), 4 columns x 2 rows of the full-screen rect:
-         * slot v (player v+1) in the top row, column v; player v+5 below it. y grows upwards (rect 4, player
-         * 1's quadrant, is {0,h/2,w/2,h}).
+         * grid58: the Switch 2 layouts (TARGET-LAYOUT.md, from 5-8 player footage): two rows of equal cells,
+         * 3 columns for 5-6 players and 4 for 7-8, players in order left to right, top row first (5 and 7
+         * players leave the bottom-right cell spare). y grows upwards (rect 4, player 1's quadrant, is
+         * {0,h/2,w/2,h}). Slot v draws player v+1's cell and, shared, player v+5's.
          */
-        bool Grid() { return config::Get().grid58 && Extra() == 4; }
+        bool Grid() { return config::Get().grid58 && Extra() > 0; }
 
-        void Cell(u8* re, s32 v, u32 row, f32 (&out)[4]) {
+        void Cell(u8* re, s32 player, f32 (&out)[4]) {
+            s32 cols = 4 + Extra() <= 6 ? 3 : 4;
             f32* full = Rect(re, 1);
             f32 w = full[2] - full[0], h = full[3] - full[1];
-            out[0] = full[0] + w * 0.25f * static_cast<f32>(v);
-            out[1] = full[1] + (row == 0 ? h * 0.5f : 0.0f);
-            out[2] = out[0] + w * 0.25f;
+            f32 cw = w / static_cast<f32>(cols);
+            out[0] = full[0] + cw * static_cast<f32>(player % cols);
+            out[1] = full[1] + (player / cols == 0 ? h * 0.5f : 0.0f);
+            out[2] = out[0] + cw;
             out[3] = out[1] + h * 0.5f;
         }
 
-        /* Where slot v draws: its quadrant's left / right half, or with grid58 its top / bottom cell. */
+        /* Where slot v draws: its quadrant's left / right half, or with grid58 player v+1's / v+5's cell. */
         void ShareRect(u8* re, s32 v, s32 r, u32 half, f32 (&out)[4]) {
             if (Grid()) {
-                Cell(re, v, half, out);
+                Cell(re, v + (half ? 4 : 0), out);
                 return;
             }
             Quadrant(re, r, true, out);
@@ -215,7 +218,8 @@ namespace mk8p::share {
         }
         for (s32 v = 0; v < 4; v++) {
             s32 r = At<s32>(Slot(re, v), 0x14);
-            if (r < 4 || r > 7 || !Shared(v))
+            /* grid58 moves every slot to its player's cell, shared or not. */
+            if (r < 4 || r > 7 || (!Shared(v) && !Grid()))
                 continue;
             ShareRect(re, v, r, 0, q);
             std::memcpy(Rect(re, r), q, sizeof(q));
