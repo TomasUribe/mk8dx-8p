@@ -69,6 +69,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `ahead58`, `target58` | the shared views' camera one frame early / the view's target kart following the half |
 | `noclip58` | shared quarters ignore course clip areas (no track pieces hidden for players 5-8) |
 | `hudalt` | `target58` + a shared quarter's HUD alternates between its two players' halves |
+| `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 
 ## Picks for players 5-8
 

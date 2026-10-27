@@ -1,5 +1,36 @@
 # Status log (newest first)
 
+## 2026-10-27: run 14 (0.7.4): whole track, no intro flicker; pairs still drift
+
+Evidence: `hardware-runs/20261027-125112/` (log, local) and the user's
+capture and report. No crash.
+
+- **proven** (user): `noclip58` works: player 5's half no longer misses
+  pieces of the track. The course intro no longer flickers (no camera swap
+  while a view isn't on its kart camera).
+- **user**: once the race began, the shared quarter flickered between the two
+  players; after a pause and unpause it was right for the rest of the race.
+  Player 5 still has no HUD and no item display.
+- **measured** (log): race frames, camera calcs, camera syncs and shown frames
+  equal (60/s) until the one pause (427 shown frames, odd, race logic
+  stopped); camera/rect half mismatches 0. Minus/Plus wasn't pressed.
+- **inferred**: run 12b (shown-frame clock) was right from the start, run 14
+  (race-frame clock, same start value) wasn't, and in both runs 13 and 14 a
+  pause could break or fix it. So the frame on which the game takes the state
+  for drawing doesn't follow either clock: it is set afresh at race start and
+  after a pause.
+- **proven** (static): not the gsys frame manager's draw gate (`66771C`:
+  draws when `+0x57A % +0x57B == 0`); its divisor is set to 1 by the ctor
+  and never written again, so every frame is drawn.
+
+0.7.5 (deployed with `configs/run15.txt`): `frametrace` records, per event,
+which thread runs race logic, camera update, syncCameras, invokeDrawTV
+(begin / end, with the camera and rect half at that moment), calcFrame,
+the frame manager calc (frame counter), calcCommand, the draw gate and
+the clip calc, with 19.2 MHz timestamps, in windows at race frame 1000,
+after every unpause and at race frame 3000; each window is written to the
+log during the next pause. camprobe also counts those steps per second.
+
 ## 2026-10-27: run 13 (0.7.3): pauses break the pairing; clip areas found
 
 Evidence: `hardware-runs/20261027-123522/` (log, local), the user's capture

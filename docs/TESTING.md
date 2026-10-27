@@ -12,6 +12,23 @@ One build, one boot, one result. Bring back the files, not a summary.
    on first launch with `unlock split4 trace`.
 3. Eject the card, boot **emuMMC CFW**, stay offline.
 
+## Run 15 (0.7.5): when does the shared quarter flicker? (frametrace)
+
+Same setup as run 14 (5 players, VS Race, record; player 5 = Yoshi). The
+mod now records the order of the game's frame steps in a few short windows
+and writes them to the log **while the game is paused**, so pausing is part
+of the test.
+
+1. `scripts/deploy-sd.sh --config configs/run15.txt "/media/$USER/SWITCH SD"`
+2. Start the race and wait ~20 s after the karts start moving. Note whether
+   player 1's quarter flickers between player 1 and player 5.
+3. Pause, wait ~3 s (the log is written now), unpause. Flicker or not?
+4. If it flickers, press **Minus** on controller 5 once. Does it stop? Note
+   it either way (each press is logged).
+5. Repeat the pause / unpause two or three more times, noting flicker after
+   each.
+6. Quit, power off, card back.
+
 ## Run 14 (0.7.4): whole track in shared quarters, pause-proof
 
 Same as run 12b/13 (5+ players, VS Race, record; player 5 = Yoshi).

@@ -41,4 +41,7 @@ namespace mk8p::share {
     u32 Mismatches();
     /* CameraMgr::calc calls (camprobe compares the rate with shown frames). */
     u32 CameraCalcs();
+    /* frametrace: the pairing clock and the half view 0's 3D layer got at the last syncCameras. */
+    u32 PairClock();
+    u32 LastRectHalf();
 }

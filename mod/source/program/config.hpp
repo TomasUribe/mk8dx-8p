@@ -43,6 +43,7 @@ namespace mk8p::config {
         bool target58 = false; /* the shared views' target kart follows the half too (course visibility, HUD data) */
         bool noclip58 = false; /* shared quarters ignore course clip areas (run 13: track pieces hidden for player 5) */
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
+        bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };
 
     /* Player count picked in the title menu (2-8), before cap4 lowers it. 0 = none yet. */

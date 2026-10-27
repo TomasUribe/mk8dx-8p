@@ -216,6 +216,20 @@ namespace mk8p::game {
     constexpr Site InvokeDrawTV         { "SystemTask::invokeDrawTV", 0x705B4C, 0xD10483FF };
 
     /*
+     * The frame steps around it (frametrace, 0.7.5), all static (2026-10-27):
+     * - SystemTask::calcFrame (703A90, vtable E95FD0): "CalcFrame" ... "CalcCommand" (667358).
+     * - gsys frame calc (666E54, from 705504 inside calcFrame): per-renderer layer calc, then
+     *   `sys+0x57A`++ (u8 frame counter). sys = *(*(main+0x12FA5E0)).
+     * - draw gate (66771C, from invokeDrawTV): draws when `+0x57A % +0x57B == 0`; the ctor (666740)
+     *   sets the divisor +0x57B to 1 and nothing else writes it, so it draws every frame.
+     */
+    constexpr Site CalcFrame            { "SystemTask::calcFrame",    0x703A90, 0xD10203FF };
+    constexpr Site FrameCalc            { "gsys frame calc",          0x666E54, 0xD10243FF };
+    constexpr Site CalcCommand          { "gsys calcCommand",         0x667358, 0xA9BA6FFC };
+    constexpr Site DrawGate             { "gsys drawTV gate",         0x66771C, 0xA9BC5FF8 };
+    constexpr ptrdiff_t FrameCounter      = 0x57A;
+
+    /*
      * Driver unit ctor (unit, kart index, kart, racer info, f32): from the racer info type (+0xD54)
      * it sets +0xD0 (type 0 human), +0xD2/+0xD3 (type 1 CPU), +0xD4 (type 3); human units also get a
      * 0x120 component (150498, unit[0x14]); the stats setup (170738) uses the CPU stat row 0x14 when
@@ -245,7 +259,7 @@ namespace mk8p::game {
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
-        CamViewRacer, CamViewTargetSite, ClipCalc,
+        CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate,
     };
 
     constexpr u32 InstNop = 0xD503201F;

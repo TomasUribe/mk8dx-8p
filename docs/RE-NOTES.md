@@ -158,6 +158,9 @@ return 4..7 for them, hook `8ACF3C` to return a mod-owned controller block for
 | `1730B4` | `unit.setCpu(b)`: writes `+0xD3` and `+0xD2` together | proven |
 | `3C6A20` | `RenderEngine::draw_(re, u32*)` (sead task vtable): runs the calc of the 14 fixed layers (`664F80`, copies `layer.rect` into the context); **never called in races** (run 9) | proven |
 | `705B4C` | `gsys::SystemTask` "Draw(invokeDrawTV)" `(task, drawCtx)`: draws the TV image, once per shown frame; only caller `7044D0` ("Draw(TV)") | proven (code), rate in run 10 |
+| `703A90` | `SystemTask::calcFrame(task)` (vtable `E95FD0`): profile scopes "CalcFrame" … "CalcCommand"; calls `705504` (resource editor calc, then the frame manager calc) and `667358` | proven (code) |
+| `666E54` | gsys frame manager calc `(sys, flag)`: per-renderer layer calc (`683274`), snapshot of each renderer's `+0xC78..+0xC88` to `+0xC98`, then `sys+0x57A`++ (u8 frame counter). `sys = *(*(main+0x12FA5E0))` | proven (code) |
+| `66771C` | draw gate `(sys, drawCtx, renderer index)` from invokeDrawTV: draws (`6845F8` / `6842E0`, then `6831B0`) and returns 1 when `+0x57A % +0x57B == 0`. `667358` (calcCommand) and `6676BC` use the same test. The ctor (`666740`) sets `+0x57B` = 1 and no code writes it again: every frame is drawn | proven |
 | `16FA58` | driver unit ctor `(unit, kart index, kart, racer info, f32)`: `+0xD0 = type==0`, `+0xD2 = +0xD3 = type==1`, `+0xD4 = type==3` (type = `info+0xD54`); human units get a 0x120 component (`150498`, `unit[0x14]`); stats via `170738` (CPU stat row `0x14` when `+0xD2`) | proven |
 
 Run 7 (`view5`): view 4 retargeted to kart 5 showed a still, high camera

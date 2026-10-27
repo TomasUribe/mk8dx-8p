@@ -2,6 +2,7 @@
 
 #include "config.hpp"
 #include "game.hpp"
+#include "ftrace.hpp"
 #include "share.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
@@ -117,7 +118,9 @@ namespace mk8p::views {
 
     void PerRaceFrame(bool newRace) {
         static u32 s_Frames = 0, s_Ticks = 0, s_SyncAtStart = 0, s_DrawsAtStart = 0, s_MismatchAtStart = 0, s_CalcsAtStart = 0;
+        static ftrace::Counts s_StepsAtStart = {};
         share::BeforeRaceFrame(newRace);
+        ftrace::OnRaceFrame(newRace);
         if (!config::Get().camprobe)
             return;
         if (newRace) {
@@ -127,6 +130,7 @@ namespace mk8p::views {
             s_DrawsAtStart = share::ShownFrames();
             s_MismatchAtStart = share::Mismatches();
             s_CalcsAtStart = share::CameraCalcs();
+            s_StepsAtStart = ftrace::Get();
         }
         /* About once a second for the first ~40 ticks of a race (two lines per tick). */
         if (s_Frames++ % 60 != 0 || s_Ticks >= 40 || config::g_RequestedPlayers < 5)
@@ -160,6 +164,13 @@ namespace mk8p::views {
             s_Ticks, s_Frames - 1, s_SyncFrames - s_SyncAtStart, share::CameraCalcs() - s_CalcsAtStart,
             share::ShownFrames() - s_DrawsAtStart, share::Mismatches() - s_MismatchAtStart, pos);
         LOG("  camera pos%s", eye);
+        if (ftrace::On()) {
+            ftrace::Counts c = ftrace::Get();
+            LOG("  frame steps: calcFrame %u, frame calcs %u, calcCommand %u, draw gate drawn %u / skipped %u",
+                c.calcFrames - s_StepsAtStart.calcFrames, c.frameCalcs - s_StepsAtStart.frameCalcs,
+                c.calcCommands - s_StepsAtStart.calcCommands, c.gatesDrawn - s_StepsAtStart.gatesDrawn,
+                c.gatesSkipped - s_StepsAtStart.gatesSkipped);
+        }
         /* The plumbing between bound kart cameras and the renderer (first 10 ticks). */
         if (s_Ticks <= 10) {
             u8** cams = At<u8**>(mgr, 0x60);

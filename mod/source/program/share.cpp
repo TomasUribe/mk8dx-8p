@@ -2,6 +2,7 @@
 
 #include "config.hpp"
 #include "game.hpp"
+#include "ftrace.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -34,6 +35,7 @@ namespace mk8p::share {
         u64 s_ClipThread = 0;     /* thread running ClipMgr::calc (noclip58), 0 = none */
         u32 s_CamHalf = 0;        /* half the last camera update applied (1 = right, player v+5) */
         u32 s_Mismatch = 0;       /* rect half != camera half within a frame (see BeforeSyncCameras) */
+        u32 s_RectHalf = 0;       /* half view 0's 3D layer got at the last syncCameras (frametrace) */
         bool s_OwnBind = false;
         u8* s_ViewCfg = nullptr;
 
@@ -122,6 +124,7 @@ namespace mk8p::share {
         s_PhaseToggle ^= 1;
         LOG("views58: player %d pressed Minus/Plus: frame pairs shifted by one (phase %u)", player,
             (config::Get().phase58 ? 1u : 0u) ^ s_PhaseToggle);
+        ftrace::Record(ftrace::Toggle, static_cast<u32>(player));
     }
 
     void BeforeClipCalc() { s_ClipThread = ThreadId(); }
@@ -141,6 +144,8 @@ namespace mk8p::share {
     u32 LastCameraHalf() { return s_CamHalf; }
     u32 Mismatches() { return s_Mismatch; }
     u32 CameraCalcs() { return s_CamCalcs; }
+    u32 PairClock() { return s_Frames; }
+    u32 LastRectHalf() { return s_RectHalf; }
     void SetViewConfig(u8* cfg) { s_ViewCfg = cfg; }
 
     bool Shared(s32 v) { return On() && v >= 0 && v < Extra(); }
@@ -184,6 +189,8 @@ namespace mk8p::share {
                 continue;   /* not the 4-way race layout */
             /* Course intro, goal cameras etc.: the view is drawn in its left half only. */
             u32 viewHalf = (mgr != nullptr && OnKartCamera(mgr, v)) ? half : 0;
+            if (v == 0)
+                s_RectHalf = viewHalf;
             u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
             if (l3 == nullptr)
                 continue;

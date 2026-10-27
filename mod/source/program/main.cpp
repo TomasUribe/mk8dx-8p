@@ -7,12 +7,13 @@
 #include "sd_log.hpp"
 #include "picks.hpp"
 #include "racers.hpp"
+#include "ftrace.hpp"
 #include "share.hpp"
 #include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.7.4"
+#define MK8P_VERSION "0.7.5"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -410,6 +411,8 @@ namespace {
         static void Callback(u8* re) {
             views::BeforeSyncCameras(re);
             share::BeforeSyncCameras(re);
+            ftrace::Record(ftrace::SyncCams, share::LastRectHalf());
+            ftrace::OnSync();
             Orig(re);
         }
     };
@@ -418,13 +421,48 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(InvokeDrawTV) {
         static u64 Callback(u8* task, u8* ctx) {
             share::OnDrawTV();
-            return Orig(task, ctx);
+            ftrace::Record(ftrace::DrawBegin, share::LastCameraHalf() | share::LastRectHalf() << 1);
+            u64 r = Orig(task, ctx);
+            ftrace::Record(ftrace::DrawEnd, r != 0 ? 1 : 0);
+            return r;
+        }
+    };
+
+    /* frametrace: the frame steps around invokeDrawTV (see game.hpp). */
+    HOOK_DEFINE_TRAMPOLINE(CalcFrame) {
+        static void Callback(u8* task) {
+            ftrace::OnCalcFrame(true);
+            Orig(task);
+            ftrace::OnCalcFrame(false);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(FrameCalc) {
+        static void Callback(u8* sys, u32 flag) {
+            Orig(sys, flag);
+            ftrace::OnFrameCalc(sys);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(CalcCommand) {
+        static void Callback(u8* sys, u32 a, u32 b) {
+            ftrace::OnCalcCommand();
+            Orig(sys, a, b);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(DrawGate) {
+        static u64 Callback(u8* sys, u8* ctx, u32 index) {
+            u64 r = Orig(sys, ctx, index);
+            ftrace::OnDrawGate((r & 1) != 0);
+            return r;
         }
     };
 
     /* noclip58: ClipMgr::calc and the two view target accessors it uses. */
     HOOK_DEFINE_TRAMPOLINE(ClipCalc) {
         static void Callback(u8* clip) {
+            ftrace::Record(ftrace::Clip, 0);
             share::BeforeClipCalc();
             Orig(clip);
             share::AfterClipCalc();
@@ -452,6 +490,7 @@ namespace {
         static void Callback(u8* camMgr) {
             Orig(camMgr);
             share::AfterCameraCalc(camMgr);
+            ftrace::Record(ftrace::CamCalc, share::LastCameraHalf());
         }
     };
 
@@ -518,11 +557,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -549,7 +588,7 @@ namespace {
 
         if (f.trace)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
-        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58)
+        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58 || f.frametrace)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
@@ -558,12 +597,18 @@ namespace {
         bool views58 = f.views58 || f.bind58;
         if (f.halfviews || f.viewprobe || views58)
             ApplyLayout::InstallAtOffset(game::ApplyLayout.offset);
-        if (f.camprobe || views58) {
+        if (f.camprobe || views58 || f.frametrace) {
             RenderSyncCameras::InstallAtOffset(game::RenderSyncCameras.offset);
             InvokeDrawTV::InstallAtOffset(game::InvokeDrawTV.offset);
         }
-        if (f.views58)
+        if (f.views58 || f.frametrace)
             CamMgrCalc::InstallAtOffset(game::CamMgrCalc.offset);
+        if (f.frametrace) {
+            CalcFrame::InstallAtOffset(game::CalcFrame.offset);
+            FrameCalc::InstallAtOffset(game::FrameCalc.offset);
+            CalcCommand::InstallAtOffset(game::CalcCommand.offset);
+            DrawGate::InstallAtOffset(game::DrawGate.offset);
+        }
         if (f.noclip58) {
             ClipCalc::InstallAtOffset(game::ClipCalc.offset);
             CamViewRacer::InstallAtOffset(game::CamViewRacer.offset);
