@@ -1,5 +1,7 @@
 # mk8dx-8p
 
+> Where things stand, what is unproven and the next hardware session: [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
+
 An experimental code mod that aims to bring **8-player local split screen** to
 **Mario Kart 8 Deluxe on the original Nintendo Switch** (Atmosphère CFW).
 
