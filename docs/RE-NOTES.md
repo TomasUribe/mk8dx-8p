@@ -69,6 +69,21 @@ Local-player slot accessors (run 2 crash path):
 | `13F1D8`/`13F26C`/`13F36C` | `CalcPosition` / `CalcMove` / `CalcApply` job stages (labels `EDCC39/54/7B`) | proven (labels) |
 | `16DCA0` | `isHumanOrRemote(kart)`: `kart+0x38 -> [8] == 2` or `kart+0x8 (info) -> [0xD3] == 0` | proven |
 
+Pads and AI units (M3 groundwork, static only):
+
+| offset | what | conf. |
+|---|---|---|
+| `5FC03C` | pad manager update: `for i = 0..[mgr+0x28]` (last index = handheld, id `0x20`), style via `GetNpadStyleSet`, state via the matching `GetNpadState` into `mgr + i*0xC40 + 0x58`; 9 blocks (No1–No8 + handheld) | proven |
+| `5ABCC` | AI unit for kart i: `aiMgr->[0x60][i]->[0x58]` (`aiMgr = director+0xB0`) | proven |
+| `62176C` | job list add: `list+0xB8[count++] = item` (capacity `+0xB0`) | proven |
+| `6212C0` | job list ctor (7 lists in KartDirector at `+0x170..+0x620`, ctor `13D1xx`) | proven |
+| `CB608..CC3FC` | methods of the 4 controller objects (vtable `11B8C50`); `+0x768` id read at `CB65C/CBEA8/CBEE4/CC0DC` | proven |
+| `47DD20` | `ChangePlayerCPU` is a UI animation name (pane anim), not kart logic | proven |
+
+Open: the per-kart input struct (written by the pad path for humans and by AI
+units for CPUs) is not located yet. Next: the AI unit class (vtable of
+`aiMgr[0x60][i][0x58]`) and the kart code that reads `player+0x200`.
+
 ## Rendering / UI (leads for M4–M6)
 
 - UI layer enum (string table at `rodata`): `RaceView0..3`, `RaceViewFront0..3`,
