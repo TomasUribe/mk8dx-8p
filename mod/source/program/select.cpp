@@ -12,13 +12,11 @@ namespace mk8p::sel {
         template<typename T>
         T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
 
-        uintptr_t Base() { return exl::util::modules::GetTargetStart(); }
-
         /* Page::transition callers seen in the 5-player flow (emulator run, selprobe + trace logs). */
         constexpr uintptr_t CharaFlowCaller = 0x435C24;    /* the flow switching to its character select state (target = this+0x1D0) */
-        constexpr uintptr_t PartsDoneCaller = 0x4CE6FC;    /* the parts page's object finishing (target = this+0x320) */
+        constexpr uintptr_t PartsFlowCaller = 0x8BC4A8;    /* the parts flow object starting (target = this+0x1D0) */
+        constexpr ptrdiff_t PartsBackTarget = 0x1F8;       /* the same object's state the B button takes back to the character screen (caller 8B4270) */
         constexpr ptrdiff_t CharaFlowTarget = 0x1D0;
-        constexpr ptrdiff_t PartsDoneTarget = 0x320;
         constexpr ptrdiff_t PadBlock = 0xC40;
         constexpr ptrdiff_t PadFirst = 0x58;
         constexpr ptrdiff_t PadStyles = 0x30;
@@ -30,22 +28,36 @@ namespace mk8p::sel {
         u8* s_Parent = nullptr;        /* the flow object that last switched to its character select state */
         u8* s_ParentTarget = nullptr;
         bool s_Remap = false;
-        Config s_Round1[4] = {};
         u32 s_Picks[4][5] = {};
         bool s_Have[4] = {};
+        u8* s_Settings = nullptr;
+        constexpr size_t SnapSize = 0x2000;
+        u8 s_Snap[3][SnapSize];
 
-        u8* RacerMgr() {
-            u8** pp = *reinterpret_cast<u8***>(Base() + 0x12FA5E0);
-            u8* sys = pp != nullptr ? *pp : nullptr;
-            return sys != nullptr ? At<u8*>(sys, 0x808) : nullptr;
+        /* sel58 probe: which words of the race settings object a select round changed. */
+        void Snapshot(s32 i) {
+            if (s_Settings != nullptr)
+                std::memcpy(s_Snap[i], s_Settings, SnapSize);
         }
 
-        void LogConfigs(const char* what, Config* c, s32 n) {
-            for (s32 i = 0; i < n; i++)
-                LOG("sel58: %s [%d]: char %u body %u tire %u glider %u variant %u type %u", what, i, c[i].character, c[i].body,
-                    c[i].tire, c[i].glider, c[i].variant, c[i].type);
+        void Diff(const char* what, s32 a, s32 b) {
+            if (s_Settings == nullptr)
+                return;
+            const u32* x = reinterpret_cast<const u32*>(s_Snap[a]);
+            const u32* y = reinterpret_cast<const u32*>(s_Snap[b]);
+            s32 n = 0;
+            for (size_t i = 0; i < SnapSize / 4 && n < 120; i++) {
+                if (x[i] != y[i]) {
+                    LOG("sel58: %s: settings+%03zx: %08x -> %08x", what, i * 4, x[i], y[i]);
+                    n++;
+                }
+            }
+            LOG("sel58: %s: %d words differ (settings %p)", what, n, s_Settings);
         }
+
     }
+
+    void SetSettings(u8* settings) { s_Settings = settings; }
 
     bool On() { return config::Get().sel58 && config::g_RequestedPlayers > 4; }
 
@@ -63,45 +75,40 @@ namespace mk8p::sel {
             s_Round = 0;   /* the character select starts afresh (a new pick, or back from a race): both rounds are due again */
             s_Parent = self;
             s_ParentTarget = target;
+            Snapshot(0);
             LOG("sel58: character select flow object %p (state %p)", self, target);
             return false;
         }
-        if (caller != PartsDoneCaller || target - self != PartsDoneTarget)
+        /* The parts screen was confirmed: the flow object moves on to the rules page. Round 1: take the game's back path to the
+         * character screen instead; round 2: let it go on, with round 1's picks put back. */
+        if (caller != PartsFlowCaller || target - self != CharaFlowTarget)
             return false;
-        u8* mgr = RacerMgr();
-        if (mgr == nullptr) {
-            LOG("sel58: no racer manager at the end of a select round");
-            return false;
-        }
-        Config* cfg = reinterpret_cast<Config*>(mgr + game::RacerConfigs);
-        if (s_Round == 0 && s_Parent != nullptr) {
-            LogConfigs("round 1 ended, racer configs", cfg, 4);
-            std::memcpy(s_Round1, cfg, sizeof(s_Round1));
+        if (s_Round == 0) {
+            Snapshot(1);
+            Diff("round 1 changed", 0, 1);
             s_Round = 1;
-            s_Remap = true;
-            LOG("sel58: round 2 for players 5-%d: back to the character select (flow %p state %p), pads 5-8 mapped onto slots 1-4",
-                config::g_RequestedPlayers, s_Parent, s_ParentTarget);
-            replaceSelf = s_Parent;
-            replaceTarget = s_ParentTarget;
+            s_Remap = false;   /* OnPageShown starts it: the controller check before the character screen needs the real pads 1-4 */
+            LOG("sel58: round 2 for players 5-%d: the game's own back transition (flow %p -> this+%lx) to the character select, "
+                "pads 5-8 mapped onto slots 1-4", config::g_RequestedPlayers, self, static_cast<unsigned long>(PartsBackTarget));
+            replaceSelf = self;
+            replaceTarget = self + PartsBackTarget;
             return true;
         }
         if (s_Round == 1) {
-            LogConfigs("round 2 ended, racer configs", cfg, 4);
-            for (s32 s = 0; s < 4; s++) {
-                s_Picks[s][0] = cfg[s].body;
-                s_Picks[s][1] = cfg[s].tire;
-                s_Picks[s][2] = cfg[s].glider;
-                s_Picks[s][3] = cfg[s].character;
-                s_Picks[s][4] = cfg[s].variant;
-                s_Have[s] = s < config::g_RequestedPlayers - 4;
-            }
-            std::memcpy(cfg, s_Round1, sizeof(s_Round1));
+            Snapshot(2);
+            Diff("round 2 changed", 1, 2);
             s_Round = 2;
             s_Remap = false;
-            LOG("sel58: round 2 done; players 1-4's picks put back, players 5-%d: chars %u %u %u %u", config::g_RequestedPlayers,
-                s_Picks[0][3], s_Picks[1][3], s_Picks[2][3], s_Picks[3][3]);
+            LOG("sel58: round 2 ended");
         }
         return false;
+    }
+
+    void OnPageShown(s32 id) {
+        if (s_Round == 1 && !s_Remap && (id == 45 || id == 46)) {
+            s_Remap = true;
+            LOG("sel58: character screen up (page %d): pads 5-8 now drive the menu panels", id);
+        }
     }
 
     void AfterPadUpdate(u8* mgr) {

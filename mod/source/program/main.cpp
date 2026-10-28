@@ -80,6 +80,7 @@ namespace {
             s32 split = *reinterpret_cast<s32*>(settings + game::SettingsSplitMode);
             config::g_RequestedPlayers = count;
             sel::Reset();
+            sel::SetSettings(settings);
             if (count > 4 && config::Get().cap4) {
                 /* The game stores w21 and passes it on to PlayerMgr::setup right after this. */
                 ctx->W[21] = 4;
@@ -556,6 +557,7 @@ namespace {
                 LOG("ui: show page %d (%s) arg %d", id, UiPageName(id, nm), arg);
             }
             hud::OnShow(page, arg);
+            sel::OnPageShown(*reinterpret_cast<s32*>(page + game::PageId));
         }
     };
 
@@ -742,7 +744,7 @@ namespace {
             RaceViewCreate::InstallAtOffset(game::RaceViewCreate.offset);
             ViewSlot::InstallAtOffset(game::ViewSlot.offset);
         }
-        if ((f.hud58 && f.views58) || f.selprobe) {
+        if ((f.hud58 && f.views58) || f.selprobe || f.sel58) {
             PageShow::InstallAtOffset(game::PageShow.offset);
             PageHide::InstallAtOffset(game::PageHide.offset);
         }

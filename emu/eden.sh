@@ -101,7 +101,7 @@ race)
     key c; waitlog 'show page 36 ' 15 || true; sleep 3
     key Down; sleep 1; key c; sleep 4
     applet_ok || true
-    for i in $(seq 1 16); do
+    for i in $(seq 1 30); do
         key c; sleep 4
         applet_ok || true
         if grep -q "menu asked for $N players" "$LOG" 2>/dev/null; then break; fi

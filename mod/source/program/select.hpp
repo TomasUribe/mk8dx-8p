@@ -13,6 +13,8 @@
  */
 namespace mk8p::sel {
     bool On();
+    /* The race settings object (seen when the title menu stores the player count): the select screens keep their results in it. */
+    void SetSettings(u8* settings);
     /* A new player count was picked in the title menu (or a race started): forget everything. */
     void Reset();
 
@@ -21,6 +23,9 @@ namespace mk8p::sel {
      * and the transition to run instead when this is the end of a select round that needs another one.
      */
     bool OnTransition(u8* self, u8* target, uintptr_t caller, u8*& replaceSelf, u8*& replaceTarget);
+
+    /* A UI page was shown: in round 2 the pad remap starts when the character screen is up (not during the controller check before it). */
+    void OnPageShown(s32 id);
 
     /* After the pad manager updated its blocks (5FC03C): in round 2, blocks 0-3 take No5-No8's. */
     void AfterPadUpdate(u8* padMgr);

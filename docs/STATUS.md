@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-10-28 (late, no hardware): flicker fix, first selection experiment (paused here)
+
+- **Flicker:** measured with `emu/record.sh` + `tools/flicker.py` (60 fps frame capture, wrong frames / pictures per second per shared
+  cell) and swept with `emu/sweep.sh`. `block=3 hide=2` (3-frame blocks, first 2 hidden) = 0 wrong frames at 5 and 8 players, ~10
+  pictures/s per cell; `block=4 hide=2` flickered at 8 players; `block=5 hide=3` flickers; `block=4 hide=3` clean but 7.5/s. Now the
+  default in configs/play.txt, run23*, test8; `configs/play-hwsafe.txt` = old block=3 hide=1 fallback (emulator timing, console unverified).
+- **Selection menus (`sel58`, experimental, configs/sel-test.txt):** works so far: after round 1 (players 1-4 confirm the parts
+  screen: transition from main+8BC4A8, target this+0x1D0) the mod replaces it with the game's own back transition (this+0x1F8) and
+  the character screen comes up again for round 2. Settings object diffs show round 1 writes settings+0x1FB4..0x1FD0. Pad remap
+  (`PadMgr::update` 5FC03C, blocks 0-3 := 4-7) starts once page 45/46 is shown (starting it earlier made the controller check
+  fail for player 1 and loop the applet). NOT done: round 2 untested with pads 5-8 keys (H/J/T/B/Y/U/K in the emulator, mirror-pads.py ... alt),
+  reading round 2's picks (where the screens store them: settings+0x1FB4.. area, 4 entries per player?), putting round 1 back, and
+  writing picks into racer configs 4-7 (racers.cpp already reads sel::ExtraPick). `emu/menu.sh <n>` replays round 1.
+- Next: run round 2 with pad 5-8 keys, diff the settings, then wire picks; then the 8p crash workaround is unchanged.
+
 ## 2026-10-28 (no hardware): player 5-8 HUDs work in the emulator, 8 players load
 
 - **HUD for players 5-8 (0.9.12, `hud58`):** the extra RaceView page was never updated or drawn because it wasn't in the UI
