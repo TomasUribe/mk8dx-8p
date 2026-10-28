@@ -1,0 +1,26 @@
+# run 23 (0.9.12): run 22 with the extra HUD page activated in the UI manager (emulator: player 5 HUD draws)
+unlock
+split4
+trace
+cap4
+npad8
+probe
+keep58
+drive58
+human58
+items58
+copypicks
+camprobe
+crashlog
+views58
+slow58
+phase58
+noclip58
+blank58
+grid58
+steady58
+vpad58
+randpicks58
+selprobe
+frametrace
+cam58

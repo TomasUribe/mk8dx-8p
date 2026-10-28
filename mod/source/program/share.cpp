@@ -1,6 +1,7 @@
 #include "share.hpp"
 
 #include "config.hpp"
+#include "drive58.hpp"
 #include "game.hpp"
 #include "ftrace.hpp"
 #include "hud.hpp"
@@ -330,13 +331,13 @@ namespace mk8p::share {
             if (!OnKartCamera(mgr, v))
                 continue;
             bool active = false;
-            u8* cam = KartCamera(mgr, v + 4, active);
+            u8* cam = KartCamera(mgr, drive::ExtraKart(v), active);
             if (cam == nullptr || !active) {
                 static u32 s_Warned = 0;
                 if ((s_Warned & (1u << v)) == 0) {
                     s_Warned |= 1u << v;
                     LOG("share: kart %d has no active camera (%p); view %d keeps player %d (needs human58 or cam58)",
-                        v + 4, cam, v, v + 1);
+                        drive::ExtraKart(v), cam, v, v + 1);
                 }
                 continue;
             }
@@ -370,10 +371,10 @@ namespace mk8p::share {
                 if (half) {
                     for (s32 v = 0; v < Extra(); v++) {
                         bool active = false;
-                        if (KartCamera(mgr, v + 4, active) == nullptr || !active)
+                        if (KartCamera(mgr, drive::ExtraKart(v), active) == nullptr || !active)
                             break;
                         std::memcpy(saved[v], CamEntry(mgr, v), game::CamMgrTableStride);
-                        std::memcpy(CamEntry(mgr, v), CamEntry(mgr, v + 4), game::CamMgrTableStride);
+                        std::memcpy(CamEntry(mgr, v), CamEntry(mgr, drive::ExtraKart(v)), game::CamMgrTableStride);
                         swapped = v + 1;
                     }
                 }
@@ -391,7 +392,7 @@ namespace mk8p::share {
             for (s32 v = 0; v < Extra(); v++) {
                 u8* e = s_ViewCfg + game::ViewEntries + v * game::ViewEntrySize;
                 if (At<s32>(e, game::ViewEntryKind) == 1)
-                    At<s32>(e, game::ViewEntryTarget) = half ? v + 4 : v;
+                    At<s32>(e, game::ViewEntryTarget) = half ? drive::ExtraKart(v) : v;
             }
         }
     }

@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "config.hpp"
+#include "drive58.hpp"
 #include "game.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
@@ -148,7 +149,7 @@ namespace mk8p::hud {
             u32 slot = At<u32>(vc, game::ViewSlotMap + v * 4);
             s_RealObj[v] = slot < 5 ? data[slot] : nullptr;
             std::memcpy(entry, src, game::ViewEntrySize);
-            At<s32>(entry, game::ViewEntryTarget) = 4 + v;
+            At<s32>(entry, game::ViewEntryTarget) = drive::ExtraKart(v);
             u8* obj = alloc(game::ViewObjSize);
             if (obj == nullptr)
                 break;

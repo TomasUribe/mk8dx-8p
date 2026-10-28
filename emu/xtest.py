@@ -109,12 +109,27 @@ def main():
     if cmd == "shotpop":   # the window's rectangle cut from the screen, so its popup menus / dialogs show too
         subprocess.run(["import", "-window", "root", "-crop", "%dx%d+%d+%d" % (w, h, x0, y0), "+repage", sys.argv[3]], check=True)
         return 0
-    if cmd == "focus":
-        XTST.XTestFakeMotionEvent(DPY, -1, x0 + w // 2, y0 + 10, 0)
-        XTST.XTestFakeButtonEvent(DPY, 1, 1, 0)
-        XTST.XTestFakeButtonEvent(DPY, 1, 0, 0)
+    if cmd == "focus":   # ask the window manager to activate the window (no clicks: another window may cover this one)
+        class ClientMessage(ctypes.Structure):
+            _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
+                        ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+                        ("format", ctypes.c_int), ("data", ctypes.c_long * 5), ("pad", ctypes.c_char * 80)]
+        X11.XInternAtom.restype = ctypes.c_ulong
+        X11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        X11.XDefaultRootWindow.restype = ctypes.c_ulong
+        X11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        X11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.c_void_p]
+        ev = ClientMessage()
+        ev.type = 33   # ClientMessage
+        ev.send_event = 1
+        ev.display = DPY
+        ev.window = win
+        ev.message_type = X11.XInternAtom(DPY, b"_NET_ACTIVE_WINDOW", 0)
+        ev.format = 32
+        ev.data[0] = 2   # source: pager, so the window manager doesn't just flag the window as wanting attention
+        X11.XSendEvent(DPY, X11.XDefaultRootWindow(DPY), 0, (1 << 20) | (1 << 19), ctypes.byref(ev))   # SubstructureRedirect | Notify
         X11.XFlush(DPY)
-        time.sleep(0.3)
+        time.sleep(0.4)
         print("active: 0x%x" % active_window())
         return 0
     need_active(win)

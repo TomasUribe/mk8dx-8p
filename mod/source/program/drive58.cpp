@@ -79,8 +79,8 @@ namespace mk8p::drive {
             return;
         s32 count = At<s32>(director, game::DirectorKartCount);
         u8** karts = At<u8**>(director, game::DirectorKarts);
-        for (s32 slot = 0; slot < extra && slot < MaxExtra; slot++) {
-            s32 k = FirstKart + slot;
+        for (s32 slot = 0; slot < extra && slot < MaxHuman; slot++) {
+            s32 k = ExtraKart(slot);
             if (k >= count || karts[k] == nullptr)
                 break;
             u8* unit = At<u8*>(karts[k], game::KartInfo);
@@ -198,7 +198,8 @@ namespace mk8p::drive {
         s32 extra = config::g_RequestedPlayers - 4;
         if (!f.human58 || !f.drive58 || info == nullptr || extra <= 0)
             return -1;
-        if (k < FirstKart || k >= FirstKart + extra || k >= FirstKart + MaxExtra)
+        s32 slot = k - FirstKart;
+        if (slot < 0 || slot >= extra || slot >= MaxHuman)
             return -1;
         s32 type = At<s32>(info, game::RacerInfoType);
         if (type != 1)

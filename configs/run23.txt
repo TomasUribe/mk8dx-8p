@@ -24,3 +24,4 @@ vpad58
 randpicks58
 selprobe
 frametrace
+cam58

@@ -26,7 +26,7 @@ seen() {      # seen <regex> <seconds>: wait until the log has a matching line a
     return 1
 }
 win() { $X find "Mario Kart" 2>/dev/null || true; }
-key() { for t in 1 2 3 4 5 6 7 8; do $X focus "$W" >/dev/null 2>&1; $X key "$W" "$@" 2>/dev/null && return 0; sleep 1; done; echo "could not send $* (Eden never became the active window)"; return 1; }   # the guard refuses keys while another window is active: refocus and retry
+key() { for t in 1 2 3 4 5 6 7 8; do applet_ok >/dev/null 2>&1 || true; $X focus "$W" >/dev/null 2>&1; $X key "$W" "$@" 2>/dev/null && return 0; sleep 1; done; echo "could not send $* (Eden never became the active window)"; return 1; }   # the guard refuses keys while another window is active: refocus and retry
 applet_ok() {   # click OK in the game's controller applet if it is open (OK sits at the bottom right)
     local A g
     A=$(xwininfo -root -tree | grep '"Controller Applet"' | grep -o '0x[0-9a-f]*' | head -1 || true)
@@ -107,6 +107,11 @@ race)
         if grep -q "menu asked for $N players" "$LOG" 2>/dev/null; then break; fi
     done
     echo "race requested; give it ~60 s to load (grep 'menu asked for' $LOG)"
+    ;;
+keys)   # emu/eden.sh keys <seconds between> <key>...   press keys one after another (c = A, m = Plus, q / e = L / R)
+    W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
+    GAP="$2"; shift 2
+    for k in "$@"; do key $k; sleep "$GAP"; done
     ;;
 shot)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
