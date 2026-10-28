@@ -26,3 +26,5 @@ cam58
 # players 5-8 pick in this file (README "Picks"), e.g.:
 # p5=yoshi
 # p6=funkykong/prancer/roller/mktvparafoil
+block=3
+hide=2

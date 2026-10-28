@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "game.hpp"
 #include "picks.hpp"
+#include "select.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -92,6 +93,15 @@ namespace mk8p::racers {
         } else if (f.copypicks && src.type == 0 && s_Logged++ < 24) {
             LOG("copypicks (%s): player %d's character %d is a Mii; player %d keeps the CPU's", setter, s + 1,
                 src.character, s + 5);
+        }
+        /* sel58: what players 5-8 picked in the second round of the select screens. */
+        if (const u32* sp = sel::ExtraPick(s)) {
+            out.body = sp[0];
+            out.tire = sp[1];
+            out.glider = sp[2];
+            out.character = sp[3];
+            out.variant = static_cast<u16>(sp[4]);
+            from = "the select screen's";
         }
         /* The config's p5=..p8= picks win over copypicks; fields they leave out keep the value above. */
         if (pick != nullptr) {

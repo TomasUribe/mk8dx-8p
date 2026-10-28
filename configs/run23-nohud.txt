@@ -24,3 +24,5 @@ randpicks58
 selprobe
 frametrace
 cam58
+block=3
+hide=2

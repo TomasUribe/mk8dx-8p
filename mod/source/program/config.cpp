@@ -56,6 +56,7 @@ namespace mk8p::config {
             else if (tok == "bind58") s_Flags.bind58 = true;
             else if (tok == "hudalt") s_Flags.hudalt = true;
             else if (tok == "hudtest") s_Flags.hudtest = true;
+            else if (tok == "sel58") s_Flags.sel58 = true;
             else if (tok == "hudswap") s_Flags.hudswap = true;
             else if (tok == "slow58") s_Flags.slow58 = true;
             else if (tok == "phase58") s_Flags.phase58 = true;
@@ -72,6 +73,8 @@ namespace mk8p::config {
             else if (tok == "randpicks58") { s_Flags.randpicks58 = true; picks::SetRandom(true); }
             else if (tok == "vmirror58") s_Flags.vmirror58 = true;
             else if (tok == "steady58") s_Flags.steady58 = true;
+            else if (tok.substr(0, 6) == "block=") s_Flags.block58 = static_cast<u32>(tok[6] - '0');
+            else if (tok.substr(0, 5) == "hide=") s_Flags.hide58 = static_cast<u32>(tok[5] - '0');
             else picks::ParseToken(tok);   /* p5=.. p8= */
         }
 

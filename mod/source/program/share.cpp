@@ -75,7 +75,10 @@ namespace mk8p::share {
          * the wrong one froze both halves until Plus. Holding each half 3 frames and hiding the first leaves two
          * consecutive shown frames per block, one of either parity, so every block is drawn with its own camera.
          */
-        u32 Block() { return config::Get().steady58 ? 3u : 2u; }
+        u32 Block() {
+            const auto& f = config::Get();
+            return f.block58 != 0 ? f.block58 : (f.steady58 ? 3u : 2u);
+        }
 
         u32 HalfFor(u32 n) {
             if (!config::Get().slow58)
@@ -267,7 +270,7 @@ namespace mk8p::share {
                     At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
                     vb[0x8] = 1;
                 }
-                bool blankFrame = s_Blank && f.slow58 && onKart && ((draws + Phase()) % Block()) == 0;
+                bool blankFrame = s_Blank && f.slow58 && onKart && ((draws + Phase()) % Block()) < f.hide58;
                 if (v == 0) {
                     s_RectHalf = viewHalf | (blankFrame ? 2u : 0u);
                     s_TraceLayer = l3;

@@ -257,6 +257,7 @@ namespace mk8p::game {
     constexpr Site RankPartInit         { "RankPart::init",           0x513914, 0xD100C3FF };
     constexpr Site PartSetVisible       { "LytPart::setVisible",      0x8AE098, 0xF9400808 };
     constexpr Site AnimSetFrame         { "Anim::setFrame",           0x8AD300, 0xFC1E0FE8 };
+    constexpr Site PadMgrUpdate         { "PadMgr::update",           0x5FC03C, 0xD10203FF };
     constexpr Site PageCalc             { "UiPage::calc",             0x8BC504, 0xD10283FF };
     constexpr Site PageUpdate           { "UiPage::update",           0x7245F4, 0xD10103FF };
     constexpr Site UiOpenPage           { "UiScene::openPage",        0x8B3CB0, 0xF81D0FF5 };
@@ -319,7 +320,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PartSetVisible, AnimSetFrame, UiOpenPage, UiPageRegistry,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, UiOpenPage, UiPageRegistry,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 

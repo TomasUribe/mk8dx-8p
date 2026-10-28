@@ -25,3 +25,5 @@ vpad58
 randpicks58
 hud58
 cam58
+block=3
+hide=2

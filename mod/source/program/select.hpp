@@ -1,0 +1,30 @@
+#pragma once
+
+#include <common.hpp>
+
+/*
+ * `sel58`: character / kart selection for players 5-8 by a second round of the game's own 4-player select screens.
+ *
+ * With cap4 the game runs 4 local players, so its select screens (CharaM2 / PartsM2 on the 3-4 player setup) have 4 panels and read the
+ * 4 local players' controllers. When the first round finishes (the parts screen decides, the page flow goes on to the team /
+ * course pages) this sends the flow back to the character screen once more, with the pad manager's blocks 1-4 replaced by the
+ * state of controllers No5-No8, so players 5-8 use the same panels; their results go to racer configs 4-7. Round 1's results
+ * are put back first. See docs/SELECTION-PLAN.md.
+ */
+namespace mk8p::sel {
+    bool On();
+    /* A new player count was picked in the title menu (or a race started): forget everything. */
+    void Reset();
+
+    /*
+     * The page flow is about to switch `self` to state `target` (Page::transition, called from main+`caller`). Returns true
+     * and the transition to run instead when this is the end of a select round that needs another one.
+     */
+    bool OnTransition(u8* self, u8* target, uintptr_t caller, u8*& replaceSelf, u8*& replaceTarget);
+
+    /* After the pad manager updated its blocks (5FC03C): in round 2, blocks 0-3 take No5-No8's. */
+    void AfterPadUpdate(u8* padMgr);
+
+    /* Round 2's pick for extra player s (0..3): {body, tire, glider, character, variant}, or nullptr. */
+    const u32* ExtraPick(s32 s);
+}

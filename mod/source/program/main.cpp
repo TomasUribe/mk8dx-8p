@@ -7,6 +7,7 @@
 #include "sd_log.hpp"
 #include "picks.hpp"
 #include "racers.hpp"
+#include "select.hpp"
 #include "ftrace.hpp"
 #include "hud.hpp"
 #include "share.hpp"
@@ -78,6 +79,7 @@ namespace {
             s32 count = ctx->W[21];
             s32 split = *reinterpret_cast<s32*>(settings + game::SettingsSplitMode);
             config::g_RequestedPlayers = count;
+            sel::Reset();
             if (count > 4 && config::Get().cap4) {
                 /* The game stores w21 and passes it on to PlayerMgr::setup right after this. */
                 ctx->W[21] = 4;
@@ -99,11 +101,22 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(PageTransition) {
         static u64 Callback(u8* self, u8* target) {
             static int s_Count = 0;
-            if (s_Count < 500) {
+            uintptr_t caller = Off(__builtin_return_address(0));
+            if (s_Count < 500 && config::Get().trace) {
                 s_Count++;
-                LOG("page transition %p -> this+%lx from main+%lx", self, target - self, Off(__builtin_return_address(0)));
+                LOG("page transition %p -> this+%lx from main+%lx", self, target - self, caller);
             }
+            u8 *rs = nullptr, *rt = nullptr;
+            if (sel::OnTransition(self, target, caller, rs, rt))
+                return Orig(rs, rt);
             return Orig(self, target);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(PadMgrUpdate) {
+        static void Callback(u8* mgr, u64 a1) {
+            Orig(mgr, a1);
+            sel::AfterPadUpdate(mgr);
         }
     };
 
@@ -772,10 +785,15 @@ namespace {
             ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
+        if (f.sel58) {
+            PageTransition::InstallAtOffset(game::PageTransition.offset);
+            PadMgrUpdate::InstallAtOffset(game::PadMgrUpdate.offset);
+        }
         if (f.trace) {
             TitleSelectOnEvent::InstallAtOffset(game::TitleSelectOnEvent.offset);
             PlayerMgrSetup::InstallAtOffset(game::PlayerMgrSetup.offset);
-            PageTransition::InstallAtOffset(game::PageTransition.offset);
+            if (!f.sel58)
+                PageTransition::InstallAtOffset(game::PageTransition.offset);
             ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
         }
         LOG("ready");
