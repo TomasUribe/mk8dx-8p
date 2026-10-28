@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-10-27 (no hardware): the mod runs in the Eden emulator
+
+- Eden nightly de7e6e01d4 runs the game (v23, firmware 22.5.0 copied locally, NSZ dump converted to NSP) with the mod
+  and the `run22` config; `emu/eden.sh start` / `race 5` / `shot` / `stop` drive it from the keyboard (XTest, only into
+  the Eden window). Everything heavy lives on the Crucial drive; setup and findings in `emu/README.md`.
+- First results (0.9.11, `hardware-runs/emu-20261027-194538`): all 52 code sites match; the 5p menu path works; a
+  5-player Grand Prix with `hud58` **loads and runs** (no load hang here, so the hang of runs 20/20b/20c is hardware- or
+  timing-specific, or came from something the emulator doesn't do), Switch 2 grid 3 + 2 centred, virtual pad for player 5,
+  random picks.
+- Open from the same run: player 5's cell shows no HUD at all (rank, coins, lap), the `hud58` probe shows the extra
+  page's root pane flag staying at 0x10 (hidden) on view 0's probes while the real page's flag is rewritten; the cells
+  beside the centred bottom row show the menu background instead of black. Both can now be iterated on in minutes.
+
 ## 2026-10-27 (no hardware): 0.9.11 HUD pane probe, Switch 2 menu reference
 
 - Reference gathered (TARGET-LAYOUT.md "Menus"): controller screen with 8 slots, one shared character grid with

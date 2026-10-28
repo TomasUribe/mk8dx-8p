@@ -1,44 +1,60 @@
-# Testing the mod in a Switch emulator (plan, 2026-10-27)
+# Testing the mod in the Eden emulator (working since 2026-10-27)
 
-Goal: catch crashes, hangs and logic mistakes (the race-load hang, HUD page creation, menus, layouts, virtual pads) without
-the console. **Not** a substitute for the console where it matters most: the GPU timing behind the freeze / flicker of
-shared views is the real hardware's.
+Goal: catch crashes, hangs and logic mistakes (race load, HUD pages, menus, layouts, virtual pads) without the console.
+**Not** a substitute for the console where it matters most: the GPU timing behind the freeze / flicker of shared views is the
+real hardware's.
 
-## What the machine has
+## Quick start
 
-- Linux (X11), RTX 4060 Laptop GPU (driver 595), 20 threads, 15 GB RAM, `gdb` (x86 only), ImageMagick `import` / `xwd`
-  for screenshots, `zstd`; no `xdotool`, no sudo.
-- Game dump: `/media/tomas/Crucial/Games/ROMS/Switch/Mario Kart 8 Deluxe [NSZ]/` base `[0100152000022000][v0]` (6.77 GB
-  NSZ) and update `[0100152000022800][v1507328]` (4.52 GB NSZ, = v23); keys `~/Desktop/prod.keys`, `title.keys`;
-  firmware dumps `~/switch-update-23/off-card/firmware/22.5.0` and `23.0.1`.
-- No Switch emulator is installed.
+```bash
+emu/eden.sh start configs/run22.txt   # installs the mod + config, starts Eden with the game (about 50 s to the title demo)
+emu/eden.sh race 5                    # title -> multiplayer 5p -> Grand Prix -> race (about 80 s, keys go to the Eden window only)
+emu/eden.sh shot /tmp/a.png           # screenshot of the Eden window (never the whole screen)
+emu/eden.sh log                       # the mod's log from the emulated SD card
+emu/collect-logs.sh yuzu /media/tomas/Crucial/dev/mk8dx-work/emu/xdg/data/eden   # -> hardware-runs/emu-<time>/
+python3 -I tools/analyze_run.py hardware-runs/emu-<time>
+emu/eden.sh stop
+```
 
-## What is needed (one decision, then everything else is local)
+While `race` runs, don't click in other windows: `xtest.py` refuses to send a key unless the Eden window is the active one.
 
-1. **A Switch emulator for Linux** that handles game v23 (a 2026 update: new key revision, firmware 22+). Candidates: Ryubing
-   (Ryujinx continuation) or Eden (yuzu continuation). Their official release pages are not on GitHub (Eden's repo is
-   legally blocked there, Ryujinx's is gone), so pick and download one yourself from the project's own site, ideally
-   into `/media/tomas/Crucial/Games/Emulators/`; the sources I found are unverified SEO pages, so whether a given release
-   supports firmware 22 / 23 and this update is not confirmed (it is the first thing to try).
-2. Whether it loads **NSZ**: if not, the dump has to become an NSP (`pip install nsz`, or a small converter written from
-   `tools/nxextract.py`; ~14 GB on the Crucial drive).
-3. Keys and firmware copied into the emulator's own folders (local copies of your own files).
+## What is installed (all on the work drive, nothing in the repo)
 
-## What I would then do
+Everything lives under `/media/tomas/Crucial/dev/mk8dx-work/emu/` (override with `MK8P_EMU`):
 
-- `emu/install-mod.sh <ryujinx|yuzu> <data dir> [config]`: puts `subsdk9` + `main.npdm` in the emulator's mod folder
-  (`mods/contents/0100152000022000/mk8dx-8p/exefs` for Ryujinx, `load/0100152000022000/mk8dx-8p/exefs` for yuzu / Eden;
-  exlaunch mods are known to run this way) and the config on its virtual SD card (the mod mounts `sd:`).
-- Start the game, drive the menus with keyboard input injected through XTest (no xdotool needed; goes to the focused
-  window, so it only runs while you are away), take screenshots with `import`.
-- `emu/collect-logs.sh <ryujinx|yuzu> <data dir>` copies the log into `hardware-runs/emu-<time>/` and
-  `tools/analyze_run.py` reads it like a hardware run.
-- Players 5-8 use `vpad58` (no controllers); players 1-4 are virtual controllers in the emulator.
+| path | what |
+|---|---|
+| `run/Eden-Linux-de7e6e01d4-amd64-gcc-standard.AppImage` | Eden nightly de7e6e01d4 (2026-10-18), from `nightly.eden-emu.dev` (the project's own site; its GitHub repos are DMCA-blocked, `ryujinx.app`'s servers were unreachable). Runs straight from the drive (FUSE), Vulkan on the RTX 4060 |
+| `env.sh` | sets `XDG_DATA_HOME` / `XDG_CONFIG_HOME` / `XDG_CACHE_HOME` to `xdg/`, so Eden writes nothing in the home folder |
+| `xdg/data/eden/keys/` | copies of `prod.keys` + `title.keys` |
+| `xdg/data/eden/nand/system/Contents/registered/` | firmware 22.5.0 (238 NCAs copied from `~/switch-update-23/off-card/firmware/22.5.0`) |
+| `xdg/data/eden/nand/user/` | the v23 update (installed with *File > Install Files to NAND*; Eden refuses base games there) |
+| `xdg/data/eden/load/0100152000022000/mk8dx-8p/exefs/` | the mod (`subsdk9`, `main.npdm`) from `emu/install-mod.sh yuzu` |
+| `xdg/data/eden/sdmc/mk8dx-8p/` | the emulated SD card: `config.txt`, `log.txt` |
+| `games/mk8dx-base.nsp`, `games/mk8dx-update-v23.nsp` | the NSZ dump converted with `nsz 5.0.0` (`pip install --target run/pylib nsz`; `nsz -V` verified every NCA); the game boots from the base NSP, the update comes from the NAND |
+| `xdg/config/eden/qt-config.ini` | Eden settings; pads 1-4 connected with the same keyboard keys (see below) |
+
+Eden's `eden-cli` crashes inside its loader, so the GUI is used. The nightly shows the game as 4.0.1 (title screen "Ver. 4.0.1",
+log "RomFS: Update (v0.23.0) applied", main build id `158C0C73...` = the mod's target).
+
+## Controls (Eden's keyboard defaults)
+
+C = A, X = B, V = X, Z = Y, Q / E = L / R, M = Plus, N = Minus, arrow keys = d-pad, WASD = left stick. `emu/mirror-pads.py
+<qt-config.ini> 4` (Eden closed) binds pads 2-4 to the same keys, so one key press acts for all four and the character /
+parts / course screens click through. Pads 5-8 stay unconnected: `vpad58` drives those players.
+
+## Findings from the first emulator runs
+
+- The mod loads and **all 52 code sites match** v23; the title demo, menus, 5p selection (the `unlock` / `split4` gates) work.
+- A 5-player Grand Prix loads and runs with the full `run22` config including `hud58` (**no load hang** here), with the Switch 2
+  grid (3 + 2 centred), virtual autopilot pads for player 5, random picks and the hud58 probes logging.
+- Not like the console: the cells next to the centred bottom row show the game's menu background (white / yellow) instead of
+  black, and the log has no frame-pairing problem (the emulator presents differently), so freeze / flicker cannot be judged here.
 
 ## What it can and cannot tell us
 
 | can | cannot |
 |---|---|
-| hangs / crashes in our code and in the game logic they trigger (load hang, HUD pages, page flow with `selprobe`) | frame pairing, freeze / flicker, update rates (real GPU timing) |
+| hangs / crashes in our code and in the game logic they trigger (load, HUD pages, page flow with `selprobe`) | frame pairing, freeze / flicker, update rates (real GPU timing) |
 | layout, grid, divider, menus, picks, virtual pads, HUD page logic, load guard stages | performance, overclock effects |
-| repeat runs in seconds, with a debugger-like loop (our log lines, `gdb` with an emulator GDB stub needs `gdb-multiarch`) | whether the emulator behaves like the console in every detail (UI timing can differ) |
+| repeat runs in about two minutes with the mod's own log (and screenshots) | whether the emulator behaves like the console in every detail (UI timing can differ) |

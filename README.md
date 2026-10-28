@@ -180,6 +180,9 @@ need one if you want to drive them:
 - `randpicks58`: every race players 5–8 get other characters and karts without editing the config.
 - `configs/test8.txt` is these plus the Switch 2 grid, ready to deploy.
 
+The same setups run in the Eden emulator on the PC without any console or controller: `emu/eden.sh start`, `emu/eden.sh race 5`
+(see `emu/README.md`).
+
 Connect a real controller No5.. and that player is driven by it again (Plus on it shifts the frame pairs,
 Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the next game
 start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
