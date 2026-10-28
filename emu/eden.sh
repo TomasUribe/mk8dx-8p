@@ -25,7 +25,7 @@ seen() {      # seen <regex> <seconds>: wait until the log has a matching line a
     return 1
 }
 win() { $X find "Mario Kart" 2>/dev/null || true; }
-key() { $X key "$W" "$@"; }
+key() { for t in 1 2 3 4 5; do [ "$($X focus "$W" 2>/dev/null)" = "active: $W" ] && break; sleep 1; done; $X key "$W" "$@"; }   # refocus first: the guard refuses keys while another window is active
 applet_ok() {   # click OK in the game's controller applet if it is open (OK sits at the bottom right)
     local A g
     A=$(xwininfo -root -tree | grep '"Controller Applet"' | grep -o '0x[0-9a-f]*' | head -1 || true)
@@ -61,7 +61,6 @@ race)
     N="${2:-5}"
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
     grep -q "selprobe=1" "$LOG" || { echo "the config needs the selprobe flag (menu progress is read from its ui: lines)"; exit 1; }
-    $X focus "$W" >/dev/null
     # Keys (Eden defaults): q+e = L+R, c = A, x = B. The menu path, with the waits it needs:
     #   title "Press L+R" -> q e                      (wait for ui: hide page 3, +3 s)
     #   first boot only: "Select a Mii" (ui page 33) -> Right c

@@ -34,6 +34,7 @@ namespace mk8p::hud {
         u8 s_LastExtra[MaxViews] = { 0xFF, 0xFF, 0xFF, 0xFF };
         u32 s_Calls[MaxViews] = {};
         s32 s_ListIndex[MaxViews] = { -1, -1, -1, -1 };
+        bool s_Active[MaxViews] = {};          /* the extra page is in the UI manager's active-page list (race is live) */
         bool s_RealShown[MaxViews] = {};
         bool s_HidReal[MaxViews] = {};
         s32 s_ShowArg[MaxViews] = {};
@@ -101,6 +102,7 @@ namespace mk8p::hud {
             s_ViewObj[v] = nullptr;
             s_ListIndex[v] = -1;
             s_RealShown[v] = false;
+            s_Active[v] = false;
             s_HidReal[v] = false;
             s_ExtraId[v] = 0;
             s_ExtraPage[v] = nullptr;
@@ -287,11 +289,52 @@ namespace mk8p::hud {
         }
         if (realRoot == nullptr || extraRoot == nullptr)
             return false;
+        if (!s_Active[v]) {
+            /*
+             * The game's calc and draw loops walk the UI manager's active-page array (sorted by +0x118) and never see a page
+             * that isn't in it; the scene code adds opened pages by key through 8BD18C(mgr, &key, 1). Done here, on the
+             * first live frame, not at setup: run 20 hung while the race loaded with the extra page in the active set.
+             */
+            s_Active[v] = true;
+            s32 key = static_cast<s32>(s_ExtraId[v]);
+            Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
+            LOG("hud58: player %d's HUD page added to the active pages", v + 5);
+        }
+        /*
+         * The rank part caches its racer and rank when the game runs its init (5139 14, a vtable method) once the race
+         * is set up; the extra page isn't in the list that does it. Run it when player v+1's part has been initialised.
+         */
+        {
+            u8* rr = At<u8*>(real, 0x1F8);
+            u8* re = At<u8*>(extra, 0x1F8);
+            if (rr != nullptr && re != nullptr && At<u8*>(rr, 0x198) != nullptr && At<u8*>(re, 0x198) == nullptr) {
+                Fn<void (*)(u8*)>(game::RankPartInit)(re);
+                /* Its init only shows the part and enters state 1 when the race scene doesn't exist yet (513B20's tail);
+                 * do what that tail does (show the pane, play the in animation, state 1). */
+                if (At<s32>(re, 0x1D8) == 0 && At<u8**>(re, 0x70) != nullptr && *At<u8**>(re, 0x70) != nullptr) {
+                    Fn<void (*)(u8*, s32)>(game::PartSetVisible)(re + 0x30, 1);
+                    re[0xA8] = 1;
+                    Fn<void (*)(f32, u8*, s32)>(game::AnimSetFrame)(1.0f, *At<u8**>(re, 0x70), 0);
+                    At<s32>(re, 0x1D8) = 1;
+                    re[0x1E0] = 0;
+                }
+                LOG("hud58: player %d's rank part initialised (racer %p, rank %d)", v + 5, At<u8*>(re, 0x198), At<s16>(re, 0x1D4));
+            }
+        }
+        {
+            static u32 s_Seen = 0;
+            if (v == 0 && (s_Seen++ % 240) == 0 && s_Seen < 1500) {
+                u8* rr = At<u8*>(real, 0x1F8);
+                u8* re = At<u8*>(extra, 0x1F8);
+                LOG("hud58: rank parts real %p extra %p: kart %d / %d, racer %p / %p, rank %d / %d, last %d / %d, +0x1D8 %d / %d, "
+                    "+0x1E0 %02x / %02x +0x1E1 %02x / %02x", rr, re, At<s32>(rr, 0x1D0), At<s32>(re, 0x1D0),
+                    At<u8*>(rr, 0x198), At<u8*>(re, 0x198), At<s16>(rr, 0x1D4), At<s16>(re, 0x1D4), At<s16>(rr, 0x1D6),
+                    At<s16>(re, 0x1D6), At<s32>(rr, 0x1D8), At<s32>(re, 0x1D8), rr[0x1E0], re[0x1E0], rr[0x1E1], re[0x1E1]);
+            }
+        }
         /* Run 23 (emulator): the extra page's show request (+0xDD) was never consumed, i.e. the game's per-frame
          * page update (724 5F4) doesn't reach it, so its layout never builds or draws. Run it from here. */
         if (config::Get().hudtest) {
-            At<u32>(extra, 0xEC) = At<u32>(real, 0xEC);   // test: the pages differ in this word only
-            Fn<void (*)(u8*, u32)>(game::PageCalc)(extra, 0);   // the game's calc wrapper (8BC504): matrices, then the page update
             if (s_Calls[v] == 1 || s_Calls[v] == 200) {
                 char a[200], b[200];
                 for (s32 k = 0; k < 24; k++) {
@@ -329,17 +372,6 @@ namespace mk8p::hud {
             return false;
         }
         bool realOn = draw && half == 0, extraOn = draw && half == 1;
-        if (config::Get().hudswap) {
-            /* The game's calc / draw loops take whatever page sits in the manager's id table: put the extra page
-             * (kart v+5, parts bound at creation) in the real page's slot on player v+5's frames. */
-            At<u8**>(mgr, 0x30)[game::RaceViewPageId + v] = half == 1 ? extra : real;
-            SetPaneVisible(realRoot, draw);
-            SetPaneVisible(extraRoot, draw);
-            s_HidReal[v] = false;
-            s_LastReal[v] = realRoot[game::PaneFlags];
-            s_LastExtra[v] = extraRoot[game::PaneFlags];
-            return true;
-        }
         if (config::Get().hudtest) {
             realOn = false;
             extraOn = true;

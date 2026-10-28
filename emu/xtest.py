@@ -6,6 +6,7 @@
   emu/xtest.py shotpop <window id> <out.png>       -> same rectangle cut from the screen (popup menus and dialogs show)
   emu/xtest.py focus <window id>                   -> click the window's title area so it becomes active
   emu/xtest.py key <window id> <combo> ...         -> e.g. ctrl+o  Return  Escape  alt+f  Down
+  emu/xtest.py hold <window id> <key> <seconds>    -> hold one key down
   emu/xtest.py type <window id> <text>             -> types text (ASCII)
   emu/xtest.py click <window id> <x> <y> [button]  -> click at x, y relative to the window's top left
 
@@ -121,6 +122,13 @@ def main():
         for combo in sys.argv[3:]:
             m, k = mods(combo)
             press(m + [k])
+    elif cmd == "hold":   # hold a key for N seconds (e.g. c = A: accelerate on every mirrored pad)
+        codes = [keycode(sys.argv[3])]
+        XTST.XTestFakeKeyEvent(DPY, codes[0], 1, 0)
+        X11.XFlush(DPY)
+        time.sleep(float(sys.argv[4]))
+        XTST.XTestFakeKeyEvent(DPY, codes[0], 0, 0)
+        X11.XFlush(DPY)
     elif cmd == "type":
         for ch in sys.argv[3]:
             name = NAMES.get(ch, ch)

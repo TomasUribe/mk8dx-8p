@@ -548,7 +548,7 @@ namespace {
 
     /* hudtest: who runs a RaceView page's per-frame update (the extra page's never ran). One line per (page, caller). */
     HOOK_DEFINE_TRAMPOLINE(PageUpdateProbe) {
-        static void Callback(u8* page) {
+        static void Callback(u8* page, u32 flag) {
             s32 id = *reinterpret_cast<s32*>(page + game::PageId);
             if (id >= 100 && id <= 105) {
                 static u32 seen[8][2] = {};
@@ -558,7 +558,7 @@ namespace {
                     if ((e[0] >> 24) == static_cast<u32>(id) && e[1] == lr) break;
                 }
             }
-            Orig(page);
+            Orig(page, flag);
         }
     };
 
@@ -734,7 +734,7 @@ namespace {
             PageHide::InstallAtOffset(game::PageHide.offset);
         }
         if (f.hudtest)
-            PageUpdateProbe::InstallAtOffset(game::PageUpdate.offset);
+            PageUpdateProbe::InstallAtOffset(game::PageCalc.offset);
         if (f.selprobe)
             UiOpenPageHook::InstallAtOffset(game::UiOpenPage.offset);
         if (f.frametrace) {
