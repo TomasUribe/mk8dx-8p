@@ -5,6 +5,7 @@
 #   emu/eden.sh shot <out.png>   screenshot of the Eden window only
 #   emu/eden.sh log              the mod's log (virtual SD card)
 #   emu/eden.sh stop             close Eden
+#   emu/eden.sh setup            one-time, after emu/setup.sh: mirrored pads + install the update into the virtual NAND
 # Input goes to the Eden window only (xtest.py refuses to send keys while another window is active), so don't click
 # elsewhere while `race` runs. All heavy files live on the work drive: override MK8P_EMU to move it.
 set -euo pipefail
@@ -25,7 +26,7 @@ seen() {      # seen <regex> <seconds>: wait until the log has a matching line a
     return 1
 }
 win() { $X find "Mario Kart" 2>/dev/null || true; }
-key() { for t in 1 2 3 4 5; do [ "$($X focus "$W" 2>/dev/null)" = "active: $W" ] && break; sleep 1; done; $X key "$W" "$@"; }   # refocus first: the guard refuses keys while another window is active
+key() { for t in 1 2 3 4 5 6 7 8; do $X focus "$W" >/dev/null 2>&1; $X key "$W" "$@" 2>/dev/null && return 0; sleep 1; done; echo "could not send $* (Eden never became the active window)"; return 1; }   # the guard refuses keys while another window is active: refocus and retry
 applet_ok() {   # click OK in the game's controller applet if it is open (OK sits at the bottom right)
     local A g
     A=$(xwininfo -root -tree | grep '"Controller Applet"' | grep -o '0x[0-9a-f]*' | head -1 || true)
@@ -47,6 +48,26 @@ start)
     for i in $(seq 1 90); do sleep 2; grep -q "race: KartDirector" "$LOG" 2>/dev/null && break; done
     sleep 8
     echo "Eden is up: window $(win), log $LOG"
+    ;;
+setup)   # one-time after emu/setup.sh: first launch, mirrored pads for players 1-4, update v23 into the virtual NAND
+    "$0" stop || true
+    ( source "$EMU/env.sh"; cd "$EMU"; nohup "$APP" > "$EMU/xdg/eden-stdout.log" 2>&1 & )
+    for i in $(seq 1 40); do sleep 2; [ -n "$($X find 'Eden' 2>/dev/null)" ] && break; done
+    sleep 10
+    "$0" stop
+    python3 "$ROOT/emu/mirror-pads.py" "$EMU/xdg/config/eden/qt-config.ini" 4
+    ( source "$EMU/env.sh"; cd "$EMU"; nohup "$APP" > "$EMU/xdg/eden-stdout.log" 2>&1 & )
+    for i in $(seq 1 40); do sleep 2; W=$($X find "Eden Nightly" 2>/dev/null || true); [ -n "$W" ] && break; done
+    sleep 8
+    key() { for t in 1 2 3 4 5; do [ "$($X focus "$W" 2>/dev/null)" = "active: $W" ] && break; sleep 1; done; $X key "$W" "$@"; }
+    $X focus "$W" >/dev/null; $X click "$W" 21 10; sleep 1; $X click "$W" 108 34; sleep 3   # File > Install Files to NAND
+    D=$(xprop -root _NET_ACTIVE_WINDOW | grep -o '0x[0-9a-f]*')
+    $X key "$D" ctrl+l; $X type "$D" "$EMU/games/mk8dx-update-v23.nsp"; sleep 1; $X key "$D" Return; sleep 25
+    C=$(xprop -root _NET_ACTIVE_WINDOW | grep -o '0x[0-9a-f]*'); $X click "$C" 446 267   # Install
+    for i in $(seq 1 90); do sleep 5; xwininfo -root -tree | grep -q '"Install Results"' && break; done
+    R=$(xwininfo -root -tree | grep '"Install Results"' | grep -o '0x[0-9a-f]*' | head -1); $X focus "$R" >/dev/null; $X key "$R" Return
+    echo "update installed; NAND user dir: $(du -sh "$DATA/nand/user" | cut -f1)"
+    "$0" stop
     ;;
 stop)
     P=$(ps -eo pid,comm | awk '$2=="eden"{print $1}')

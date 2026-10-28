@@ -4,6 +4,16 @@ Goal: catch crashes, hangs and logic mistakes (race load, HUD pages, menus, layo
 **Not** a substitute for the console where it matters most: the GPU timing behind the freeze / flicker of shared views is the
 real hardware's.
 
+## Setting it up from scratch (2026-10-28: rebuilt after the work drive lost its `dev` folder in ~8 minutes)
+
+```bash
+emu/setup.sh          # Eden AppImage (hash-checked), keys + firmware copies, nsz, NSZ -> NSP conversion (about 3 minutes)
+emu/eden.sh setup     # first launch, pads 1-4 mirrored, update v23 installed into the virtual NAND (about 2 minutes)
+```
+
+Only the user's own dump, keys and firmware are needed (paths at the top of `emu/setup.sh`; override with `MK8P_DUMP`, `MK8P_KEYS`,
+`MK8P_FW`, `MK8P_EMU`). The converted NSPs hash to the same values every time (base 398420a7...1a33, update b73b2af8...6437).
+
 ## Quick start
 
 ```bash
