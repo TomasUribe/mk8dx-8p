@@ -95,13 +95,9 @@ namespace mk8p::racers {
                 src.character, s + 5);
         }
         /* sel58: what players 5-8 picked in the second round of the select screens. */
-        if (const u32* sp = sel::ExtraPick(s)) {
-            out.body = sp[0];
-            out.tire = sp[1];
-            out.glider = sp[2];
-            out.character = sp[3];
-            out.variant = static_cast<u16>(sp[4]);
-            from = "the select screen's";
+        if (s32 sc = sel::ExtraCharacter(s); sc >= 0) {
+            out.character = static_cast<u32>(sc);
+            from = "the select screen's character, the rest from";
         }
         /* The config's p5=..p8= picks win over copypicks; fields they leave out keep the value above. */
         if (pick != nullptr) {

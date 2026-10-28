@@ -6,6 +6,7 @@
 #include "game.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
+#include "npad.hpp"
 
 namespace mk8p::sel {
     namespace {
@@ -17,9 +18,6 @@ namespace mk8p::sel {
         constexpr uintptr_t PartsFlowCaller = 0x8BC4A8;    /* the parts flow object starting (target = this+0x1D0) */
         constexpr ptrdiff_t PartsBackTarget = 0x1F8;       /* the same object's state the B button takes back to the character screen (caller 8B4270) */
         constexpr ptrdiff_t CharaFlowTarget = 0x1D0;
-        constexpr ptrdiff_t PadBlock = 0xC40;
-        constexpr ptrdiff_t PadFirst = 0x58;
-        constexpr ptrdiff_t PadStyles = 0x30;
 
         struct Config { u32 body, tire, glider, character; u16 variant, pad; u32 type, extra; };
         static_assert(sizeof(Config) == 0x1C);
@@ -30,7 +28,9 @@ namespace mk8p::sel {
         bool s_Remap = false;
         bool s_CharaUp = false;
         u32 s_Wait = 0;
-        u32 s_Picks[4][5] = {};
+        u32 s_Picks[4] = {};
+        constexpr ptrdiff_t CharaCopy = 0x1FB4;    /* settings: the character words (a copy), 4 x u32 ... */
+        constexpr ptrdiff_t CharaWords = 0x1FC4;   /* ... and the ones the race reads, 4 x u32 */
         bool s_Have[4] = {};
         u8* s_Settings = nullptr;
         constexpr size_t SnapSize = 0x2000;
@@ -102,6 +102,19 @@ namespace mk8p::sel {
         if (s_Round == 1) {
             Snapshot(2);
             Diff("round 2 changed", 1, 2);
+            /* The select screens keep each slot's character in the race settings: settings+0x1FC4 + 4 * slot (a copy at +0x1FB4;
+             * Baby Luigi 0x12 / Baby Daisy 0x14 in the emulator). Take round 2's for players 5-8, put round 1's back. */
+            if (s_Settings != nullptr) {
+                for (s32 s = 0; s < 4; s++) {
+                    u32 ch = *reinterpret_cast<u32*>(s_Snap[2] + CharaWords + 4 * s);
+                    s_Picks[s] = ch;
+                    s_Have[s] = s < config::g_RequestedPlayers - 4 && ch < 100;
+                }
+                std::memcpy(s_Settings + CharaCopy, s_Snap[1] + CharaCopy, CharaWords + 16 - CharaCopy);
+                LOG("sel58: players 5-%d picked characters %u %u %u %u; players 1-4's choices put back (first %u)",
+                    config::g_RequestedPlayers, s_Picks[0], s_Picks[1], s_Picks[2], s_Picks[3],
+                    *reinterpret_cast<u32*>(s_Settings + CharaWords));
+            }
             s_Round = 2;
             s_Remap = false;
             LOG("sel58: round 2 ended");
@@ -124,23 +137,25 @@ namespace mk8p::sel {
         }
     }
 
-    void AfterPadUpdate(u8* mgr) {
-        if (mgr == nullptr)
-            return;
+    u32 PadId(u32 id) {
+        if (s_Round != 1)
+            return id;
         /* Round 2's character screen usually comes up without another controller check (emulator): start the remap a while
-         * after the round began, unless the prompt-closed event did it earlier. */
-        if (s_Round == 1 && !s_Remap && ++s_Wait == 240) {
+         * after the round began (counted in controller reads), unless the prompt-closed event did it earlier. */
+        if (!s_Remap && ++s_Wait == 2000) {
+            u32 st[8];
+            for (u32 i = 0; i < 8; i++)
+                st[i] = nn::hid::GetNpadStyleSet(i).bits;   /* s_Remap is still off: the real answers */
             s_Remap = true;
-            LOG("sel58: pads 5-8 now drive the menu panels (timer)");
+            LOG("sel58: pads 5-8 now drive the menu panels (timer); style sets No1-No8: %x %x %x %x | %x %x %x %x", st[0], st[1],
+                st[2], st[3], st[4], st[5], st[6], st[7]);
         }
-        if (!s_Remap)
-            return;
-        for (s32 i = 0; i < 4; i++)
-            std::memcpy(mgr + i * PadBlock + PadFirst, mgr + (i + 4) * PadBlock + PadFirst, PadBlock - PadFirst);   /* the data starts at +0x58: a full-stride copy overran into the next block's header */
-        u32* st = reinterpret_cast<u32*>(mgr + PadStyles);
-        for (s32 i = 0; i < 4; i++)
-            st[i] = st[i + 4];
+        /* Only a slot whose pad 5-8 exists is remapped; the panels of players that aren't playing keep their real pads, so
+         * the game's check (every one of the four panels needs a connected controller) still passes. */
+        if (s_Remap && id < 4 && nn::hid::GetNpadStyleSet(id + 4).bits != 0)
+            return id + 4;
+        return id;
     }
 
-    const u32* ExtraPick(s32 s) { return (s >= 0 && s < 4 && s_Have[s]) ? s_Picks[s] : nullptr; }
+    s32 ExtraCharacter(s32 s) { return (s >= 0 && s < 4 && s_Have[s]) ? static_cast<s32>(s_Picks[s]) : -1; }
 }

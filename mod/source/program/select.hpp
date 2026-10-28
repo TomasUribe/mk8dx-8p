@@ -28,9 +28,13 @@ namespace mk8p::sel {
     void OnPageShown(s32 id);
     void OnPageHidden(s32 id);
 
-    /* After the pad manager updated its blocks (5FC03C): in round 2, blocks 0-3 take No5-No8's. */
-    void AfterPadUpdate(u8* padMgr);
+    /*
+     * Controller reads (nn::hid::GetNpadStyleSet / GetNpadState): in round 2 the game's reads of controllers No1-No4 are
+     * answered with No5-No8's, so its own pad manager, controller check and menu see players 5-8's pads as the four local
+     * ones. Everything else (this mod's own reads of No5-No8, the handheld id) is untouched.
+     */
+    u32 PadId(u32 id);
 
-    /* Round 2's pick for extra player s (0..3): {body, tire, glider, character, variant}, or nullptr. */
-    const u32* ExtraPick(s32 s);
+    /* Round 2's character for extra player s (0..3), or -1 (kart parts of players 5-8 are not read from the screens yet). */
+    s32 ExtraCharacter(s32 s);
 }

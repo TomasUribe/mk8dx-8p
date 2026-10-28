@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-10-28 (night, no hardware): sel58 round 2 works in the emulator (characters)
+
+- Blocker solved: the pad remap is now done at the controller API (hooks on nn::hid::GetNpadStyleSet / GetNpadState: while round 2 runs,
+  ids 0-3 read as ids 4-7, only for slots whose pad 5-8 is connected so the unused panels keep their real pads). The earlier
+  pad-manager block copy tripped the game's controller check. Remap starts on a 2000-read timer after round 2 begins (the controller
+  prompt event does not fire in round 2).
+- `applet8` flag: the controller prompt of a 5-8 player start is called for up to N players (arg byte 1 = max), the game is handed
+  4. Keeps controllers 5..N connected (the 4-player call drops them; Eden's dialog shows only the requested count). Use with sel58.
+- Emulator proof: pad 5's keys (H = A, U = right, ...) moved player 1's panel, no prompt loop, round 2 ended and the flow went on.
+  Where the screens keep picks: settings+0x1FC4 + 4*slot = character id per slot (copy at +0x1FB4); round 1's values are restored
+  at round 2's end and round 2's characters go to players 5-8 (racers.cpp, `sel::ExtraCharacter`).
+- NOT verified: that player 5 then races as the picked character (the scripted full run timed out; `emu/menu.sh 5 round2`).
+  NOT done: kart parts (body / tire / glider) of players 5-8: the parts screen's storage isn't known (not in the settings diff:
+  look at the racer manager / the parts page's own state), 6-8 players (needs pads 6-8 connected, applet8 does that), console test.
+- Use: configs/sel-test.txt (sel58 + applet8 + the HUD config); NOT in play.txt yet.
+
 ## 2026-10-28 (evening, no hardware): sel58 round 2 state
 
 - Drive was dirty NTFS (dual boot / power loss): `sudo apt install ntfs-3g; sudo ntfsfix -d /dev/nvme0n1p2` fixed the mount, nothing lost.

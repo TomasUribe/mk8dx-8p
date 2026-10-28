@@ -114,11 +114,21 @@ namespace {
         }
     };
 
-    HOOK_DEFINE_TRAMPOLINE(PadMgrUpdate) {
-        static void Callback(u8* mgr, u64 a1) {
-            Orig(mgr, a1);
-            sel::AfterPadUpdate(mgr);
-        }
+    /* sel58: the game's controller reads answered with No5-No8's during round 2 (select.hpp). */
+    HOOK_DEFINE_TRAMPOLINE(NpadStyleSetHook) {
+        static nn::hid::NpadStyleSet Callback(u32 const& id) { return Orig(sel::PadId(id)); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(NpadStateFullHook) {
+        static void Callback(nn::hid::NpadFullKeyState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(NpadStateDualHook) {
+        static void Callback(nn::hid::NpadJoyDualState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(NpadStateLeftHook) {
+        static void Callback(nn::hid::NpadJoyLeftState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(NpadStateRightHook) {
+        static void Callback(nn::hid::NpadJoyRightState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
     };
 
     HOOK_DEFINE_TRAMPOLINE(ShowControllerSupport) {
@@ -135,7 +145,22 @@ namespace {
                     config::g_RequestedPlayers);
                 return 0;
             }
+            /* applet8: ask the applet for up to 8 players (the game asks for 4: min 4, max 4). The applet then keeps controllers
+             * 5-8 connected on close (the 4-player call drops them); the game still gets 4 players back. */
+            auto am = const_cast<u8*>(a);
+            u8 savedMax = a[1];
+            bool wide = config::Get().applet8 && config::g_RequestedPlayers > 4 && savedMax == 4;
+            if (wide)
+                am[1] = static_cast<u8>(config::g_RequestedPlayers > 8 ? 8 : config::g_RequestedPlayers);
             Result rc = Orig(out, arg);
+            if (wide) {
+                am[1] = savedMax;
+                auto ow = reinterpret_cast<u8*>(out);
+                LOG("  -> applet8: called for %d players, got %d back, handing the game 4", config::g_RequestedPlayers,
+                    static_cast<s8>(ow[0]));
+                if (static_cast<s8>(ow[0]) > 4)
+                    ow[0] = 4;
+            }
             auto o = reinterpret_cast<const u8*>(out);
             LOG("  -> rc=0x%x players=%d selected npad=0x%x", rc, static_cast<s8>(o[0]), *reinterpret_cast<const u32*>(o + 4));
             return rc;
@@ -790,7 +815,11 @@ namespace {
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.sel58) {
             PageTransition::InstallAtOffset(game::PageTransition.offset);
-            PadMgrUpdate::InstallAtOffset(game::PadMgrUpdate.offset);
+            NpadStyleSetHook::InstallAtFuncPtr(nn::hid::GetNpadStyleSet);
+            NpadStateFullHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadFullKeyState*, u32 const&)>(nn::hid::GetNpadState));
+            NpadStateDualHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadJoyDualState*, u32 const&)>(nn::hid::GetNpadState));
+            NpadStateLeftHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadJoyLeftState*, u32 const&)>(nn::hid::GetNpadState));
+            NpadStateRightHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadJoyRightState*, u32 const&)>(nn::hid::GetNpadState));
         }
         if (f.trace) {
             TitleSelectOnEvent::InstallAtOffset(game::TitleSelectOnEvent.offset);
