@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-10-28 (evening, no hardware): sel58 round 2 state
+
+- Drive was dirty NTFS (dual boot / power loss): `sudo apt install ntfs-3g; sudo ntfsfix -d /dev/nvme0n1p2` fixed the mount, nothing lost.
+  Turn off Windows Fast Startup and run chkdsk once; device names swap between boots (check `lsblk`).
+- sel58: round 2 reliably starts (parts confirmed -> game's own back transition -> character screen). Log silence in round 2 is
+  just no events, not a hang (the earlier "log stalls" were a misread). Logger spin now sleeps 0.2 ms (svcSleepThread(0) can livelock).
+- BLOCKER: as soon as the pad remap (PadMgr::update 5FC03C: blocks 0-3 := 4-7, styles +0x30) is on, the game's controller check
+  fails for player 1 and reopens the controller prompt in a loop (also with the copy length fixed to 0xC40-0x58, so it isn't the
+  overrun). So the check reads something besides those blocks (the 4 controller objects, or the npad API itself: GetNpadStyleSet
+  / GetNpadState hooks would be the other remap point: return No5..No8's state for ids 0-3 while round 2 runs, in npad.cpp or as
+  hooks). Next try: hook nn::hid::GetNpadState / GetNpadStyleSet instead of the pad manager blocks.
+- Then: read round 2's picks (settings+0x1FB4.. words changed by round 1: 0x1FB4 = ?, 0x1FB8..0x1FC0 = per-player flags?, 0x1FC4..0x1FD0 =
+  per-player character ids, 4 entries) and write them into racer configs 4-7 (racers.cpp already reads sel::ExtraPick).
+
 ## 2026-10-28 (late, no hardware): flicker fix, first selection experiment (paused here)
 
 - **Flicker:** measured with `emu/record.sh` + `tools/flicker.py` (60 fps frame capture, wrong frames / pictures per second per shared

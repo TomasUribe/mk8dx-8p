@@ -10,7 +10,6 @@ drive58
 human58
 items58
 copypicks
-camprobe
 crashlog
 views58
 slow58
@@ -23,7 +22,6 @@ steady58
 vpad58
 randpicks58
 selprobe
-frametrace
 cam58
 block=3
 hide=2

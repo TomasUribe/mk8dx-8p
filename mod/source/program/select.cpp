@@ -28,6 +28,8 @@ namespace mk8p::sel {
         u8* s_Parent = nullptr;        /* the flow object that last switched to its character select state */
         u8* s_ParentTarget = nullptr;
         bool s_Remap = false;
+        bool s_CharaUp = false;
+        u32 s_Wait = 0;
         u32 s_Picks[4][5] = {};
         bool s_Have[4] = {};
         u8* s_Settings = nullptr;
@@ -65,6 +67,7 @@ namespace mk8p::sel {
         s_Round = 0;
         s_Parent = s_ParentTarget = nullptr;
         s_Remap = false;
+        s_CharaUp = false;
         std::memset(s_Have, 0, sizeof(s_Have));
     }
 
@@ -87,6 +90,8 @@ namespace mk8p::sel {
             Snapshot(1);
             Diff("round 1 changed", 0, 1);
             s_Round = 1;
+            s_CharaUp = false;
+            s_Wait = 0;
             s_Remap = false;   /* OnPageShown starts it: the controller check before the character screen needs the real pads 1-4 */
             LOG("sel58: round 2 for players 5-%d: the game's own back transition (flow %p -> this+%lx) to the character select, "
                 "pads 5-8 mapped onto slots 1-4", config::g_RequestedPlayers, self, static_cast<unsigned long>(PartsBackTarget));
@@ -106,16 +111,32 @@ namespace mk8p::sel {
 
     void OnPageShown(s32 id) {
         if (s_Round == 1 && !s_Remap && (id == 45 || id == 46)) {
+            s_CharaUp = true;
+        }
+    }
+
+    /* The game's controller check runs just after the character screen is shown and opens the "Unlock" page (11) while
+     * the pads are assigned; with the pads remapped it failed for player 1 and looped. Remap once that page is hidden. */
+    void OnPageHidden(s32 id) {
+        if (s_Round == 1 && s_CharaUp && !s_Remap && id == 11) {
             s_Remap = true;
-            LOG("sel58: character screen up (page %d): pads 5-8 now drive the menu panels", id);
+            LOG("sel58: controller prompt closed: pads 5-8 now drive the menu panels");
         }
     }
 
     void AfterPadUpdate(u8* mgr) {
-        if (!s_Remap || mgr == nullptr)
+        if (mgr == nullptr)
+            return;
+        /* Round 2's character screen usually comes up without another controller check (emulator): start the remap a while
+         * after the round began, unless the prompt-closed event did it earlier. */
+        if (s_Round == 1 && !s_Remap && ++s_Wait == 240) {
+            s_Remap = true;
+            LOG("sel58: pads 5-8 now drive the menu panels (timer)");
+        }
+        if (!s_Remap)
             return;
         for (s32 i = 0; i < 4; i++)
-            std::memcpy(mgr + i * PadBlock + PadFirst, mgr + (i + 4) * PadBlock + PadFirst, PadBlock);
+            std::memcpy(mgr + i * PadBlock + PadFirst, mgr + (i + 4) * PadBlock + PadFirst, PadBlock - PadFirst);   /* the data starts at +0x58: a full-stride copy overran into the next block's header */
         u32* st = reinterpret_cast<u32*>(mgr + PadStyles);
         for (s32 i = 0; i < 4; i++)
             st[i] = st[i + 4];

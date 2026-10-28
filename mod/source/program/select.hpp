@@ -26,6 +26,7 @@ namespace mk8p::sel {
 
     /* A UI page was shown: in round 2 the pad remap starts when the character screen is up (not during the controller check before it). */
     void OnPageShown(s32 id);
+    void OnPageHidden(s32 id);
 
     /* After the pad manager updated its blocks (5FC03C): in round 2, blocks 0-3 take No5-No8's. */
     void AfterPadUpdate(u8* padMgr);

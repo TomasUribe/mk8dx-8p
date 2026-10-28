@@ -586,6 +586,7 @@ namespace {
                 LOG("ui: hide page %d (%s) arg %d", id, UiPageName(id, nm), arg);
             }
             hud::OnHide(page, arg);
+            sel::OnPageHidden(*reinterpret_cast<s32*>(page + game::PageId));
         }
     };
 

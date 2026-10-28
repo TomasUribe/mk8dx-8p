@@ -21,7 +21,10 @@ namespace mk8p::sdlog {
         std::atomic_flag s_Lock = ATOMIC_FLAG_INIT;
 
         struct Guard {
-            Guard()  { while (s_Lock.test_and_set(std::memory_order_acquire)) svcSleepThread(0); }
+            /* Sleep 0.2 ms a round: svcSleepThread(0) only yields to threads of the same priority, and a log writer held up on the SD
+             * card (or preempted) at a lower priority than a spinning logger never ran (emulator, 2026-10-28: the game hung with the
+             * log stopped in the middle of a menu transition). */
+            Guard()  { while (s_Lock.test_and_set(std::memory_order_acquire)) svcSleepThread(200000); }
             ~Guard() { s_Lock.clear(std::memory_order_release); }
         };
 
