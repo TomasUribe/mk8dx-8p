@@ -231,7 +231,8 @@ namespace mk8p::hud {
         if (v < 0)
             return;
         s_Creating = -1;
-        At<s32>(page, game::PageKind) = s_SavedKind;
+        if (!config::Get().hudtest)   /* hudtest: keep the RaceView kind, the page's draw check may read it */
+            At<s32>(page, game::PageKind) = s_SavedKind;
         u8* obj = At<u8*>(page, game::PageViewObj);
         LOG("hud58: player %d's HUD built (view object %p, expected %p, kart %d, kind restored to %d)", v + 5, obj,
             s_ViewObj[v], obj != nullptr ? At<s32>(obj, game::ViewObjKart) : -1, s_SavedKind);
@@ -286,19 +287,36 @@ namespace mk8p::hud {
         }
         if (realRoot == nullptr || extraRoot == nullptr)
             return false;
+        /* Run 23 (emulator): the extra page's show request (+0xDD) was never consumed, i.e. the game's per-frame
+         * page update (724 5F4) doesn't reach it, so its layout never builds or draws. Run it from here. */
+        if (config::Get().hudtest) {
+            At<u32>(extra, 0xEC) = At<u32>(real, 0xEC);   // test: the pages differ in this word only
+            Fn<void (*)(u8*, u32)>(game::PageCalc)(extra, 0);   // the game's calc wrapper (8BC504): matrices, then the page update
+            if (s_Calls[v] == 1 || s_Calls[v] == 200) {
+                char a[200], b[200];
+                for (s32 k = 0; k < 24; k++) {
+                    snprintf(a + k * 2, 3, "%02x", real[0xD8 + k]);
+                    snprintf(b + k * 2, 3, "%02x", extra[0xD8 + k]);
+                }
+                LOG("hud58: page bytes +0xD8..+0xEF real %s extra %s", a, b);
+            }
+        }
         /*
          * Probe (run 22+): does the game rewrite a root pane's visible flag between our writes (then the pane
          * approach needs a later hook), and what do the panes look like? A line every 30th call while the
          * view is on its kart camera, the first 24 times.
          */
-        if (s_RealShown[v] && active && (s_Calls[v]++ % 30) == 0 && s_Calls[v] / 30 < 24) {
+        if (s_RealShown[v] && active && (s_Calls[v]++ % 31) == 0 && s_Calls[v] / 31 < 24) {
             f32* tr = reinterpret_cast<f32*>(realRoot + game::PaneTranslate);
             f32* te = reinterpret_cast<f32*>(extraRoot + game::PaneTranslate);
             LOG("hud58: view %d probe %u: flags seen real %02x (left %02x) extra %02x (left %02x); translate real "
-                "(%d,%d) extra (%d,%d); state real %02x %02x %02x extra %02x %02x %02x", v, s_Calls[v] - 1,
+                "(%d,%d) extra (%d,%d); state real %02x %02x %02x extra %02x %02x %02x; draw table %02x / %02x; layout flags "
+                "%02x %02x / %02x %02x", v, s_Calls[v] - 1,
                 realRoot[game::PaneFlags], s_LastReal[v], extraRoot[game::PaneFlags], s_LastExtra[v],
                 static_cast<s32>(tr[0]), static_cast<s32>(tr[1]), static_cast<s32>(te[0]), static_cast<s32>(te[1]),
-                real[0xDD], real[0xDE], real[0xE7], extra[0xDD], extra[0xDE], extra[0xE7]);
+                real[0xDD], real[0xDE], real[0xE7], extra[0xDD], extra[0xDE], extra[0xE7],
+                *DrawTable(mgr, game::RaceViewPageId + v), *DrawTable(mgr, s_ExtraId[v]),
+                At<u8*>(real, 0x60)[0xF1], At<u8*>(real, 0x60)[0xF0], At<u8*>(extra, 0x60)[0xF1], At<u8*>(extra, 0x60)[0xF0]);
         }
         if (!s_RealShown[v] || !active) {
             /* Not racing on the kart camera (intro, goal) or hidden by the game: player v+1's HUD as the game has
@@ -311,6 +329,21 @@ namespace mk8p::hud {
             return false;
         }
         bool realOn = draw && half == 0, extraOn = draw && half == 1;
+        if (config::Get().hudswap) {
+            /* The game's calc / draw loops take whatever page sits in the manager's id table: put the extra page
+             * (kart v+5, parts bound at creation) in the real page's slot on player v+5's frames. */
+            At<u8**>(mgr, 0x30)[game::RaceViewPageId + v] = half == 1 ? extra : real;
+            SetPaneVisible(realRoot, draw);
+            SetPaneVisible(extraRoot, draw);
+            s_HidReal[v] = false;
+            s_LastReal[v] = realRoot[game::PaneFlags];
+            s_LastExtra[v] = extraRoot[game::PaneFlags];
+            return true;
+        }
+        if (config::Get().hudtest) {
+            realOn = false;
+            extraOn = true;
+        }
         SetPaneVisible(realRoot, realOn);
         s_HidReal[v] = !realOn;
         SetPaneVisible(extraRoot, extraOn);

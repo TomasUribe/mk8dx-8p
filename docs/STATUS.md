@@ -9,6 +9,12 @@
   5-player Grand Prix with `hud58` **loads and runs** (no load hang here, so the hang of runs 20/20b/20c is hardware- or
   timing-specific, or came from something the emulator doesn't do), Switch 2 grid 3 + 2 centred, virtual pad for player 5,
   random picks.
+- HUD experiments in the emulator (0.9.12, flags `hudtest` / `hudswap`, default off): the extra page is never updated by the
+  game's loop (main+8BC504 calls the page update for ids 101-105, not 100); calling it ourselves (`PageUpdate` 7245F4,
+  `PageCalc` 8BC504) consumes its state but it still doesn't draw. The HUD parts cache their racer (rank part +0x198 / +0x1D4),
+  so re-pointing the kart index (+0x1D0) doesn't change what they show. `hudswap` now puts the extra page in the real
+  page's manager slot (mgr+0x30[0x65+v]) on player v+5's frames: a HUD draws in P5's cell, but its numbers equal P1's
+  (not yet shown to be P5's). Unfinished: teardown while swapped is not handled.
 - Open from the same run: player 5's cell shows no HUD at all (rank, coins, lap), the `hud58` probe shows the extra
   page's root pane flag staying at 0x10 (hidden) on view 0's probes while the real page's flag is rewritten; the cells
   beside the centred bottom row show the menu background instead of black. Both can now be iterated on in minutes.

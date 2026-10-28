@@ -14,7 +14,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.9.11"
+#define MK8P_VERSION "0.9.12"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -546,6 +546,22 @@ namespace {
         }
     };
 
+    /* hudtest: who runs a RaceView page's per-frame update (the extra page's never ran). One line per (page, caller). */
+    HOOK_DEFINE_TRAMPOLINE(PageUpdateProbe) {
+        static void Callback(u8* page) {
+            s32 id = *reinterpret_cast<s32*>(page + game::PageId);
+            if (id >= 100 && id <= 105) {
+                static u32 seen[8][2] = {};
+                u32 lr = static_cast<u32>(reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - Base());
+                for (auto& e : seen) {
+                    if (e[0] == 0) { e[0] = (static_cast<u32>(id) << 24) | 1u; e[1] = lr; LOG("ui: update page %d from main+%x (first call)", id, lr); break; }
+                    if ((e[0] >> 24) == static_cast<u32>(id) && e[1] == lr) break;
+                }
+            }
+            Orig(page);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageHide) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -656,11 +672,11 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
             "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d grid58=%d steady58=%d vpad58=%d vmirror58=%d randpicks58=%d selprobe=%d",
+            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d grid58=%d steady58=%d vpad58=%d vmirror58=%d randpicks58=%d selprobe=%d hudtest=%d hudswap=%d",
             logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
             f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
             f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58, f.grid58, f.steady58, f.vpad58, f.vmirror58, f.randpicks58, f.selprobe);
+            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58, f.grid58, f.steady58, f.vpad58, f.vmirror58, f.randpicks58, f.selprobe, f.hudtest, f.hudswap);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -717,6 +733,8 @@ namespace {
             PageShow::InstallAtOffset(game::PageShow.offset);
             PageHide::InstallAtOffset(game::PageHide.offset);
         }
+        if (f.hudtest)
+            PageUpdateProbe::InstallAtOffset(game::PageUpdate.offset);
         if (f.selprobe)
             UiOpenPageHook::InstallAtOffset(game::UiOpenPage.offset);
         if (f.frametrace) {

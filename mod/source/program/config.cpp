@@ -55,6 +55,8 @@ namespace mk8p::config {
             else if (tok == "views58") s_Flags.views58 = true;
             else if (tok == "bind58") s_Flags.bind58 = true;
             else if (tok == "hudalt") s_Flags.hudalt = true;
+            else if (tok == "hudtest") s_Flags.hudtest = true;
+            else if (tok == "hudswap") s_Flags.hudswap = true;
             else if (tok == "slow58") s_Flags.slow58 = true;
             else if (tok == "phase58") s_Flags.phase58 = true;
             else if (tok == "ahead58") s_Flags.ahead58 = true;

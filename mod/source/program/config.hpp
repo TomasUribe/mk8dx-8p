@@ -42,6 +42,8 @@ namespace mk8p::config {
         bool ahead58 = false;  /* views58 applies the next pair's camera one frame early (on the uncaptured frame) */
         bool target58 = false; /* the shared views' target kart follows the half too (course visibility, HUD data) */
         bool noclip58 = false; /* shared quarters ignore course clip areas (run 13: track pieces hidden for player 5) */
+        bool hudtest = false;  /* experiment: hud58 shows only player v+5's HUD pane (does the extra page draw at all?) */
+        bool hudswap = false;  /* experiment: the real HUD page shows player v+5 on right-half frames (view object kart flips) */
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
         bool blank58 = false;  /* views58 + slow58: shared views draw only on the second frame of each pair (Minus switches it) */
         bool grid58 = false;   /* 5-8 players: Switch 2's grids (3x2 for 5-6, 4x2 for 7-8) instead of split quarters */

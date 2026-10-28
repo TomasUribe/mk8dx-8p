@@ -15,6 +15,15 @@ LOG="$DATA/sdmc/mk8dx-8p/log.txt"
 APP="$EMU/run/Eden-Linux-de7e6e01d4-amd64-gcc-standard.AppImage"
 X="python3 $ROOT/emu/xtest.py"
 
+waitlog() {   # waitlog <regex> <seconds>: wait for a new matching line in the mod log
+    local n; n=$(grep -c "$1" "$LOG" 2>/dev/null || true)
+    for i in $(seq 1 "$2"); do [ "$(grep -c "$1" "$LOG" 2>/dev/null || true)" -gt "$n" ] && return 0; sleep 1; done
+    return 1
+}
+seen() {      # seen <regex> <seconds>: wait until the log has a matching line at all
+    for i in $(seq 1 "$2"); do grep -q "$1" "$LOG" 2>/dev/null && return 0; sleep 1; done
+    return 1
+}
 win() { $X find "Mario Kart" 2>/dev/null || true; }
 key() { $X key "$W" "$@"; }
 applet_ok() {   # click OK in the game's controller applet if it is open (OK sits at the bottom right)
@@ -34,7 +43,9 @@ start)
     rm -f "$LOG"
     ( source "$EMU/env.sh"; cd "$EMU"; nohup "$APP" "$EMU/games/mk8dx-base.nsp" > "$EMU/xdg/eden-stdout.log" 2>&1 & )
     for i in $(seq 1 60); do sleep 2; [ -n "$(win)" ] && break; done
-    sleep 40   # the game needs this long to reach the title demo
+    # the title demo is a race: wait for the mod to log it (first boots after a change compile shaders and take longer)
+    for i in $(seq 1 90); do sleep 2; grep -q "race: KartDirector" "$LOG" 2>/dev/null && break; done
+    sleep 8
     echo "Eden is up: window $(win), log $LOG"
     ;;
 stop)
@@ -49,20 +60,33 @@ stop)
 race)
     N="${2:-5}"
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
+    grep -q "selprobe=1" "$LOG" || { echo "the config needs the selprobe flag (menu progress is read from its ui: lines)"; exit 1; }
     $X focus "$W" >/dev/null
-    key q e; sleep 4                                  # title: press L+R
-    key Right; sleep 1; key c; sleep 4                # Mii: second one
-    key Down; sleep 1                                 # Multiplayer
-    for i in $(seq 3 "$N"); do key Right; sleep 0.6; done   # 2p .. 8p
-    key c; sleep 4                                    # confirm the count
-    key Down; sleep 1; key c; sleep 5                 # VS Race
+    # Keys (Eden defaults): q+e = L+R, c = A, x = B. The menu path, with the waits it needs:
+    #   title "Press L+R" -> q e                      (wait for ui: hide page 3, +3 s)
+    #   first boot only: "Select a Mii" (ui page 33) -> Right c
+    #   main menu: Down (Multiplayer), Right x (N-2) (2p..8p), c
+    #   mode list: Down (VS Race), c
+    #   then c every ~4 s: characters, parts, course, "Start Race?" (all four mirrored pads confirm together)
+    seen 'hide page 3 ' 150 || { echo "no title screen"; exit 1; }   # DebugViewer hides when the "Press L+R" title is up
+    for i in $(seq 1 12); do                                            # L+R until the main menu (ui page 35 Record) is up
+        key q e
+        seen 'show page 35 ' 5 && break
+        if seen 'show page 33 ' 1; then key Right; sleep 1; key c; fi   # first boot only: "Select a Mii" (ui page 33)
+        [ "$i" = 12 ] && { echo "no main menu"; exit 1; }
+    done
+    sleep 7                                                             # the menu ignores input while it fades in
+    key Down; sleep 1.5
+    for i in $(seq 3 "$N"); do key Right; sleep 0.5; done   # 2p .. 8p
+    key c; waitlog 'show page 36 ' 15 || true; sleep 3
+    key Down; sleep 1; key c; sleep 4
     applet_ok || true
-    for i in $(seq 1 14); do                          # characters, parts, rules, course: A on all four mirrored pads
+    for i in $(seq 1 16); do
         key c; sleep 4
         applet_ok || true
         if grep -q "menu asked for $N players" "$LOG" 2>/dev/null; then break; fi
     done
-    echo "race requested; give it ~90 s to load (grep 'menu asked for' $LOG)"
+    echo "race requested; give it ~60 s to load (grep 'menu asked for' $LOG)"
     ;;
 shot)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }

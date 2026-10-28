@@ -253,6 +253,8 @@ namespace mk8p::game {
     constexpr Site ViewSlot             { "viewSlot(view)",           0x86EB84, 0xF81E0FF3 };
     constexpr Site PageShow             { "UiPage::show",             0x724464, 0x39C37408 };
     constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
+    constexpr Site PageCalc             { "UiPage::calc",             0x8BC504, 0xD10283FF };
+    constexpr Site PageUpdate           { "UiPage::update",           0x7245F4, 0xD10103FF };
     constexpr Site UiOpenPage           { "UiScene::openPage",        0x8B3CB0, 0xF81D0FF5 };
     constexpr Site UiPageRegistry       { "ui::pageRegistry()",       0x8BCC5C, 0xD0005248 };
     constexpr Site UiManager            { "ui::manager()",            0x8BDC8C, 0xB0005248 };
@@ -313,7 +315,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, UiOpenPage, UiPageRegistry,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiOpenPage, UiPageRegistry,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 
