@@ -1,7 +1,6 @@
 # test setup with only the controllers at hand (0.9.8): pick 5-8 players in the menu; players without a
 # controller (5 and up) are driven by a virtual autopilot pad, players 5-8 get random characters and karts,
-# Switch 2 grid layout, no player 5-8 HUD yet (add hud58 to try it; the load guard switches it off again if a
-# race load hangs). Controllers 1-4 are the real players; connect No5.. to drive those yourself.
+# Switch 2 grid layout, with the player 5-8 HUD (hud58; the load guard switches it off if a race load hangs). Controllers 1-4 are the real players; connect No5.. to drive those yourself.
 unlock
 split4
 trace
@@ -24,3 +23,5 @@ steady58
 grid58
 vpad58
 randpicks58
+hud58
+cam58

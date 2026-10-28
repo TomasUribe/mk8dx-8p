@@ -1,5 +1,23 @@
 # Status log (newest first)
 
+## 2026-10-28 (no hardware): player 5-8 HUDs work in the emulator, 8 players load
+
+- **HUD for players 5-8 (0.9.12, `hud58`):** the extra RaceView page was never updated or drawn because it wasn't in the UI
+  manager's active-page array (the game's calc / draw loop 8BD990 walks it, entries added by 8BD18C). It is now added on the first
+  live race frame (not at setup: run 20 hung while loading with the page active), and its rank part is initialised once player
+  v+1's is (513914). Result in the emulator: each extra player's cell shows its own rank, coins and lap (5-8 players, 4x2 grid with
+  eight HUDs). Item box, coin/lap and rank for players 5-8 are the game's own parts bound to their kart.
+- **8 players:** a race with 8 human-style karts crashes the game at its start (a loop over the karts, 0xAA16C, calls a method of
+  a bad object at the 8th iteration; reproduced with kart 7 and with kart 8, with and without hud58). At most 3 extra players
+  get human-style karts now (`drive::MaxHuman`); with 8 players player 8's cell follows kart 7 as an AI kart through an active camera
+  (`cam58`), its HUD bound to kart 7. 5, 6, 7 players unaffected.
+- Emulator tooling: `emu/setup.sh` (rebuild from the user's dump / keys / firmware), `emu/eden.sh` (start, race N, keys, shot, stop,
+  setup), `emu/bracket.sh <config> <n>...` (crash / ok per player count), window activation without clicks.
+- The Crucial drive lost its whole `dev/` folder after an unclean shutdown (2026-10-28 00:03) and it was rebuilt; keep the repo
+  committed and the heavy files reproducible (`emu/setup.sh`).
+- Known in the emulator: players 5 and 6's cells sometimes show player 1 and 2's 3D picture (the shared-view pairing, the console's
+  real timing decides this); HUD colours of players 5-8 repeat players 1-4's (the Switch 2 uses pink / blue / purple / orange).
+
 ## 2026-10-27 (no hardware): the mod runs in the Eden emulator
 
 - Eden nightly de7e6e01d4 runs the game (v23, firmware 22.5.0 copied locally, NSZ dump converted to NSP) with the mod

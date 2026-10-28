@@ -18,8 +18,11 @@ noclip58
 grid58
 steady58
 crashlog
-# a HUD for players 5-8 (0.9.0, not yet proven on hardware): add
-# hud58
+# 0.9.12: a HUD for players 5-8 (proven in the Eden emulator, not yet on hardware; if a race load ever hangs the load guard switches
+# it off on the next start) and an active camera for the AI-driven eighth cell (8 players: players 5-7 are controllable, player 8
+# follows an AI kart, see README "Limits")
+hud58
+cam58
 # players 5-8 pick in this file (README "Picks"), e.g.:
 # p5=yoshi
 # p6=funkykong/prancer/roller/mktvparafoil

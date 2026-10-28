@@ -169,6 +169,13 @@ tools/ghidra/decompile.sh <ghidra dir> <jdk dir> <project dir> mk8dx_v23 out.c 1
 GPL-2.0 (inherited from exlaunch). Mario Kart is a trademark of Nintendo. This
 project isn't affiliated with or endorsed by Nintendo.
 
+## Limits
+
+- 8 players: players 1-7 are controllable; player 8's cell follows an AI-driven kart (the game crashes at the start of a race with
+  8 human-style karts).
+- Players 5-8's HUD colours repeat players 1-4's; the Switch 2 uses pink, blue, purple and orange.
+- Characters and karts of players 5-8 come from the config (`p5=...`) or are random (`randpicks58`); there is no in-game selection yet.
+
 ## Testing 5-8 players with the controllers at hand
 
 Players 1–4 are normal local players and need real controllers (the game's own rule). Players 5–8 only
