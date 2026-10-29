@@ -101,12 +101,12 @@ namespace mk8p::racers {
         }
         /* The config's p5=..p8= picks win over copypicks; fields they leave out keep the value above. */
         if (pick != nullptr) {
-            if (pick->character >= 0) out.character = static_cast<u32>(pick->character);
+            if (pick->character >= 0 && sel::ExtraCharacter(s) < 0) out.character = static_cast<u32>(pick->character);   /* the select screen's character wins */
             if (pick->variant >= 0) out.variant = static_cast<u16>(pick->variant);
             if (pick->body >= 0) out.body = static_cast<u32>(pick->body);
             if (pick->tire >= 0) out.tire = static_cast<u32>(pick->tire);
             if (pick->glider >= 0) out.glider = static_cast<u32>(pick->glider);
-            from = "the config's";
+            from = sel::ExtraCharacter(s) >= 0 ? "the select screen's character, the rest from the config's" : "the config's";
         }
         if (s_Logged++ < 24)
             LOG("racer %d (player %d, %s): %s picks: char %d variant %d body %d tire %d glider %d (was char %d)", slot,

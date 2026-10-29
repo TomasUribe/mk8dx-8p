@@ -11,7 +11,8 @@
 - Emulator proof: pad 5's keys (H = A, U = right, ...) moved player 1's panel, no prompt loop, round 2 ended and the flow went on.
   Where the screens keep picks: settings+0x1FC4 + 4*slot = character id per slot (copy at +0x1FB4); round 1's values are restored
   at round 2's end and round 2's characters go to players 5-8 (racers.cpp, `sel::ExtraCharacter`).
-- NOT verified: that player 5 then races as the picked character (the scripted full run timed out; `emu/menu.sh 5 round2`).
+- VERIFIED (later run, `emu/menu.sh 5 round2`): round 2's character reaches the race for player 5 (log: `the select screen's character, the rest from the config's`; the select screen wins over randpicks58) and players 1-4 keep round 1's. Race picture shows a DK-like driver in the P1 and P5 cells (ids: P1 21, P5 14), not cross-checked against the id table.
+- (earlier note, superseded) NOT verified: that player 5 then races as the picked character (the scripted full run timed out; `emu/menu.sh 5 round2`).
   NOT done: kart parts (body / tire / glider) of players 5-8: the parts screen's storage isn't known (not in the settings diff:
   look at the racer manager / the parts page's own state), 6-8 players (needs pads 6-8 connected, applet8 does that), console test.
 - Use: configs/sel-test.txt (sel58 + applet8 + the HUD config); NOT in play.txt yet.
