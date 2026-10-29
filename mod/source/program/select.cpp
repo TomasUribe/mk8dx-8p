@@ -177,6 +177,8 @@ namespace mk8p::sel {
         }
     }
 
+    bool InRound2() { return s_Round == 1; }
+
     u32 PadId(u32 id) {
         if (s_Round != 1)
             return id;

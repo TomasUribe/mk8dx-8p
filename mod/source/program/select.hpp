@@ -34,6 +34,8 @@ namespace mk8p::sel {
      * ones. Everything else (this mod's own reads of No5-No8, the handheld id) is untouched.
      */
     u32 PadId(u32 id);
+    /* Round 2 is on: the select screens show players 5-8 (panel colours / labels). */
+    bool InRound2();
 
     /* Round 2's picks for extra player s (0..3): {body, tire, glider, character}, or nullptr. */
     const u32* ExtraPick(s32 s);

@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-10-29 (night): Ghidra is back; the select-panel colour is not where I looked
+
+- Ghidra 12.1.4 + JDK 21 reinstalled on the Crucial drive (`dev/ghidra_12.1.4_PUBLIC`, `dev/jdk-21.0.12+8`, project `mk8dx-work/ghidra-proj`
+  = `mk8dx_v23`, decompile with `tools/ghidra/decompile.sh`; ELF made by `tools/nso2elf.py`). Downloads in `dev/dl` can be deleted.
+- Found: `PlayerColorChange` is bound in 47DCE4 (a ranking-row part: P_RankingIconChara_00, T_PlayerName_00, T_Point_00) and 520FC8
+  (a record row), so it is NOT the character select panel colour. `43CE4C` (hooked as PanelColor, inert for now) sets frame player+1
+  on a player-marker part of other screens, not the CharaM2 panels: in round 2 it never fired.
+- The panel colours of CharaM2 / PartsM2 come from somewhere else (the page's own layout animation, probably frame = panel index
+  set in the page's per-frame / setup code: look at the factories 40937C / 40A538 and the 4BE8D0 / 4BFDD0 panel functions, in
+  charapanel.c). Next probe: log every 8AD3C4 / 8AD300 call between "round 2 for" and the first input in round 2 to see which
+  one gets values 0..3 per panel, then add 4 in round 2.
+- Honest state: players 5-8 pick character + kart and it reaches the race, but the screens don't label or colour them as players 5-8.
+
 ## 2026-10-29 (late): what the player 5-8 selector looks like, and why it is not the Switch 2 design yet
 
 - Today round 2 re-runs the game's own 4-panel screens (CharaM2 / PartsM2, panels yellow / cyan / red / green): the panels show

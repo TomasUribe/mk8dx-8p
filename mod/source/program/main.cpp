@@ -617,10 +617,24 @@ namespace {
                 if (!seen && s_N < 160) {
                     s_Seen[s_N][0] = lr; s_Seen[s_N][1] = fb; s_Seen[s_N][2] = static_cast<u32>(idx);
                     s_N++;
-                    LOG("anim: setFrame %d.%02d idx %d holder %p from main+%x", static_cast<s32>(frame), static_cast<s32>(frame * 100.0f) % 100, idx, holder, lr);
+                    LOG("anim: frame %d.%02d idx %d holder %p from main+%x", static_cast<s32>(frame), static_cast<s32>(frame * 100.0f) % 100, idx, holder, lr);
                 }
             }
             Orig(frame, holder, idx);
+        }
+    };
+
+    /* sel58: a select-screen panel is told its player (0..3): its colour animation frame is player + 1 (43CE4C). In round 2 the
+     * panels stand for players 5-8: colour frames 5..8 (pink, blue, purple, orange on the Switch 2 screens) if the animation has them. */
+    HOOK_DEFINE_TRAMPOLINE(PanelColorHook) {
+        static void Callback(u8* part, s32 player) {
+            if (sel::InRound2() && player >= 0 && player < 4) {
+                static s32 s_Logged = 0;
+                if (s_Logged++ < 12)
+                    LOG("sel58: panel %p player %d shown as player %d (colour frame %d)", part, player, player + 4, player + 5);
+                player += 4;
+            }
+            Orig(part, player);
         }
     };
 
@@ -836,7 +850,7 @@ namespace {
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.sel58) {
-            AnimSetFrameProbe::InstallAtOffset(game::AnimSetFrame.offset);
+            PanelColorHook::InstallAtOffset(game::PanelColor.offset);
             PageTransition::InstallAtOffset(game::PageTransition.offset);
             NpadStyleSetHook::InstallAtFuncPtr(nn::hid::GetNpadStyleSet);
             NpadStateFullHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadFullKeyState*, u32 const&)>(nn::hid::GetNpadState));
