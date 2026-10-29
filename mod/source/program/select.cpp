@@ -28,18 +28,51 @@ namespace mk8p::sel {
         bool s_Remap = false;
         bool s_CharaUp = false;
         u32 s_Wait = 0;
-        u32 s_Picks[4] = {};
-        constexpr ptrdiff_t CharaCopy = 0x1FB4;    /* settings: the character words (a copy), 4 x u32 ... */
-        constexpr ptrdiff_t CharaWords = 0x1FC4;   /* ... and the ones the race reads, 4 x u32 */
+        u32 s_Picks[4][4] = {};   /* per extra player: body, tire, glider, character */
+        /*
+         * The select screens keep each slot's picks in the race settings, four u32 per kind, one per slot (emulator, round 1 diffs):
+         * +0x1FB4 a copy of the characters, +0x1FC4 characters, +0x1FD4 bodies, +0x1FE4 tires, +0x1FF4 gliders. The four local
+         * Player objects mirror them (+0x20C body, +0x214 tire, +0x218 glider, +0x21C character).
+         */
+        constexpr ptrdiff_t PickCopy = 0x1FB4;
+        constexpr ptrdiff_t PickChara = 0x1FC4, PickBody = 0x1FD4, PickTire = 0x1FE4, PickGlider = 0x1FF4;
+        constexpr size_t PickSpan = 0x1FF4 + 16 - 0x1FB4;
         bool s_Have[4] = {};
         u8* s_Settings = nullptr;
-        constexpr size_t SnapSize = 0x2000;
+        constexpr size_t SnapSize = 0x2100;
         u8 s_Snap[3][SnapSize];
+        constexpr size_t PlSize = 0x2B0;
+        u8 s_PlSnap[3][4][PlSize];   /* sel58 probe: the 4 local Player objects (parts may live there) */
+
 
         /* sel58 probe: which words of the race settings object a select round changed. */
+        u8* PlayerObj(s32 k) {
+            u8* mgr = reinterpret_cast<u8* (*)()>(exl::util::modules::GetTargetStart() + game::GetPlayerMgr)();
+            if (mgr == nullptr)
+                return nullptr;
+            u8** players = *reinterpret_cast<u8***>(mgr + game::PlayerMgrPlayers + 8);
+            return players != nullptr ? players[k] : nullptr;
+        }
+
         void Snapshot(s32 i) {
             if (s_Settings != nullptr)
                 std::memcpy(s_Snap[i], s_Settings, SnapSize);
+            for (s32 k = 0; k < 4; k++)
+                if (u8* pl = PlayerObj(k))
+                    std::memcpy(s_PlSnap[i][k], pl, PlSize);
+        }
+
+        void DiffPlayers(const char* what, s32 a, s32 b) {
+            for (s32 k = 0; k < 4; k++) {
+                const u32* x = reinterpret_cast<const u32*>(s_PlSnap[a][k]);
+                const u32* y = reinterpret_cast<const u32*>(s_PlSnap[b][k]);
+                s32 n = 0;
+                for (size_t i = 0; i < PlSize / 4 && n < 40; i++)
+                    if (x[i] != y[i]) {
+                        LOG("sel58: %s: player %d +%03zx: %08x -> %08x", what, k, i * 4, x[i], y[i]);
+                        n++;
+                    }
+            }
         }
 
         void Diff(const char* what, s32 a, s32 b) {
@@ -89,6 +122,7 @@ namespace mk8p::sel {
         if (s_Round == 0) {
             Snapshot(1);
             Diff("round 1 changed", 0, 1);
+            DiffPlayers("round 1 changed", 0, 1);
             s_Round = 1;
             s_CharaUp = false;
             s_Wait = 0;
@@ -102,18 +136,24 @@ namespace mk8p::sel {
         if (s_Round == 1) {
             Snapshot(2);
             Diff("round 2 changed", 1, 2);
+            DiffPlayers("round 2 changed", 1, 2);
             /* The select screens keep each slot's character in the race settings: settings+0x1FC4 + 4 * slot (a copy at +0x1FB4;
              * Baby Luigi 0x12 / Baby Daisy 0x14 in the emulator). Take round 2's for players 5-8, put round 1's back. */
             if (s_Settings != nullptr) {
                 for (s32 s = 0; s < 4; s++) {
-                    u32 ch = *reinterpret_cast<u32*>(s_Snap[2] + CharaWords + 4 * s);
-                    s_Picks[s] = ch;
-                    s_Have[s] = s < config::g_RequestedPlayers - 4 && ch < 100;
+                    auto word = [&](ptrdiff_t base) { return *reinterpret_cast<u32*>(s_Snap[2] + base + 4 * s); };
+                    s_Picks[s][0] = word(PickBody);
+                    s_Picks[s][1] = word(PickTire);
+                    s_Picks[s][2] = word(PickGlider);
+                    s_Picks[s][3] = word(PickChara);
+                    s_Have[s] = s < config::g_RequestedPlayers - 4 && s_Picks[s][3] < 100;
+                    if (s_Have[s])
+                        LOG("sel58: player %d picked character %u, body %u, tire %u, glider %u", 5 + s, s_Picks[s][3], s_Picks[s][0],
+                            s_Picks[s][1], s_Picks[s][2]);
                 }
-                std::memcpy(s_Settings + CharaCopy, s_Snap[1] + CharaCopy, CharaWords + 16 - CharaCopy);
-                LOG("sel58: players 5-%d picked characters %u %u %u %u; players 1-4's choices put back (first %u)",
-                    config::g_RequestedPlayers, s_Picks[0], s_Picks[1], s_Picks[2], s_Picks[3],
-                    *reinterpret_cast<u32*>(s_Settings + CharaWords));
+                /* Round 1's values back (players 1-4 race with those). */
+                std::memcpy(s_Settings + PickCopy, s_Snap[1] + PickCopy, PickSpan);
+                LOG("sel58: players 1-4's choices put back (first character %u)", *reinterpret_cast<u32*>(s_Settings + PickChara));
             }
             s_Round = 2;
             s_Remap = false;
@@ -157,5 +197,5 @@ namespace mk8p::sel {
         return id;
     }
 
-    s32 ExtraCharacter(s32 s) { return (s >= 0 && s < 4 && s_Have[s]) ? static_cast<s32>(s_Picks[s]) : -1; }
+    const u32* ExtraPick(s32 s) { return (s >= 0 && s < 4 && s_Have[s]) ? s_Picks[s] : nullptr; }
 }

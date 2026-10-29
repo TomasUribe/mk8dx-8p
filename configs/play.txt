@@ -28,3 +28,7 @@ cam58
 # p6=funkykong/prancer/roller/mktvparafoil
 block=3
 hide=2
+# 0.9.13 (emulator-proven, console untested): players 5-8 pick their character and kart in a second round of the select screens
+# (pads 5-8 move the panels); remove these two lines to go back to config / random picks
+sel58
+applet8

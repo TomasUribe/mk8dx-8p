@@ -27,3 +27,5 @@ hud58
 cam58
 block=3
 hide=2
+sel58
+applet8

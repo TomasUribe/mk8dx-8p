@@ -95,18 +95,22 @@ namespace mk8p::racers {
                 src.character, s + 5);
         }
         /* sel58: what players 5-8 picked in the second round of the select screens. */
-        if (s32 sc = sel::ExtraCharacter(s); sc >= 0) {
-            out.character = static_cast<u32>(sc);
-            from = "the select screen's character, the rest from";
+        const u32* sp = sel::ExtraPick(s);
+        if (sp != nullptr) {
+            out.body = sp[0];
+            out.tire = sp[1];
+            out.glider = sp[2];
+            out.character = sp[3];
+            from = "the select screen's";
         }
         /* The config's p5=..p8= picks win over copypicks; fields they leave out keep the value above. */
         if (pick != nullptr) {
-            if (pick->character >= 0 && sel::ExtraCharacter(s) < 0) out.character = static_cast<u32>(pick->character);   /* the select screen's character wins */
+            if (sp == nullptr && pick->character >= 0) out.character = static_cast<u32>(pick->character);   /* the select screen's picks win */
             if (pick->variant >= 0) out.variant = static_cast<u16>(pick->variant);
-            if (pick->body >= 0) out.body = static_cast<u32>(pick->body);
-            if (pick->tire >= 0) out.tire = static_cast<u32>(pick->tire);
-            if (pick->glider >= 0) out.glider = static_cast<u32>(pick->glider);
-            from = sel::ExtraCharacter(s) >= 0 ? "the select screen's character, the rest from the config's" : "the config's";
+            if (sp == nullptr && pick->body >= 0) out.body = static_cast<u32>(pick->body);
+            if (sp == nullptr && pick->tire >= 0) out.tire = static_cast<u32>(pick->tire);
+            if (sp == nullptr && pick->glider >= 0) out.glider = static_cast<u32>(pick->glider);
+            if (sp == nullptr) from = "the config's";
         }
         if (s_Logged++ < 24)
             LOG("racer %d (player %d, %s): %s picks: char %d variant %d body %d tire %d glider %d (was char %d)", slot,

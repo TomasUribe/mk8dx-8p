@@ -12,13 +12,13 @@ G="${GAP:-0.7}"
 seen() { for i in $(seq 1 "${2:-120}"); do grep -a -q "$1" "$L" 2>/dev/null && return 0; sleep 0.5; done; return 1; }   # seen <regex> [half-seconds]
 count() { grep -a -c "$1" "$L" 2>/dev/null || echo 0; }
 key() { $E keys "$G" "$@"; }
-# L+R until the main menu (page 35) is up: the title ignores input for a long while after boot, so keep pressing (up to ~8 minutes)
+# L+R until the main menu (page 33, TitleTop: shown once L+R is accepted) is up: the title ignores input for a long while after boot, so keep pressing (up to ~8 minutes)
 for i in $(seq 1 240); do
-    grep -a -q "show page 35 " "$L" 2>/dev/null && break
+    grep -a -q "show page 33 " "$L" 2>/dev/null && break
     key q+e
-    seen "show page 35 " 2 && break
+    seen "show page 33 " 2 && break
 done
-grep -a -q "show page 35 " "$L" || { echo "never reached the main menu"; exit 1; }
+grep -a -q "show page 33 " "$L" || { echo "never reached the main menu"; exit 1; }
 sleep 2                                            # the menu ignores input while it fades in
 key Down
 for i in $(seq 3 "$N"); do key Right; done
@@ -33,7 +33,13 @@ key c                                              # kart parts, defaults (PARTS
 if [ "${2:-}" = "round2" ]; then
     seen "now drive the menu panels" 240
     sleep 1; [ -n "${R2_MOVE:-}" ] && key $R2_MOVE
-    for i in 1 2 3 4 5 6; do key h c; tail -40 "$L" | grep -a -q "round 2 ended" && break; done
+    key h c                                        # player 5 (H = A, B = down, U = right ...) and the other pads confirm the character
+    if [ -n "${R2_PARTS:-}" ]; then                # R2_PARTS="b|b b|b": body one down, tire two down, glider one down
+        seen "show page 49 " 60; sleep 1
+        IFS='|' read -ra PG <<< "$R2_PARTS"
+        for g in "${PG[@]}"; do [ -n "$g" ] && key $g; key h c; done
+    fi
+    for i in 1 2 3 4 5 6; do tail -40 "$L" | grep -a -q "round 2 ended" && break; key h c; done
 fi
 for i in $(seq 1 16); do                           # rules, course, "Start Race?"
     key c; grep -a -q "menu asked for $N players" "$L" && break

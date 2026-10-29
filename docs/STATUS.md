@@ -1,5 +1,17 @@
 # Status log (newest first)
 
+## 2026-10-29 (no hardware): vehicle selection for players 5-8 works in the emulator
+
+- The select screens keep each slot's picks in the race settings: four u32 per kind, one per slot: +0x1FC4 characters (+0x1FB4 a copy),
+  +0x1FD4 bodies, +0x1FE4 tires, +0x1FF4 gliders (the four local Player objects mirror them: +0x210 body, +0x214 tire, +0x218
+  glider, +0x21C character). Round 2's values for players 5-8 are read when round 2 ends, round 1's put back for players 1-4, and
+  `racers.cpp` builds players 5-8's karts from them (the select screen wins over p5=.. picks and randpicks58).
+- Emulator proof (5 players): player 5 picked character 28, body 3, tire 1, glider 6 with pad 5's own keys; the race log shows
+  `racer 4 (player 5): the select screen's picks: char 28 body 3 tire 1 glider 6`; players 1-4 kept round 1's (Dry Bowser 35).
+- play.txt / test8.txt now include `sel58` + `applet8`. 6-8 players: round 2 handles pads 5-8 for slots 1-4 only if those pads are
+  connected (applet8 keeps as many as players); untested in the emulator beyond 5. Console untested. Not Switch-2-identical yet
+  (it is the game's own 4-panel screens run twice, not one 8-panel grid).
+
 ## 2026-10-29 (no hardware): black sides, cell aspect, emulator tooling
 
 - grid58 for 5 / 7 players: the empty half-cells beside the centred bottom row show stale pixels (the loading screen) because nothing

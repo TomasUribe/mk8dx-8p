@@ -35,6 +35,6 @@ namespace mk8p::sel {
      */
     u32 PadId(u32 id);
 
-    /* Round 2's character for extra player s (0..3), or -1 (kart parts of players 5-8 are not read from the screens yet). */
-    s32 ExtraCharacter(s32 s);
+    /* Round 2's picks for extra player s (0..3): {body, tire, glider, character}, or nullptr. */
+    const u32* ExtraPick(s32 s);
 }
