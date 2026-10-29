@@ -36,6 +36,9 @@ namespace mk8p::sel {
     u32 PadId(u32 id);
     /* Round 2 is on: the select screens show players 5-8 (panel colours / labels). */
     bool InRound2();
+    s32 Round();
+    /* A character or kart parts select screen is up (sel58 probe window). */
+    bool SelectUp();
 
     /* Round 2's picks for extra player s (0..3): {body, tire, glider, character}, or nullptr. */
     const u32* ExtraPick(s32 s);

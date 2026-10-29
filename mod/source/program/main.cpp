@@ -602,22 +602,22 @@ namespace {
         }
     };
 
-    /* selprobe: every distinct animation-frame call of the select screens (which one carries the player colour?). */
+    /* selprobe + sel58: every distinct (caller, part) animation-frame call while a select screen is up (which one carries the
+     * player colour?). Frames >= 20 (the character grid's 60 icons) are skipped. */
     HOOK_DEFINE_TRAMPOLINE(AnimSetFrameProbe) {
         static void Callback(f32 frame, u8* holder, s32 idx) {
-            if (config::Get().selprobe && config::Get().sel58) {
-                static u32 s_Seen[160][3] = {};
+            if (config::Get().selprobe && sel::SelectUp() && frame < 20.0f) {
+                static uintptr_t s_Seen[400][2] = {};
                 static u32 s_N = 0;
-                u32 lr = static_cast<u32>(Off(__builtin_return_address(0)));
-                u32 fb = static_cast<u32>(frame * 100.0f);
+                uintptr_t lr = Off(__builtin_return_address(0));
                 bool seen = false;
-                for (u32 i = 0; i < s_N; i++)
-                    if (s_Seen[i][0] == lr && s_Seen[i][1] == fb && s_Seen[i][2] == static_cast<u32>(idx))
-                        seen = true;
-                if (!seen && s_N < 160) {
-                    s_Seen[s_N][0] = lr; s_Seen[s_N][1] = fb; s_Seen[s_N][2] = static_cast<u32>(idx);
+                for (u32 i = 0; i < s_N && !seen; i++)
+                    seen = s_Seen[i][0] == lr && s_Seen[i][1] == reinterpret_cast<uintptr_t>(holder);
+                if (!seen && s_N < 400) {
+                    s_Seen[s_N][0] = lr;
+                    s_Seen[s_N][1] = reinterpret_cast<uintptr_t>(holder);
                     s_N++;
-                    LOG("anim: frame %d.%02d idx %d holder %p from main+%x", static_cast<s32>(frame), static_cast<s32>(frame * 100.0f) % 100, idx, holder, lr);
+                    LOG("anim: frame %d idx %d holder %p from main+%lx (round %d)", static_cast<s32>(frame), idx, holder, lr, sel::Round());
                 }
             }
             Orig(frame, holder, idx);
@@ -850,7 +850,8 @@ namespace {
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.sel58) {
-            PanelColorHook::InstallAtOffset(game::PanelColor.offset);
+            if (f.selprobe)
+                AnimSetFrameProbe::InstallAtOffset(game::AnimSetFrameAt.offset);
             PageTransition::InstallAtOffset(game::PageTransition.offset);
             NpadStyleSetHook::InstallAtFuncPtr(nn::hid::GetNpadStyleSet);
             NpadStateFullHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadFullKeyState*, u32 const&)>(nn::hid::GetNpadState));

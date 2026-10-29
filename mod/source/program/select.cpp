@@ -27,6 +27,7 @@ namespace mk8p::sel {
         u8* s_ParentTarget = nullptr;
         bool s_Remap = false;
         bool s_CharaUp = false;
+        bool s_SelectUp = false;
         u32 s_Wait = 0;
         u32 s_Picks[4][4] = {};   /* per extra player: body, tire, glider, character */
         /*
@@ -92,6 +93,8 @@ namespace mk8p::sel {
 
     }
 
+    void ColourPanels(s32 add);
+
     void SetSettings(u8* settings) { s_Settings = settings; }
 
     bool On() { return config::Get().sel58 && config::g_RequestedPlayers > 4; }
@@ -136,6 +139,7 @@ namespace mk8p::sel {
         if (s_Round == 1) {
             Snapshot(2);
             Diff("round 2 changed", 1, 2);
+            ColourPanels(0);
             DiffPlayers("round 2 changed", 1, 2);
             /* The select screens keep each slot's character in the race settings: settings+0x1FC4 + 4 * slot (a copy at +0x1FB4;
              * Baby Luigi 0x12 / Baby Daisy 0x14 in the emulator). Take round 2's for players 5-8, put round 1's back. */
@@ -162,7 +166,38 @@ namespace mk8p::sel {
         return false;
     }
 
+    /*
+     * The character screen's four player panels (name banner + its five sub-parts) take their colour from CharaPanel::setPlayer
+     * (4BE55C: layout animation frame player + 1 on the banner and each sub-part). They live in the Lyt_CharaPartsM2 page (id 22:
+     * list at +0x1E8 count / +0x1F0 data). Round 2: recolour them as players 5-8 (player + 4); round 1's colours back after it.
+     */
+    void ColourPanels(s32 add) {
+        auto base = exl::util::modules::GetTargetStart();
+        u8* mgr = reinterpret_cast<u8* (*)()>(base + game::UiManager.offset)();
+        if (mgr == nullptr)
+            return;
+        u32 n = *reinterpret_cast<u32*>(mgr + 0x28);
+        u8** pages = *reinterpret_cast<u8***>(mgr + 0x30);
+        for (u32 id : { 22u, 21u, 23u }) {
+            u8* page = id < n ? pages[id] : nullptr;
+            if (page == nullptr)
+                continue;
+            s32 count = *reinterpret_cast<s32*>(page + 0x1E8);
+            u8** parts = *reinterpret_cast<u8***>(page + 0x1F0);
+            if (parts == nullptr || count <= 0 || count > 4)
+                continue;
+            for (s32 k = 0; k < count; k++)
+                if (parts[k] != nullptr)
+                    reinterpret_cast<void (*)(u8*, s32)>(base + game::CharaPanelPlayer.offset)(parts[k], k + add);
+            LOG("sel58: %d character panels of page %u coloured as players %d-%d", count, id, 1 + add, count + add);
+        }
+    }
+
     void OnPageShown(s32 id) {
+        if (id >= 45 && id <= 50)
+            s_SelectUp = true;
+        else if (id == 52 || id == 54)
+            s_SelectUp = false;
         if (s_Round == 1 && !s_Remap && (id == 45 || id == 46)) {
             s_CharaUp = true;
         }
@@ -178,6 +213,8 @@ namespace mk8p::sel {
     }
 
     bool InRound2() { return s_Round == 1; }
+    s32 Round() { return s_Round; }
+    bool SelectUp() { return s_SelectUp; }
 
     u32 PadId(u32 id) {
         if (s_Round != 1)
@@ -189,6 +226,7 @@ namespace mk8p::sel {
             for (u32 i = 0; i < 8; i++)
                 st[i] = nn::hid::GetNpadStyleSet(i).bits;   /* s_Remap is still off: the real answers */
             s_Remap = true;
+            ColourPanels(4);
             LOG("sel58: pads 5-8 now drive the menu panels (timer); style sets No1-No8: %x %x %x %x | %x %x %x %x", st[0], st[1],
                 st[2], st[3], st[4], st[5], st[6], st[7]);
         }
