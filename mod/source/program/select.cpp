@@ -132,6 +132,7 @@ namespace mk8p::sel {
             s_Remap = false;   /* OnPageShown starts it: the controller check before the character screen needs the real pads 1-4 */
             LOG("sel58: round 2 for players 5-%d: the game's own back transition (flow %p -> this+%lx) to the character select, "
                 "pads 5-8 mapped onto slots 1-4", config::g_RequestedPlayers, self, static_cast<unsigned long>(PartsBackTarget));
+            ColourPanels(4);   /* here, on the menu thread: from the controller-read hook (PadId) it stalled the input thread */
             replaceSelf = self;
             replaceTarget = self + PartsBackTarget;
             return true;
@@ -226,7 +227,6 @@ namespace mk8p::sel {
             for (u32 i = 0; i < 8; i++)
                 st[i] = nn::hid::GetNpadStyleSet(i).bits;   /* s_Remap is still off: the real answers */
             s_Remap = true;
-            ColourPanels(4);
             LOG("sel58: pads 5-8 now drive the menu panels (timer); style sets No1-No8: %x %x %x %x | %x %x %x %x", st[0], st[1],
                 st[2], st[3], st[4], st[5], st[6], st[7]);
         }

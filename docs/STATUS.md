@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-10-29 (afternoon): selection screen, what the emulator shows
+
+- Round 2 (sel58) is the game going back to its own 4-panel character screen after players 1-4 confirm their karts: by design,
+  but it looks like the screen "returning for no reason", and only 4 panels are ever visible. It is not the Switch 2 screen.
+- Panel colours: CharaPanel::setPlayer (4BE55C) sets frame player+1 of the banner's colour animation; the Switch 1 layout only has
+  frames for 4 colours (+4 gives grey). Calling it from the controller-read hook stalled the input thread (8p run); now called at
+  the round-2 transition on the menu thread, but the page re-applies players 1-4's colours when it is shown again (screenshot:
+  yellow / cyan / red / green in round 2), so it has no visible effect yet.
+- 8 players: round 2 started, pads 5-8 remapped, then the run made no further progress (no picks logged) before it was stopped.
+- What a Switch-2-like 8-panel screen needs (not started): a second instance of the select layout pages (like hud58's extra RaceView
+  pages) for players 5-8, its panel panes moved to rows 3-4 (or all panels scaled to 4 rows per side), its centre grid hidden,
+  and per-instance input (that instance's panels read pads 5-8). Layout panes for P5-8 don't exist in the Switch 1 files, so
+  the panels must come from duplicated pages.
+
 ## 2026-10-29 (night): Ghidra is back; the select-panel colour is not where I looked
 
 - Ghidra 12.1.4 + JDK 21 reinstalled on the Crucial drive (`dev/ghidra_12.1.4_PUBLIC`, `dev/jdk-21.0.12+8`, project `mk8dx-work/ghidra-proj`
