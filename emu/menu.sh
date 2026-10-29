@@ -28,8 +28,8 @@ key Down c                                         # VS Race
 seen "show page 46 " 60 || seen "show page 45 " 4
 key c c                                            # character (the default), confirmed by all four pads
 seen "show page 49 " 60; sleep 1
-key c                                              # kart parts, defaults (PARTS_MOVE="Right Right" changes them)
-[ -n "${PARTS_MOVE:-}" ] && { key $PARTS_MOVE; key c; }
+# kart parts: A confirms one column (body, tire, glider) at a time: three presses (PARTS_MOVE="Down" changes the choice first)
+for i in 1 2 3; do [ -n "${PARTS_MOVE:-}" ] && key $PARTS_MOVE; key c; done
 if [ "${2:-}" = "round2" ]; then
     seen "now drive the menu panels" 240
     sleep 1; [ -n "${R2_MOVE:-}" ] && key $R2_MOVE

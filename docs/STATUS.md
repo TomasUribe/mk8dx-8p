@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-10-29 (late): what the player 5-8 selector looks like, and why it is not the Switch 2 design yet
+
+- Today round 2 re-runs the game's own 4-panel screens (CharaM2 / PartsM2, panels yellow / cyan / red / green): the panels show
+  players 5-8's choices but with players 1-4's colours and no "Player 5" label. The Switch 2 screen is one shared grid with 8 panels
+  (left P1 P3 P5 P7, right P2 P4 P6 P8; pink / blue / purple / orange for 5-8), see TARGET-LAYOUT.md "Menus".
+- Names found in the game for that layout: animation tag `PlayerColorChange` (bound in part setup at 47DD70 / 520160 / 521004),
+  panes `N_Player_00`, `N_PlayerList_01`, `L_Player_00`, `T_Player_00`, `T_PlayerName_00`, `T_Num_00`, `P_Frame_Num_00`, `P_ColorBG_00`,
+  `L_Name_00`, `W_NameWin_00`, `L_Chara_00`, `L_KartSlot_00`, `L_KartPartsOKWin_00`. 8AD300 is a weight / enable setter, not the colour frame.
+- Next (needs the decompiler again: Ghidra + JDK are gone with the drive incident, ~700 MB): find where PlayerColorChange is driven
+  (try frame = player index + 4), and whether the layout can show the player number / label for slots 5-8; cloning panels into an
+  8-panel grid is a layout-engine job (new pane groups), not a patch.
+- Tooling fix: menu.sh pressed A once on the kart parts screen (needs three: body, tire, glider) and stalled in round 1.
+
 ## 2026-10-29 (no hardware): vehicle selection for players 5-8 works in the emulator
 
 - The select screens keep each slot's picks in the race settings: four u32 per kind, one per slot: +0x1FC4 characters (+0x1FB4 a copy),

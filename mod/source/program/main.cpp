@@ -602,6 +602,28 @@ namespace {
         }
     };
 
+    /* selprobe: every distinct animation-frame call of the select screens (which one carries the player colour?). */
+    HOOK_DEFINE_TRAMPOLINE(AnimSetFrameProbe) {
+        static void Callback(f32 frame, u8* holder, s32 idx) {
+            if (config::Get().selprobe && config::Get().sel58) {
+                static u32 s_Seen[160][3] = {};
+                static u32 s_N = 0;
+                u32 lr = static_cast<u32>(Off(__builtin_return_address(0)));
+                u32 fb = static_cast<u32>(frame * 100.0f);
+                bool seen = false;
+                for (u32 i = 0; i < s_N; i++)
+                    if (s_Seen[i][0] == lr && s_Seen[i][1] == fb && s_Seen[i][2] == static_cast<u32>(idx))
+                        seen = true;
+                if (!seen && s_N < 160) {
+                    s_Seen[s_N][0] = lr; s_Seen[s_N][1] = fb; s_Seen[s_N][2] = static_cast<u32>(idx);
+                    s_N++;
+                    LOG("anim: setFrame %d.%02d idx %d holder %p from main+%x", static_cast<s32>(frame), static_cast<s32>(frame * 100.0f) % 100, idx, holder, lr);
+                }
+            }
+            Orig(frame, holder, idx);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageHide) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -814,6 +836,7 @@ namespace {
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.sel58) {
+            AnimSetFrameProbe::InstallAtOffset(game::AnimSetFrame.offset);
             PageTransition::InstallAtOffset(game::PageTransition.offset);
             NpadStyleSetHook::InstallAtFuncPtr(nn::hid::GetNpadStyleSet);
             NpadStateFullHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadFullKeyState*, u32 const&)>(nn::hid::GetNpadState));
