@@ -300,6 +300,30 @@ namespace mk8p::share {
                     }
                 }
             }
+            /*
+             * grid58: the slots that aren't shared (5 players: slots 1-3) draw one player's cell each, a cell of another shape
+             * than the quadrant they were built for; their view's aspect is set to the cell's like the shared ones above, else
+             * the picture is squashed and cropped (emulator, 5 players: slots 1-3 looked stretched next to the shared slot 0).
+             */
+            if (Grid() && s_RaceLive) {
+                for (s32 v = Extra(); v < 4; v++) {
+                    u8* slot = Slot(re, v);
+                    s32 r = At<s32>(slot, 0x14);
+                    if (r < 4 || r > 7)
+                        continue;
+                    u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
+                    if (l3 == nullptr)
+                        continue;
+                    f32 rc[4];
+                    Cell(re, v, rc);
+                    SetLayerRect(l3, rc, sc);
+                    u8* vb = At<u8*>(l3, game::LayerViewBlock);
+                    if (vb != nullptr) {
+                        At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
+                        vb[0x8] = 1;
+                    }
+                }
+            }
             /* With share the camera update latched its own count; count frames where they disagree. */
             if (any && f.views58 && draws != s_DrawsAtCam)
                 s_Mismatch++;

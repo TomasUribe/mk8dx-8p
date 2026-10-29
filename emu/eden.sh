@@ -42,11 +42,15 @@ start)
     "$0" stop || true
     bash "$ROOT/emu/install-mod.sh" yuzu "$DATA" "$CFG" >/dev/null
     rm -f "$LOG"
+    # Eden's frame limiter: off = boot, menus and loading run as fast as the machine allows (REALTIME=1 keeps 60 fps for recordings;
+    # `emu/eden.sh limit` toggles it live with Eden's own hotkey)
+    if [ "${REALTIME:-0}" = 1 ]; then V=true; else V=false; fi
+    sed -i "s/^use_speed_limit\\\\default=.*/use_speed_limit\\\\default=$V/; s/^use_speed_limit=.*/use_speed_limit=$V/" "$EMU/xdg/config/eden/qt-config.ini"
     ( source "$EMU/env.sh"; cd "$EMU"; nohup "$APP" "$EMU/games/mk8dx-base.nsp" > "$EMU/xdg/eden-stdout.log" 2>&1 & )
     for i in $(seq 1 60); do sleep 2; [ -n "$(win)" ] && break; done
     # the title demo is a race: wait for the mod to log it (first boots after a change compile shaders and take longer)
     for i in $(seq 1 90); do sleep 2; grep -q "race: KartDirector" "$LOG" 2>/dev/null && break; done
-    sleep 8
+    sleep 2
     echo "Eden is up: window $(win), log $LOG"
     ;;
 setup)   # one-time after emu/setup.sh: first launch, mirrored pads for players 1-4, update v23 into the virtual NAND
@@ -73,10 +77,12 @@ stop)
     P=$(ps -eo pid,comm | awk '$2=="eden"{print $1}')
     [ -n "$P" ] || { echo "Eden is not running"; exit 0; }
     kill -TERM $P
-    sleep 3
-    D=$(xwininfo -root -tree | grep -E '^\s+0x[0-9a-f]+ "Eden"' | grep -o '0x[0-9a-f]*' | head -1 || true)
-    if [ -n "$D" ]; then $X focus "$D" >/dev/null; $X click "$D" 245 50; fi   # "Are you sure you want to close Eden?" -> Yes
-    sleep 6
+    for i in $(seq 1 20); do   # "Are you sure you want to close Eden?" -> Yes, as soon as the dialog is up
+        D=$(xwininfo -root -tree | grep -E '^\s+0x[0-9a-f]+ "Eden"' | grep -o '0x[0-9a-f]*' | head -1 || true)
+        if [ -n "$D" ]; then $X focus "$D" >/dev/null; $X click "$D" 245 50; break; fi
+        sleep 0.25
+    done
+    for i in $(seq 1 40); do ps -eo comm | grep -q "^eden$" || break; sleep 0.25; done
     ;;
 race)
     N="${2:-5}"
@@ -112,6 +118,10 @@ keys)   # emu/eden.sh keys <seconds between> <key>...   press keys one after ano
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
     GAP="$2"; shift 2
     for k in "$@"; do key $k; sleep "$GAP"; done
+    ;;
+limit)   # toggle Eden's frame limiter (Ctrl+Z): real-time 60 fps for a recording, unlimited for navigation
+    W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
+    $X focus "$W" >/dev/null; $X key "$W" ctrl+z
     ;;
 shot)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }

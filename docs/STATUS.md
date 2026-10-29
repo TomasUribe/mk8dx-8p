@@ -1,5 +1,17 @@
 # Status log (newest first)
 
+## 2026-10-29 (no hardware): black sides, cell aspect, emulator tooling
+
+- grid58 for 5 / 7 players: the empty half-cells beside the centred bottom row show stale pixels (the loading screen) because nothing
+  draws there. The two divider panes (P_Partition_y 2x720, P_Partition_x 1280x2: plain black quads, layout space 1280x720, centre
+  origin, y up) are stretched into black rectangles over those two areas every race frame (`hud::GridDividers`); the horizontal row
+  divider is lost for 5 / 7 players. Emulator 5p: sides black. 6 players: only the vertical divider hidden.
+- The slots that aren't shared (5 players: 1-3) now get their view's aspect set to their cell's (like the shared ones): before they
+  were squashed / cropped (the "shaking edges" of the top-centre view is most likely this; no position jitter was measurable).
+- Tooling: `emu/menu.sh <n> [go|round2]` (log-driven waits; keeps pressing L+R until the main menu is up), `emu/eden.sh limit`
+  (Ctrl+Z, Eden turbo 200%), REALTIME=1 on start. Booting with the frame limiter off makes the game never reach its title: don't.
+  The title needs ~2 minutes after boot before L+R works.
+
 ## 2026-10-28 (night, no hardware): sel58 round 2 works in the emulator (characters)
 
 - Blocker solved: the pad remap is now done at the controller API (hooks on nn::hid::GetNpadStyleSet / GetNpadState: while round 2 runs,

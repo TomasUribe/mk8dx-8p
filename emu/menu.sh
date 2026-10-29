@@ -1,24 +1,41 @@
 #!/bin/bash
-# emu/menu.sh <players> [round1 picks]   replay the menu path up to the character screen's round 1 and confirm round 1
-#   Starts from a freshly started game (emu/eden.sh start <config>): L+R, Multiplayer, <players>p, VS Race, then A on the
-#   character screen with the second character (Luigi) and a different kart, A through the parts screen. Needs selprobe.
+# emu/menu.sh <players> [go|round2]   from a freshly started game (emu/eden.sh start <config>, needs selprobe in the config) to the race
+#   L+R, Multiplayer, <players>p, VS Race, the default character (Mario: cursor moves wrap onto DLC slots that aren't installed) and
+#   kart, then   go: A through the rules and course screens into the race;   round2 (sel58): the second round (player 5 with
+#   its own keys H / U ..., see mirror-pads.py alt), then into the race. Every wait is on a line of the mod's log, not a sleep.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EMU="${MK8P_EMU:-/media/tomas/Crucial/dev/mk8dx-work/emu}"
 L="$EMU/xdg/data/eden/sdmc/mk8dx-8p/log.txt"
 E="bash $ROOT/emu/eden.sh"
 N="${1:-5}"
-for i in $(seq 1 100); do grep -q "show page 33 " "$L" && break; sleep 2; done
-sleep 4; $E keys 3 q+e; sleep 5
-$E keys 2 Down
-for i in $(seq 3 "$N"); do $E keys 1 Right; done
-$E keys 5 c; $E keys 2 Down; $E keys 6 c
-$E keys 3 Right; $E keys 4 c c
-for i in 1 2 3 4 5; do grep -q "show page 49 " "$L" && break; $E keys 4 c; done
-sleep 3; $E keys 2 Right Right; $E keys 4 c
-# round 2 (sel58): wait for the pad remap, player 5 moves two characters right with its own keys (u = right, h = A), then A on all pads
+G="${GAP:-0.7}"
+seen() { for i in $(seq 1 "${2:-120}"); do grep -a -q "$1" "$L" 2>/dev/null && return 0; sleep 0.5; done; return 1; }   # seen <regex> [half-seconds]
+count() { grep -a -c "$1" "$L" 2>/dev/null || echo 0; }
+key() { $E keys "$G" "$@"; }
+# L+R until the main menu (page 35) is up: the title ignores input for a long while after boot, so keep pressing (up to ~8 minutes)
+for i in $(seq 1 240); do
+    grep -a -q "show page 35 " "$L" 2>/dev/null && break
+    key q+e
+    seen "show page 35 " 2 && break
+done
+grep -a -q "show page 35 " "$L" || { echo "never reached the main menu"; exit 1; }
+sleep 2                                            # the menu ignores input while it fades in
+key Down
+for i in $(seq 3 "$N"); do key Right; done
+key c
+seen "show page 36 " 40; sleep 1
+key Down c                                         # VS Race
+seen "show page 46 " 60 || seen "show page 45 " 4
+key c c                                            # character (the default), confirmed by all four pads
+seen "show page 49 " 60; sleep 1
+key c                                              # kart parts, defaults (PARTS_MOVE="Right Right" changes them)
+[ -n "${PARTS_MOVE:-}" ] && { key $PARTS_MOVE; key c; }
 if [ "${2:-}" = "round2" ]; then
-    for i in $(seq 1 120); do grep -q "now drive the menu panels" "$L" && break; sleep 2; done
-    sleep 3; $E keys 2 u u
-    for i in 1 2 3 4 5 6; do $E keys 3 h c; tail -40 "$L" | grep -q "round 2 ended" && break; done
-    for i in $(seq 1 14); do $E keys 4 c; grep -q "menu asked for $N players" "$L" && break; done
+    seen "now drive the menu panels" 240
+    sleep 1; [ -n "${R2_MOVE:-}" ] && key $R2_MOVE
+    for i in 1 2 3 4 5 6; do key h c; tail -40 "$L" | grep -a -q "round 2 ended" && break; done
 fi
+for i in $(seq 1 16); do                           # rules, course, "Start Race?"
+    key c; grep -a -q "menu asked for $N players" "$L" && break
+done
+seen "menu asked for $N players" 240

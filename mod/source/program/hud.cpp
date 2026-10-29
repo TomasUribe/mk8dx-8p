@@ -386,11 +386,10 @@ namespace mk8p::hud {
     }
 
     void GridDividers(s32 cols, s32 players) {
-        static u8* s_Pane = nullptr;
-        static u8* s_PanePage = nullptr;
+        static u8* s_Page = nullptr;
+        static u8* s_Pane[2] = {};
         if (players >= 8)
             return;   /* 4 x 2 full: the 4-way vertical divider is the border between columns 2 and 3 */
-        (void)cols;
         u8* mgr = Manager();
         u8* page = PageById(mgr, game::RacePageId);
         if (page == nullptr)
@@ -398,21 +397,45 @@ namespace mk8p::hud {
         if (page == nullptr || At<u8*>(page, game::RacePageRoot) == nullptr)
             return;
         /* Looked up every frame: a later race's page may reuse this one's address. */
-        struct SafeString { uintptr_t vtable; const char* str; } name {
-            *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, "P_Partition_y" };
-        u8* pane = Fn<u8* (*)(u8*, SafeString*)>(game::FindPane)(At<u8*>(page, game::RacePageRoot) + 0x30, &name);
-        if (pane == nullptr)
+        auto find = [&](const char* name) -> u8* {
+            struct SafeString { uintptr_t vtable; const char* str; } n {
+                *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, name };
+            return Fn<u8* (*)(u8*, SafeString*)>(game::FindPane)(At<u8*>(page, game::RacePageRoot) + 0x30, &n);
+        };
+        u8* py = find("P_Partition_y");   /* the 2 x 720 vertical divider */
+        u8* px = find("P_Partition_x");   /* the 1280 x 2 horizontal divider */
+        if (py == nullptr || px == nullptr)
             return;
-        if (page != s_PanePage || pane != s_Pane) {
-            s_PanePage = page;
-            s_Pane = pane;
-            f32* t = reinterpret_cast<f32*>(pane + game::PaneTranslate);
-            f32* sz = reinterpret_cast<f32*>(pane + game::PaneSize);
-            LOG("grid58: vertical divider P_Partition_y %p (translate %d,%d size %d,%d x1000, flags %02x) hidden: "
-                "with %d players it would cut through a view", pane, static_cast<s32>(t[0] * 1000.0f),
-                static_cast<s32>(t[1] * 1000.0f), static_cast<s32>(sz[0] * 1000.0f), static_cast<s32>(sz[1] * 1000.0f),
-                pane[game::PaneFlags], players);
+        if (page != s_Page || py != s_Pane[0] || px != s_Pane[1]) {
+            s_Page = page;
+            s_Pane[0] = py;
+            s_Pane[1] = px;
+            LOG("grid58: dividers P_Partition_y %p, P_Partition_x %p, %d players: %s", py, px, players,
+                (players == 5 || players == 7) ? "both become black fillers beside the centred bottom row" : "vertical one hidden");
         }
-        pane[game::PaneFlags] &= ~1;
+        if (players != 5 && players != 7) {
+            py[game::PaneFlags] &= ~1;   /* 6 players: the vertical divider would cut through the middle column */
+            return;
+        }
+        /*
+         * 5 / 7 players: the bottom row is centred, leaving half a cell empty on each side, where the screen keeps whatever
+         * the loading screen left (the layers only draw their own cells). The two divider panes are plain black quads (layout
+         * space 1280 x 720, origin in the centre, y up): stretched over those two rectangles they paint them black. The
+         * horizontal divider between the rows goes with it.
+         */
+        f32 w = 1280.0f * 0.5f * (2 * cols - players) / static_cast<f32>(cols);
+        f32 h = 360.0f;
+        f32 cx = 640.0f - w * 0.5f;
+        u8* panes[2] = { py, px };
+        f32 xs[2] = { -cx, cx };
+        for (s32 k = 0; k < 2; k++) {
+            f32* t = reinterpret_cast<f32*>(panes[k] + game::PaneTranslate);
+            f32* sz = reinterpret_cast<f32*>(panes[k] + game::PaneSize);
+            t[0] = xs[k];
+            t[1] = -180.0f;
+            sz[0] = w;
+            sz[1] = h;
+            panes[k][game::PaneFlags] |= 1;
+        }
     }
 }
