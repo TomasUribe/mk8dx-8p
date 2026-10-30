@@ -113,7 +113,7 @@ namespace mk8p::selscreen {
         }
     }
 
-    [[maybe_unused]] static void DumpTree(u8* root) {
+    static void DumpTree(u8* root) {
         s32 n = 0;
         LOG("sel8: pane tree of page 22 (root %p):", root);
         DumpPane(root, 0, n);
@@ -330,6 +330,16 @@ namespace mk8p::selscreen {
         {
             static u32 calls = 0;
             calls++;
+            if (calls % 300 == 0) {
+                u8* a = s_ASaved[BCount - 1];
+                u8* b = s_BPages[BCount - 1];
+                LOG("dual8: flags +8C0..8D0 A: %08x %02x %02x %02x %02x %08x | B: %08x %02x %02x %02x %02x %08x", At<u32>(a, 0x8C0), a[0x8C4], a[0x8C5], a[0x8C6], a[0x8C7],
+                    At<u32>(a, 0x8C8), At<u32>(b, 0x8C0), b[0x8C4], b[0x8C5], b[0x8C6], b[0x8C7], At<u32>(b, 0x8C8));
+                LOG("dual8: slot states +904 A: %d %d %d %d | B: %d %d %d %d", At<s32>(a, 0x904), At<s32>(a, 0x90C), At<s32>(a, 0x914), At<s32>(a, 0x91C),
+                    At<s32>(b, 0x904), At<s32>(b, 0x90C), At<s32>(b, 0x914), At<s32>(b, 0x91C));
+                LOG("dual8: A: +1a8 %08x +120 %d +124 %d | B: +1a8 %08x +120 %d +124 %d", At<u32>(a, 0x1A8), At<s32>(a, 0x120), At<s32>(a, 0x124), At<u32>(b, 0x1A8),
+                    At<s32>(b, 0x120), At<s32>(b, 0x124));
+            }
             if (calls <= 5 || calls % 300 == 0)
                 LOG("dual8: B calc #%u: A flow state %d, B flow state %d", calls, At<s32>(s_ASaved[BCount - 1], 0x120), At<s32>(s_BPages[BCount - 1], 0x120));
         }
@@ -337,8 +347,16 @@ namespace mk8p::selscreen {
          * page that B doesn't have): once A runs, put B's state to 4 itself. */
         if (!s_BStarted && s_ASaved[BCount - 1] != nullptr && At<s32>(s_ASaved[BCount - 1], 0x120) >= 4 && At<s32>(s_BPages[BCount - 1], 0x120) == 1) {
             s_BStarted = true;
-            At<s32>(s_BPages[BCount - 1], 0x120) = 4;
-            LOG("dual8: B's flow state set to 4");
+            u8* b = s_BPages[BCount - 1];
+            At<s32>(b, 0x120) = 4;
+            /* what the flow's calc does for a slot in state 2 (4B99C8 case 2): state 3, the slot's joined bit, its grid cursor on */
+            u8* grid = At<u8*>(b, 0x1B0);
+            for (s32 k = 0; k < 4; k++) {
+                At<s32>(b, 0x904 + 8 * k) = 3;
+                At<u32>(b, 0x1A8) |= 1u << k;
+                Fn<void (*)(u8*, s32, u32, u32, u32, u32)>(game::GridCursorOn)(grid, k, At<u32>(grid, k * 0x20 + 0x30), 0, 1, 0);
+            }
+            LOG("dual8: B's flow state set to 4, slot states to 3, cursors on (grid %p)", grid);
         }
     }
 
@@ -499,6 +517,14 @@ namespace mk8p::selscreen {
          * the same screens again for players 5-8): the live panels move to rows 3-4 as P5-P8 (grey banners, the Switch 1 layout has no
          * colours 5-8), the copy holds rows 1-2 in players 1-4's colours. The podiums are the live panels' (render slots 0-3).
          */
+        if (config::Get().dual8 && config::Get().selprobe && s_BReady) {
+            static s32 frames = 0;
+            if (++frames == 600) {   /* a few seconds in: the panes are set up */
+                DumpTree(RootPane(s_Copy));
+                LOG("sel8: ---- A's tree for comparison:");
+                DumpTree(RootPane(s_Orig));
+            }
+        }
         bool round2 = sel::InRound2();
         Arrange(s_Orig, false, round2 ? 2 : 0);
         Arrange(s_Copy, true, round2 ? 0 : 2);

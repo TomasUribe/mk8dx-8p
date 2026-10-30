@@ -3,6 +3,7 @@
 #   emu/eden.sh start [config]   install the mod + config, start Eden with the game, wait for its window
 #   emu/eden.sh race [players]   from the title demo: through the menus to a Grand Prix race with N players (2-8, default 5)
 #   emu/eden.sh shot <out.png>   screenshot of the Eden window only
+#   emu/eden.sh applet [secs]    wait for the Controller Applet window and click OK
 #   emu/eden.sh log              the mod's log (virtual SD card)
 #   emu/eden.sh stop             close Eden
 #   emu/eden.sh setup            one-time, after emu/setup.sh: mirrored pads + install the update into the virtual NAND
@@ -143,6 +144,14 @@ race)
         if grep -q "menu asked for $N players" "$LOG" 2>/dev/null; then break; fi
     done
     echo "race requested; give it ~60 s to load (grep 'menu asked for' $LOG)"
+    ;;
+applet)   # emu/eden.sh applet [seconds]   wait for the game's Controller Applet window and click OK (the game waits on it, e.g. after VS Race)
+    W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
+    for i in $(seq 1 "${2:-30}"); do
+        if applet_ok; then echo "applet closed"; exit 0; fi
+        sleep 1
+    done
+    echo "no Controller Applet window appeared"
     ;;
 keys)   # emu/eden.sh keys <seconds between> <key>...   press keys one after another (c = A, m = Plus, q / e = L / R)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }

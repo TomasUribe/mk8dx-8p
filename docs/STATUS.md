@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-10-30 (no hardware): dual8, B's slots activated, still nothing visible for players 5-8
+
+- Emulator input: `emu/mirror-pads.py <qt-config> 8 alt` gives pads 5-8 their own keys (H = A, J = B, T / B / Y / U = d-pad up / down / left / right, K = Plus), pads 1-4
+  keep the shared ones; the previous config is in the session scratch as `qt-config.backup.ini`, to undo copy the keys back or rerun `mirror-pads.py <cfg> 4`.
+  `emu/eden.sh applet [secs]` waits for the Controller Applet window after VS Race and clicks OK (the game waits on it, the screenshot only shows the main window).
+- A's slot states (flow +0x904 + 8k) go 2 -> 3 inside 4B99C8 when `14A858(slot)` (a shared per-slot record's +0x191 == 3) holds; B's stay 0 / 2. B now gets what that case does
+  done by hand (`dual8: B's flow state set to 4, slot states to 3, cursors on`): state 3, joined bit in +0x1A8, `8AF3F4(grid, k, ...)` per slot.
+- Result: no crash, 60 fps, but pressing pads 5-8's d-pad right shows no cursor on B's side and no banner in rows 3-4: B's cursors are not drawn.
+  Suspects, in order: (1) B's CharaList pages 41'-44' (spare ids 91, 94, 100, 101) are shown but their draw-table entries / layer order put them behind page 22's glass board or
+  are never drawn because the scene only draws the pages in its active list (B's are not activated any more since UpdateB ticks them; ticking != drawing); (2) the cursor is a
+  pane inside the CharaList layout whose group is hidden until a 'select' animation plays; (3) B's pad reads: check with `padstack` that B's calc reads pads 4-7.
+- Next: activate B's pages for drawing only (UiActivate puts them in the active list: the scene update then ticks them too, so UpdateB would double-tick: use a flag), then
+  dump the CharaList copy's pane tree to see its cursor pane's flags.
+
 ## 2026-10-30 (no hardware): dual8, B's flow ticks every frame (state 4); why it was idle
 
 - Why B did nothing: `4B99C8` (the select flow's calc) only acts when the flow's state (+0x120) is 4 or 6. A gets there when the menu's *parent* flow object
