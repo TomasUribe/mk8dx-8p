@@ -26,6 +26,24 @@ seen() {      # seen <regex> <seconds>: wait until the log has a matching line a
     return 1
 }
 win() { $X find "Mario Kart" 2>/dev/null || true; }
+# which main-menu row is highlighted (yellow): prints single / multi / none, from a screenshot of the Eden window
+menu_row() {
+    local f; f=$(mktemp --suffix=.png); $X shot "$W" "$f" >/dev/null 2>&1
+    python3 -I - "$f" <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); w, h = im.size
+def yellow(y):   # fraction of yellow pixels on the row at height y (fractions of the window height)
+    n = t = 0
+    for x in range(int(w * .06), int(w * .30), 3):
+        for dy in range(-6, 7, 3):
+            r, g, b = im.getpixel((x, int(h * y) + dy)); t += 1; n += (r > 200 and g > 160 and b < 110)
+    return n / t
+s, m = yellow(.222), yellow(.362)
+print("multi" if m > .25 and m > s else "single" if s > .25 else "none")
+PY
+    rm -f "$f"
+}
 key() { for t in 1 2 3 4 5 6 7 8; do applet_ok >/dev/null 2>&1 || true; $X focus "$W" >/dev/null 2>&1; $X key "$W" "$@" 2>/dev/null && return 0; sleep 1; done; echo "could not send $* (Eden never became the active window)"; return 1; }   # the guard refuses keys while another window is active: refocus and retry
 applet_ok() {   # click OK in the game's controller applet if it is open (OK sits at the bottom right)
     local A g
@@ -101,10 +119,18 @@ race)
         if seen 'show page 33 ' 1; then key Right; sleep 1; key c; fi   # first boot only: "Select a Mii" (ui page 33)
         [ "$i" = 12 ] && { echo "no main menu"; exit 1; }
     done
-    sleep 7                                                             # the menu ignores input while it fades in
-    key Down; sleep 1.5
+    sleep 12                                                            # the menu ignores input while it fades in
+    for i in 1 2 3 4 5 6; do                                           # Down until the Multiplayer row is highlighted (checked on screen)
+        key Down
+        for j in 1 2 3; do sleep 2; [ "$(menu_row)" = multi ] && break 2; done   # the menu can take a while to react: look before pressing again
+        [ "$i" = 6 ] && { echo "the main menu cursor never reached Multiplayer: stopping before any A press"; exit 1; }
+    done
     for i in $(seq 3 "$N"); do key Right; sleep 0.5; done   # 2p .. 8p
-    key c; waitlog 'show page 36 ' 15 || true; sleep 3
+    key c
+    # never press on blindly: the mode list (page 36) must come up, else the cursor was not on Multiplayer (a stray A once started a
+    # single-player screen and pressed through DLC-only characters)
+    waitlog 'show page 36 ' 15 || { echo "mode list (ui page 36) never opened: stopping, check the screen"; exit 1; }
+    sleep 3
     key Down; sleep 1; key c; sleep 4
     applet_ok || true
     for i in $(seq 1 30); do

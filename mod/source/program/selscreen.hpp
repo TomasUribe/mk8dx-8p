@@ -1,0 +1,26 @@
+#pragma once
+
+#include <common.hpp>
+
+/*
+ * `sel8`: an 8-panel character / kart select screen like the Switch 2's (left column P1 P3 P5 P7, right P2 P4 P6 P8).
+ *
+ * The Switch 1 screens have four player panels: name banners and part strips in the Lyt_CharaPartsM2 page (id 22, layout
+ * mn_CharaKartSlct_Multi) and four 3D podiums drawn through the render engine's four slots (layout 3, rects 8-11, one quadrant
+ * each). Step 1 (this file): a second copy of page 22 for players 5-8, opened next to the original (like hud58's extra RaceView
+ * pages), both squeezed into half the screen height so the eight banners sit in four rows per side.
+ */
+namespace mk8p::selscreen {
+    bool On();
+    /* After the menu scene opened a UI page (8B3CB0). */
+    void AfterOpen(u8* scene, s32 id, s32 layer);
+    /* Before page 22's setup (4BE8D0) builds its panels: the copy gets page 22's kind (the layout choice). */
+    void BeforePanelsCreate(u8* page);
+    /* Page shown / hidden (724464 / 724484): mirrored onto the copy. */
+    void OnShow(u8* page, s32 arg);
+    void OnHide(u8* page, s32 arg);
+    /* Every frame (render engine syncCameras, also in menus). */
+    void PerFrame(u8* re);
+    /* sel58 round 2 starts or ends: live and frozen panel pages trade places. */
+    void Swap();
+}

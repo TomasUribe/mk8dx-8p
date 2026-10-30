@@ -1,0 +1,340 @@
+#include "selscreen.hpp"
+
+#include "config.hpp"
+#include "game.hpp"
+#include "sd_log.hpp"
+#include "select.hpp"
+#include "lib.hpp"
+
+namespace mk8p::selscreen {
+    namespace {
+        template<typename T>
+        T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
+
+        uintptr_t Base() { return exl::util::modules::GetTargetStart(); }
+
+        template<typename F>
+        F Fn(const game::Site& s) { return reinterpret_cast<F>(Base() + s.offset); }
+
+        constexpr u32 PanelsPage = 22;           /* Lyt_CharaPartsM2: banners + part strips, 4 panels */
+        constexpr ptrdiff_t PanelsLayoutPart = 0x1D0;
+        constexpr u32 SpareFirst = 63, SpareLast = 100;
+
+        u8* s_Scene = nullptr;
+        s32 s_Layer = 10;
+        u32 s_PendingId = 0;
+        u32 s_CopyId = 0;
+        u8* s_Copy = nullptr;
+        u8* s_Orig = nullptr;
+        bool s_Active = false;
+        bool s_Shown = false;
+        s32 s_ColouredFor = 0;
+        s32 s_ColourFrames = 0;
+        s32 s_ShowArg = 3;
+
+        u8* Manager() { return Fn<u8* (*)()>(game::UiManager)(); }
+
+        u8* PageById(u8* mgr, u32 id) {
+            if (mgr == nullptr || id >= At<u32>(mgr, 0x28))
+                return nullptr;
+            return At<u8**>(mgr, 0x30)[id];
+        }
+
+        u8* DrawTable(u8* mgr, u32 id) {
+            if (mgr == nullptr || id >= At<u32>(mgr, 0x38))
+                return nullptr;
+            return At<u8*>(mgr, 0x40) + id;
+        }
+
+        /* The layout's root pane: layout part (page+0x1D0) +0x30 -> +0x10 layout -> +0x18 root pane. */
+        u8* RootPane(u8* page) {
+            u8* part = page != nullptr ? At<u8*>(page, PanelsLayoutPart) : nullptr;
+            u8* layout = part != nullptr ? At<u8*>(part + 0x30, 0x10) : nullptr;
+            return layout != nullptr ? At<u8*>(layout, 0x18) : nullptr;
+        }
+
+        /* Pane SRT (nn::ui2d::Pane): translate f32 x3 at +0x30, rotate x3 at +0x3C, scale x2 at +0x48, size at +0x50. */
+        [[maybe_unused]] void Place(u8* pane, f32 ty, f32 sy) {
+            if (pane == nullptr)
+                return;
+            At<f32>(pane, game::PaneTranslate + 4) = ty;
+            At<f32>(pane, 0x4C) = sy;
+        }
+    }
+
+    /*
+     * Probe: the pane tree of page 22's layout. nn::ui2d::Pane (guess, checked by the dump): +0x08 / +0x10 sibling links,
+     * +0x18 parent, +0x20.. children list, name somewhere in the first 0x100 bytes; the dump prints the offset of the name.
+     */
+    static void DumpPane(u8* p, s32 depth, s32& n) {
+        if (p == nullptr || depth > 4 || n > 300)
+            return;
+        n++;
+        /* the pane name: the first printable run of >= 3 chars at a 4-aligned offset */
+        const char* name = "?";
+        s32 noff = -1;
+        for (s32 off = 0x60; off < 0x100 && noff < 0; off += 4) {
+            const char* c = reinterpret_cast<const char*>(p + off);
+            s32 k = 0;
+            while (k < 24 && c[k] >= 0x20 && c[k] < 0x7F) k++;
+            if (k >= 3 && c[k] == 0) { name = c; noff = off; }
+        }
+        f32* t = reinterpret_cast<f32*>(p + game::PaneTranslate);
+        f32* sz = reinterpret_cast<f32*>(p + game::PaneSize);
+        LOG("pane %*s%s @%p (name +%x) t(%d,%d) s(%d.%02d,%d.%02d) size(%d,%d) flags %02x", depth * 2, "", name, p, noff,
+            (s32)t[0], (s32)t[1], (s32)At<f32>(p, 0x48), (s32)(At<f32>(p, 0x48) * 100) % 100, (s32)At<f32>(p, 0x4C),
+            (s32)(At<f32>(p, 0x4C) * 100) % 100, (s32)sz[0], (s32)sz[1], p[game::PaneFlags]);
+        /* children: an intrusive list whose head is in the pane; try +0x20 (head node: next at +0, prev at +8),
+         * nodes at child+0x08 */
+        if (name[0] == 'L' && name[1] == '_' && name[2] == 'C' && name[3] == 'h' && name[4] == 'a' && name[5] == 'r' && name[6] == 'a' && name[7] == '_')
+            return;   /* the 48 character icons of the grid */
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        s32 guard = 0;
+        while (node != nullptr && node != head && guard++ < 60) {
+            DumpPane(node - 0x08, depth + 1, n);
+            node = At<u8*>(node, 0);
+        }
+    }
+
+    [[maybe_unused]] static void DumpTree(u8* root) {
+        s32 n = 0;
+        LOG("sel8: pane tree of page 22 (root %p):", root);
+        DumpPane(root, 0, n);
+    }
+
+    /* A pane of page `page`'s layout by name (the page's layout part +0x30, findPane 8AD8E8). */
+    static u8* Find(u8* page, const char* name) {
+        u8* part = page != nullptr ? At<u8*>(page, PanelsLayoutPart) : nullptr;
+        if (part == nullptr)
+            return nullptr;
+        struct SafeString { uintptr_t vtable; const char* str; } n {
+            *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, name };
+        return Fn<u8* (*)(u8*, SafeString*)>(game::FindPane)(part + 0x30, &n);
+    }
+
+    static void SetSrt(u8* pane, f32 x, f32 y, f32 scale) {
+        if (pane == nullptr)
+            return;
+        At<f32>(pane, game::PaneTranslate) = x;
+        At<f32>(pane, game::PaneTranslate + 4) = y;
+        At<f32>(pane, 0x48) = scale;
+        At<f32>(pane, 0x4C) = scale;
+    }
+
+    /*
+     * The Switch 2 arrangement (TARGET-LAYOUT.md "Menus"): one character grid in the centre, four rows of half-size player panels on
+     * each side, left P1 P3 P5 P7, right P2 P4 P6 P8. Page 22's panels are groups N_Player_00..03 (P1 top left, P2 top right, P3 bottom
+     * left, P4 bottom right; layout space 1280 x 720, centre origin, y up). The original page gives rows 1-2, the copy rows 3-4; the
+     * copy's grid and button hint are hidden.
+     */
+    constexpr f32 PanelScale = 0.5f;
+    constexpr f32 RowY[4] = { 290.0f, 140.0f, -10.0f, -160.0f };
+    constexpr f32 ColX = 405.0f;
+
+    static void Arrange(u8* page, bool copy, s32 firstRow) {
+        static const char* const Groups[4] = { "N_Player_00", "N_Player_01", "N_Player_02", "N_Player_03" };
+        for (s32 k = 0; k < 4; k++) {
+            s32 row = (k / 2) + firstRow;
+            f32 x = (k % 2 == 0) ? -ColX : ColX;
+            SetSrt(Find(page, Groups[k]), x, RowY[row], PanelScale);
+        }
+        if (copy) {
+            for (const char* name : { "N_Chara_00", "N_ConSuppo_00" })
+                if (u8* pane = Find(page, name))
+                    pane[game::PaneFlags] &= ~1;
+        }
+    }
+
+    bool On() { return config::Get().sel8 && config::g_RequestedPlayers > 4; }
+
+    /* The menu opens its pages once at boot, before a player count is picked: remember page 22's scene and layer then, open the
+     * copy the first time page 22 is shown after a 5-8 player pick. */
+    void AfterOpen(u8* scene, s32 id, s32 layer) {
+        if (static_cast<u32>(id) != PanelsPage || !config::Get().sel8 || scene == nullptr)
+            return;
+        s_Scene = scene;
+        s_Layer = layer;
+        LOG("sel8: page 22 opened by scene %p, layer %d", scene, layer);
+        s_Copy = nullptr;
+        s_CopyId = 0;
+    }
+
+    static void OpenCopy() {
+        u8* mgr = Manager();
+        u8* reg = Fn<u8* (*)()>(game::UiPageRegistry)();
+        if (mgr == nullptr || reg == nullptr || s_Scene == nullptr) {
+            LOG("sel8: can't open the copy (manager %p, registry %p, scene %p)", mgr, reg, s_Scene);
+            return;
+        }
+        s_Orig = PageById(mgr, PanelsPage);
+        u32 sid = 0;
+        for (u32 i = SpareFirst; i <= SpareLast; i++)
+            if (i < At<u32>(mgr, 0x28) && PageById(mgr, i) == nullptr && DrawTable(mgr, i) != nullptr) {
+                sid = i;
+                break;
+            }
+        if (sid == 0 || s_Orig == nullptr) {
+            LOG("sel8: no free page id for the players 5-8 panels (original %p)", s_Orig);
+            return;
+        }
+        /*
+         * The layout file comes from the page id (the registry's name for it), so the copy is created as page 22 by the UI manager's
+         * own createPage (726330: factory, init with page 22's layout, stored at pages[22]), then moved to the spare id and page 22's
+         * original put back. The scene's opened-id range (+0x20 / +0x24, closed by id range on exit, 8B3B3C) is widened to cover it.
+         */
+        u8** pages = At<u8**>(mgr, 0x30);
+        auto create = Fn<u8* (*)(u8*, u8*, u32, s32, u32, u8*)>(game::UiCreatePage);
+        u8* copy = create(mgr, At<u8*>(s_Scene, 0x10), PanelsPage, s_Layer, 0, nullptr);   /* like openPage 8B3CB0: x1 = *(scene + 0x10) */
+        pages[PanelsPage] = s_Orig;
+        if (copy != nullptr) {
+            pages[sid] = copy;
+            At<u32>(copy, game::PageId) = sid;
+            if (At<s32>(s_Scene, 0x20) > static_cast<s32>(sid)) At<s32>(s_Scene, 0x20) = static_cast<s32>(sid);
+            if (At<s32>(s_Scene, 0x24) < static_cast<s32>(sid)) At<s32>(s_Scene, 0x24) = static_cast<s32>(sid);
+        }
+        s_Copy = PageById(mgr, sid);
+        s_CopyId = s_Copy != nullptr ? sid : 0;
+        s_Active = false;
+        LOG("sel8: players 5-8 panel page %p (id %u, kind %d) next to %p (kind %d), layer %d", s_Copy, sid,
+            s_Copy != nullptr ? At<s32>(s_Copy, game::PageKind) : -1, s_Orig, At<s32>(s_Orig, game::PageKind), s_Layer);
+        if (s_Copy != nullptr)
+            *DrawTable(mgr, sid) = 0xFF;
+    }
+
+    void BeforePanelsCreate(u8* page) {
+        if (page != nullptr && s_PendingId != 0 && At<u32>(page, game::PageId) == s_PendingId) {
+            LOG("sel8: copy's kind %d -> %u", At<s32>(page, game::PageKind), PanelsPage);
+            At<s32>(page, game::PageKind) = static_cast<s32>(PanelsPage);
+        }
+    }
+
+    void OnShow(u8* page, s32 arg) {
+        if (page != nullptr && At<u32>(page, game::PageId) == PanelsPage)
+            LOG("sel8: page 22 shown (on %d, players %d)", On(), config::g_RequestedPlayers);
+        if (!On() || page == nullptr || At<u32>(page, game::PageId) != PanelsPage)
+            return;
+        if (s_Copy == nullptr || PageById(Manager(), s_CopyId) != s_Copy)
+            OpenCopy();
+        if (s_Copy == nullptr)
+            return;
+        s_Shown = true;
+        s_ShowArg = arg;
+        Fn<void (*)(u8*, s32)>(game::PageShow)(s_Copy, arg);
+    }
+
+    void OnHide(u8* page, s32 arg) {
+        if (!On() || page == nullptr || s_Copy == nullptr)
+            return;
+        if (At<u32>(page, game::PageId) != PanelsPage)
+            return;
+        s_Shown = false;
+        Fn<void (*)(u8*, s32)>(game::PageHide)(s_Copy, arg);
+    }
+
+    /*
+     * The four podiums are 3D views drawn by the render engine's slots 0-3 (menu layout 3: rects 8-11 = the quadrants). Each view gets
+     * the transform its player's panel group got: screen = group's new position + scale * (point - group's old position), so the
+     * podium stays on its banner. Screen coordinates here: x right, y up, 1280 x 720 (the rect table's).
+     */
+    static void PlacePodiums(u8* re, s32 firstRow) {
+        static const f32 GroupX[4] = { -290.0f, 290.0f, -290.0f, 290.0f };
+        static const f32 GroupY[4] = { 185.0f, 185.0f, -115.0f, -115.0f };
+        f32 sc = At<f32>(re, game::ReScale);
+        s32 n3 = At<s32>(re, game::ReLayers3D);
+        u8** l3s = At<u8**>(re, game::ReLayers3D + 8);
+        for (s32 v = 0; v < 4; v++) {
+            u8* slot = re + game::ReSlots + v * game::ReSlotSize;
+            s32 r = At<s32>(slot, 0x14);
+            s32 li = At<s32>(slot, 4);
+            if (r < 8 || r > 11 || li < 0 || li >= n3 || l3s == nullptr || l3s[li] == nullptr)
+                continue;
+            const f32* q = reinterpret_cast<const f32*>(re + game::ReRects + r * 0x10);
+            f32 gox = GroupX[v] + 640.0f, goy = GroupY[v] + 360.0f;
+            f32 gnx = ((v % 2 == 0) ? -ColX : ColX) + 640.0f, gny = RowY[v / 2 + firstRow] + 360.0f;
+            f32* lr = reinterpret_cast<f32*>(l3s[li] + game::LayerRect);
+            lr[0] = sc * (gnx + PanelScale * (q[0] - gox));
+            lr[1] = sc * (gny + PanelScale * (q[1] - goy));
+            lr[2] = sc * (gnx + PanelScale * (q[2] - gox));
+            lr[3] = sc * (gny + PanelScale * (q[3] - goy));
+        }
+    }
+
+    /* CharaPanel::setPlayer (4BE55C) on a page's four banners: colour frame player + 1 (players 5-8: grey). */
+    static void ColourPage(u8* page, s32 add) {
+        if (page == nullptr)
+            return;
+        s32 count = At<s32>(page, 0x1E8);
+        u8** parts = At<u8**>(page, 0x1F0);
+        for (s32 k = 0; parts != nullptr && k < count && k < 4; k++)
+            if (parts[k] != nullptr)
+                Fn<void (*)(u8*, s32)>(game::CharaPanelPlayer)(parts[k], k + add);
+    }
+
+    /*
+     * Round 2 starts / ends (sel58): the UI manager's page 22 and the copy trade places (pages table, page ids +0xA0, draw table), so
+     * the page that holds players 1-4's finished picks stays on screen, frozen, and the game drives the other one for players 5-8.
+     * s_Orig is always the live one (in the manager's slot 22).
+     */
+    void Swap() {
+        u8* mgr = Manager();
+        if (mgr == nullptr || s_Copy == nullptr || s_Orig == nullptr || s_CopyId == 0)
+            return;
+        u8** pages = At<u8**>(mgr, 0x30);
+        if (pages[PanelsPage] != s_Orig || pages[s_CopyId] != s_Copy)
+            return;
+        pages[PanelsPage] = s_Copy;
+        pages[s_CopyId] = s_Orig;
+        At<u32>(s_Copy, game::PageId) = PanelsPage;
+        At<u32>(s_Orig, game::PageId) = s_CopyId;
+        u8* d1 = DrawTable(mgr, PanelsPage);
+        u8* d2 = DrawTable(mgr, s_CopyId);
+        if (d1 != nullptr && d2 != nullptr) {
+            u8 t = *d1;
+            *d1 = *d2;
+            *d2 = t;
+        }
+        u8* t = s_Orig;
+        s_Orig = s_Copy;
+        s_Copy = t;
+        s_ColourFrames = 0;
+        LOG("sel8: pages swapped: live %p (slot 22), frozen %p (slot %u)", s_Orig, s_Copy, s_CopyId);
+    }
+
+    void PerFrame(u8* re) {
+        if (!On() || s_Copy == nullptr || !s_Shown)
+            return;
+        u8* mgr = Manager();
+        if (PageById(mgr, s_CopyId) != s_Copy) {
+            s_Copy = nullptr;
+            return;
+        }
+        if (!s_Active) {
+            s_Active = true;
+            s_ColouredFor = 0;
+            s32 key = static_cast<s32>(s_CopyId);
+            Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
+            LOG("sel8: panel copy added to the active pages; root panes %p / %p", RootPane(s_Orig), RootPane(s_Copy));
+        }
+        /*
+         * Round 1 (players 1-4 pick): the game's live panels (page 22) in rows 1-2, the copy's in rows 3-4 waiting, grey. Round 2 (sel58:
+         * the same screens again for players 5-8): the live panels move to rows 3-4 as P5-P8 (grey banners, the Switch 1 layout has no
+         * colours 5-8), the copy holds rows 1-2 in players 1-4's colours. The podiums are the live panels' (render slots 0-3).
+         */
+        bool round2 = sel::InRound2();
+        Arrange(s_Orig, false, round2 ? 2 : 0);
+        Arrange(s_Copy, true, round2 ? 0 : 2);
+        if (s_ColouredFor != (round2 ? 2 : 1)) {
+            s_ColouredFor = round2 ? 2 : 1;
+            s_ColourFrames = 0;
+        }
+        /* The game re-applies the live panels' colours when it (re)shows them: set ours for a while after each change. */
+        if (s_ColourFrames < 30) {
+            s_ColourFrames++;
+            ColourPage(s_Orig, round2 ? 4 : 0);
+            ColourPage(s_Copy, round2 ? 0 : 4);
+        }
+        if (re != nullptr && At<s32>(re, game::ReLayout) == 3)
+            PlacePodiums(re, round2 ? 2 : 0);
+    }
+}

@@ -257,6 +257,8 @@ namespace mk8p::game {
     constexpr Site RankPartInit         { "RankPart::init",           0x513914, 0xD100C3FF };
     constexpr Site PartSetVisible       { "LytPart::setVisible",      0x8AE098, 0xF9400808 };
     constexpr Site CharaPanelPlayer     { "CharaPanel::setPlayer",    0x4BE55C, 0xA9BD57F6 };
+    constexpr Site UiCreatePage         { "UiMgr::createPage",        0x726330, 0xD10183FF };
+    constexpr Site PanelsCreate         { "CharaPartsPage::create",   0x4BE8D0, 0xD10303FF };
     constexpr Site PanelColor           { "SelectPanel::setPlayer",   0x43CE4C, 0xA9BE4FF4 };
     constexpr Site AnimSetFrameAt       { "Anim::setFrameAt",         0x8AD3C4, 0xFC1E0FE8 };
     constexpr Site AnimSetFrame         { "Anim::setFrame",           0x8AD300, 0xFC1E0FE8 };
@@ -323,7 +325,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, UiOpenPage, UiPageRegistry,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 

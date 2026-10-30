@@ -8,6 +8,7 @@
 #include "picks.hpp"
 #include "racers.hpp"
 #include "select.hpp"
+#include "selscreen.hpp"
 #include "ftrace.hpp"
 #include "hud.hpp"
 #include "share.hpp"
@@ -457,6 +458,31 @@ namespace {
     /* Once per race logic frame (run 8: 60/s, like KartCalcAI). */
     HOOK_DEFINE_TRAMPOLINE(RenderSyncCameras) {
         static void Callback(u8* re) {
+            /* sel58 probe: how the select screens use the render engine (podium models: which slots / layers / rects). */
+            if (config::Get().selprobe && sel::SelectUp()) {
+                static u32 s_N = 0;
+                if ((s_N++ % 180) == 0 && s_N < 180 * 8) {
+                    auto rect = [&](s32 i) { return reinterpret_cast<f32*>(re + game::ReRects + i * 0x10); };
+                    LOG("menu3d: re %p layout %d, slots:", re, *reinterpret_cast<s32*>(re + game::ReLayout));
+                    for (s32 v = 0; v < 4; v++) {
+                        u8* sl = re + game::ReSlots + v * game::ReSlotSize;
+                        s32 r = *reinterpret_cast<s32*>(sl + 0x14);
+                        f32* q = (r >= 0 && r < 13) ? rect(r) : rect(0);
+                        LOG("  slot %d: entry %d l3 %d l2 %d rect %d (%d,%d)-(%d,%d)", v, *reinterpret_cast<s32*>(sl), *reinterpret_cast<s32*>(sl + 4),
+                            *reinterpret_cast<s32*>(sl + 8), r, (s32)q[0], (s32)q[1], (s32)q[2], (s32)q[3]);
+                    }
+                    s32 n3 = *reinterpret_cast<s32*>(re + game::ReLayers3D);
+                    u8** l3 = *reinterpret_cast<u8***>(re + game::ReLayers3D + 8);
+                    for (s32 i = 0; i < n3 && i < 8 && l3 != nullptr; i++) {
+                        u8* l = l3[i];
+                        if (l == nullptr) continue;
+                        f32* lr = reinterpret_cast<f32*>(l + game::LayerRect);
+                        LOG("  3D layer %d %p: flags %04x rect (%d,%d)-(%d,%d)", i, l, *reinterpret_cast<u16*>(l + game::LayerFlags),
+                            (s32)lr[0], (s32)lr[1], (s32)lr[2], (s32)lr[3]);
+                    }
+                }
+            }
+            selscreen::PerFrame(re);
             views::BeforeSyncCameras(re);
             share::BeforeSyncCameras(re);
             ftrace::Record(ftrace::SyncCams, share::LastRectHalf());
@@ -570,6 +596,24 @@ namespace {
                     reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - Base());
             }
             Orig(scene, id, layer);
+            if (id != nullptr)
+                selscreen::AfterOpen(scene, *id, layer);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(UiCreatePageProbe) {
+        static u8* Callback(u8* mgr, u8* scene, u32 id, s32 layer, u32 flag, u8* parent) {
+            LOG("ui: createPage %u layer %d flag %u parent %p from main+%lx", id, layer, flag, parent, Off(__builtin_return_address(0)));
+            u8* p = Orig(mgr, scene, id, layer, flag, parent);
+            LOG("ui: createPage %u -> %p", id, p);
+            return p;
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(PanelsCreateHook) {
+        static void Callback(u8* page) {
+            selscreen::BeforePanelsCreate(page);
+            Orig(page);
         }
     };
 
@@ -583,6 +627,7 @@ namespace {
             }
             hud::OnShow(page, arg);
             sel::OnPageShown(*reinterpret_cast<s32*>(page + game::PageId));
+            selscreen::OnShow(page, arg);
         }
     };
 
@@ -648,6 +693,7 @@ namespace {
             }
             hud::OnHide(page, arg);
             sel::OnPageHidden(*reinterpret_cast<s32*>(page + game::PageId));
+            selscreen::OnHide(page, arg);
         }
     };
 
@@ -806,14 +852,18 @@ namespace {
             RaceViewCreate::InstallAtOffset(game::RaceViewCreate.offset);
             ViewSlot::InstallAtOffset(game::ViewSlot.offset);
         }
-        if ((f.hud58 && f.views58) || f.selprobe || f.sel58) {
+        if ((f.hud58 && f.views58) || f.selprobe || f.sel58 || f.sel8) {
             PageShow::InstallAtOffset(game::PageShow.offset);
             PageHide::InstallAtOffset(game::PageHide.offset);
         }
         if (f.hudtest)
             PageUpdateProbe::InstallAtOffset(game::PageCalc.offset);
-        if (f.selprobe)
+        if (f.selprobe || f.sel8)
             UiOpenPageHook::InstallAtOffset(game::UiOpenPage.offset);
+        if (f.sel8) {
+            PanelsCreateHook::InstallAtOffset(game::PanelsCreate.offset);
+            UiCreatePageProbe::InstallAtOffset(game::UiCreatePage.offset);
+        }
         if (f.frametrace) {
             CalcFrame::InstallAtOffset(game::CalcFrame.offset);
             FrameCalc::InstallAtOffset(game::FrameCalc.offset);

@@ -5,6 +5,7 @@
 #include "config.hpp"
 #include "game.hpp"
 #include "sd_log.hpp"
+#include "selscreen.hpp"
 #include "lib.hpp"
 #include "npad.hpp"
 
@@ -132,7 +133,10 @@ namespace mk8p::sel {
             s_Remap = false;   /* OnPageShown starts it: the controller check before the character screen needs the real pads 1-4 */
             LOG("sel58: round 2 for players 5-%d: the game's own back transition (flow %p -> this+%lx) to the character select, "
                 "pads 5-8 mapped onto slots 1-4", config::g_RequestedPlayers, self, static_cast<unsigned long>(PartsBackTarget));
-            ColourPanels(4);   /* here, on the menu thread: from the controller-read hook (PadId) it stalled the input thread */
+            if (config::Get().sel8)
+                selscreen::Swap();
+            else
+                ColourPanels(4);   /* here, on the menu thread: from the controller-read hook (PadId) it stalled the input thread */
             replaceSelf = self;
             replaceTarget = self + PartsBackTarget;
             return true;
@@ -140,7 +144,10 @@ namespace mk8p::sel {
         if (s_Round == 1) {
             Snapshot(2);
             Diff("round 2 changed", 1, 2);
-            ColourPanels(0);
+            if (config::Get().sel8)
+                selscreen::Swap();
+            else
+                ColourPanels(0);
             DiffPlayers("round 2 changed", 1, 2);
             /* The select screens keep each slot's character in the race settings: settings+0x1FC4 + 4 * slot (a copy at +0x1FB4;
              * Baby Luigi 0x12 / Baby Daisy 0x14 in the emulator). Take round 2's for players 5-8, put round 1's back. */

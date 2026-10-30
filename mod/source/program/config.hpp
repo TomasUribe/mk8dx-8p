@@ -45,6 +45,7 @@ namespace mk8p::config {
         u32 block58 = 0;       /* block=N: frames per half (0 = 2, or 3 with steady58) */
         u32 hide58 = 1;        /* hide=N: frames at the start of each block the shared layer is hidden (blank58) */
         bool applet8 = false;  /* the controller prompt of a 5-8 player start is called for up to 8 players (keeps pads 5-8 connected) */
+        bool sel8 = false;     /* 8-panel select screen (Switch 2 style), experimental */
         bool sel58 = false;    /* players 5-8 pick in a second round of the select screens (experimental) */
         bool hudtest = false;  /* experiment: hud58 shows only player v+5's HUD pane (does the extra page draw at all?) */
         bool hudswap = false;  /* experiment: the real HUD page shows player v+5 on right-half frames (view object kart flips) */

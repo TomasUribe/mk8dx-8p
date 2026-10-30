@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-10-30 (no hardware): sel8 in the emulator, 8 players, round by round (manual run, screenshots)
+
+- emu/eden.sh race: the main-menu "Down" can be lost, and an A press then starts Single Player (the solo character grid with DLC-only
+  characters). The script now looks at the screen (highlighted row) and stops if the mode list (ui page 36) never opens. Several
+  `race` scripts running at once did the rest: never start a second one. Driving the menus one key at a time with a screenshot
+  after each works.
+- 8 players, as seen on screen (Multiplayer 8p -> VS Race -> character grid -> parts -> round 2):
+  - Round 1 (players 1-4): the four panels sit in rows 1-2 (half size, left P1 P3 / right P2 P4), the shared grid is in the centre and
+    works. Rows 3-4 (the copy page) show only the kart-name labels: the copy has no banners, no podiums.
+  - Round 2 (players 5-8): the character grid is gone, banners keep players 1-4's colours (yellow, cyan, red, green, no "Player 5"),
+    and the podium (3D kart) is drawn in the wrong row (it follows the live page, the banners follow the frozen one).
+  - So today the screen is NOT the Switch 2 one: two rounds of the 4-panel screens, 4 colours, 4 podiums at a time.
+- What the Switch 2 screen needs and the engine lacks: 8 podiums (the render engine has 4 slots), 4 more banner colours, one
+  simultaneous round with 8 cursors (the grid pages CharaList0..3 are one per local Player object; 4 exist).
+
+
 ## 2026-10-29 (afternoon): selection screen, what the emulator shows
 
 - Round 2 (sel58) is the game going back to its own 4-panel character screen after players 1-4 confirm their karts: by design,
