@@ -58,6 +58,7 @@ namespace mk8p::config {
             else if (tok == "hudtest") s_Flags.hudtest = true;
             else if (tok == "sel58") s_Flags.sel58 = true;
             else if (tok == "sel8") s_Flags.sel8 = true;
+            else if (tok == "padstack") s_Flags.padstack = true;
             else if (tok == "applet8") s_Flags.applet8 = true;
             else if (tok == "hudswap") s_Flags.hudswap = true;
             else if (tok == "slow58") s_Flags.slow58 = true;

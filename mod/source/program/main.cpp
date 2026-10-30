@@ -115,12 +115,38 @@ namespace {
         }
     };
 
+    /* padstack probe: the call chain (frame pointers) of each distinct controller state read, once. */
+    [[gnu::noinline]] void LogPadChain(u32 id) {
+        if (!config::Get().padstack)
+            return;
+        static u64 seen[64];
+        static u32 n = 0;
+        uintptr_t chain[8] = {};
+        uintptr_t* fp = static_cast<uintptr_t*>(__builtin_frame_address(0));
+        s32 d = 0;
+        for (; d < 8 && fp != nullptr && reinterpret_cast<uintptr_t>(fp) > 0x1000; d++) {
+            chain[d] = fp[1] - Base();
+            fp = reinterpret_cast<uintptr_t*>(fp[0]);
+        }
+        u64 h = 1469598103934665603ull;
+        for (s32 i = 1; i < d; i++)
+            h = (h ^ chain[i]) * 1099511628211ull;
+        for (u32 i = 0; i < n; i++)
+            if (seen[i] == h)
+                return;
+        if (n >= 64)
+            return;
+        seen[n++] = h;
+        LOG("padstack: pad %u read via main+%lx <- %lx <- %lx <- %lx <- %lx <- %lx <- %lx", id, chain[1], chain[2], chain[3], chain[4],
+            chain[5], chain[6], chain[7]);
+    }
+
     /* sel58: the game's controller reads answered with No5-No8's during round 2 (select.hpp). */
     HOOK_DEFINE_TRAMPOLINE(NpadStyleSetHook) {
         static nn::hid::NpadStyleSet Callback(u32 const& id) { return Orig(sel::PadId(id)); }
     };
     HOOK_DEFINE_TRAMPOLINE(NpadStateFullHook) {
-        static void Callback(nn::hid::NpadFullKeyState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
+        static void Callback(nn::hid::NpadFullKeyState* st, u32 const& id) { LogPadChain(id); Orig(st, sel::PadId(id)); }
     };
     HOOK_DEFINE_TRAMPOLINE(NpadStateDualHook) {
         static void Callback(nn::hid::NpadJoyDualState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
@@ -617,13 +643,39 @@ namespace {
         }
     };
 
+    /* The select flow's per-frame logic (4B99C8): which object runs it, with what state (selprobe). */
+    HOOK_DEFINE_TRAMPOLINE(SelCalcProbe) {
+        static void Callback(u8* self) {
+            static u8* seen[8] = {};
+            static u32 n = 0;
+            bool fresh = true;
+            for (u32 i = 0; i < n; i++)
+                if (seen[i] == self) fresh = false;
+            if (fresh && n < 8) {
+                seen[n++] = self;
+                LOG("selcalc: object %p vtable main+%lx pageId %d kind %d state(+120) %d count(+8c0) %d panels(+728) %p grid(+1b0) %p", self,
+                    *reinterpret_cast<uintptr_t*>(self) - Base(), *reinterpret_cast<s32*>(self + game::PageId),
+                    *reinterpret_cast<s32*>(self + game::PageKind), *reinterpret_cast<s32*>(self + 0x120),
+                    *reinterpret_cast<s32*>(self + 0x8C0), *reinterpret_cast<u8**>(self + 0x728), *reinterpret_cast<u8**>(self + 0x1B0));
+            }
+            Orig(self);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
             if (config::Get().selprobe) {
                 char nm[40];
                 s32 id = *reinterpret_cast<s32*>(page + game::PageId);
-                LOG("ui: show page %d (%s) arg %d", id, UiPageName(id, nm), arg);
+                uintptr_t vt = *reinterpret_cast<uintptr_t*>(page);
+                const char* lay = "?";
+                if (vt != 0) {
+                    auto fn = *reinterpret_cast<const char* (**)(u8*)>(vt + 13 * 8);   /* the page's layout name (slot 13) */
+                    if (fn != nullptr)
+                        lay = fn(page);
+                }
+                LOG("ui: show page %d (%s) arg %d vtable main+%lx size? layout %s", id, UiPageName(id, nm), arg, vt - Base(), lay);
             }
             hud::OnShow(page, arg);
             sel::OnPageShown(*reinterpret_cast<s32*>(page + game::PageId));
@@ -856,6 +908,8 @@ namespace {
             PageShow::InstallAtOffset(game::PageShow.offset);
             PageHide::InstallAtOffset(game::PageHide.offset);
         }
+        if (f.selprobe)
+            SelCalcProbe::InstallAtOffset(game::SelCalc.offset);
         if (f.hudtest)
             PageUpdateProbe::InstallAtOffset(game::PageCalc.offset);
         if (f.selprobe || f.sel8)
