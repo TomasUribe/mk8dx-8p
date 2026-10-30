@@ -658,6 +658,21 @@ namespace {
                     *reinterpret_cast<s32*>(self + game::PageKind), *reinterpret_cast<s32*>(self + 0x120),
                     *reinterpret_cast<s32*>(self + 0x8C0), *reinterpret_cast<u8**>(self + 0x728), *reinterpret_cast<u8**>(self + 0x1B0));
             }
+            if (config::Get().selprobe) {   /* state changes of each object that runs this */
+                static u8* objs[6] = {};
+                static s32 last[6] = {};
+                s32 st = *reinterpret_cast<s32*>(self + 0x120);
+                for (u32 i = 0; i < 6; i++) {
+                    if (objs[i] == nullptr) { objs[i] = self; last[i] = -99; }
+                    if (objs[i] == self) {
+                        if (last[i] != st) {
+                            LOG("selcalc: %p (page %d) state %d -> %d", self, *reinterpret_cast<s32*>(self + game::PageId), last[i], st);
+                            last[i] = st;
+                        }
+                        break;
+                    }
+                }
+            }
             if (selscreen::IsB(self)) {
                 selscreen::EnterB();
                 Orig(self);
@@ -665,6 +680,15 @@ namespace {
                 return;
             }
             Orig(self);
+        }
+    };
+
+    /* dual8: after the scene updated its active pages, tick instance B's pages. */
+    HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
+        static void Callback(u8* scene) {
+            Orig(scene);
+            if (config::Get().dual8)
+                selscreen::UpdateB();
         }
     };
 
@@ -916,6 +940,8 @@ namespace {
         }
         if (f.selprobe || f.dual8)
             SelCalcProbe::InstallAtOffset(game::SelCalc.offset);
+        if (f.dual8)
+            SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
         if (f.hudtest)
             PageUpdateProbe::InstallAtOffset(game::PageCalc.offset);
         if (f.selprobe || f.sel8)

@@ -44,6 +44,8 @@ namespace mk8p::selscreen {
         u8 s_APicks[0x40] = {};
         bool s_BReady = false;
         bool s_InB = false;
+        s32 s_Depth = 0;
+        bool s_BStarted = false;
         constexpr ptrdiff_t PicksOff = 0x1FB4;
 
         u8* Manager() { return Fn<u8* (*)()>(game::UiManager)(); }
@@ -259,6 +261,7 @@ namespace mk8p::selscreen {
         auto create = Fn<u8* (*)(u8*, u8*, u32, s32, u32, u8*)>(game::UiCreatePage);
         LOG("dual8: page table size %u, draw table size %u", At<u32>(mgr, 0x28), At<u32>(mgr, 0x38));
         s_BReady = false;
+        s_BStarted = false;
         s_BPages[0] = s_Copy;
         s_BSpare[0] = panelsSpare;
         u8* origs[BCount] = {};
@@ -306,9 +309,14 @@ namespace mk8p::selscreen {
 
     void EnterB() {
         u8* mgr = Manager();
-        if (!s_BReady || s_InB || mgr == nullptr)
+        if (!s_BReady || mgr == nullptr)
             return;
+        if (s_InB) {
+            s_Depth++;
+            return;
+        }
         s_InB = true;
+        s_Depth = 1;
         u8** pages = At<u8**>(mgr, 0x30);
         for (s32 k = 0; k < BCount; k++) {
             s_ASaved[k] = pages[BIds[k]];
@@ -319,11 +327,41 @@ namespace mk8p::selscreen {
             std::memcpy(st + PicksOff, s_BPicks, sizeof(s_BPicks));
         }
         sel::SetBContext(true);
+        {
+            static u32 calls = 0;
+            calls++;
+            if (calls <= 5 || calls % 300 == 0)
+                LOG("dual8: B calc #%u: A flow state %d, B flow state %d", calls, At<s32>(s_ASaved[BCount - 1], 0x120), At<s32>(s_BPages[BCount - 1], 0x120));
+        }
+        /* B has no parent flow (the menu's flow object sends A's page 46 to state 4 through its links, Page::transition on B crashes: a link looks up a
+         * page that B doesn't have): once A runs, put B's state to 4 itself. */
+        if (!s_BStarted && s_ASaved[BCount - 1] != nullptr && At<s32>(s_ASaved[BCount - 1], 0x120) >= 4 && At<s32>(s_BPages[BCount - 1], 0x120) == 1) {
+            s_BStarted = true;
+            At<s32>(s_BPages[BCount - 1], 0x120) = 4;
+            LOG("dual8: B's flow state set to 4");
+        }
+    }
+
+
+    /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
+     * after the first frames: do it here, once per scene update, in B's context. */
+    void UpdateB() {
+        if (!s_BReady || !s_Shown)
+            return;
+        EnterB();
+        for (s32 k = 1; k < BCount; k++) {
+            u8* page = s_BPages[k];
+            if (page != nullptr && At<u8>(page, 0x158) != 0)
+                Fn<void (*)(u8*)>(game::PageTick)(page);
+        }
+        ExitB();
     }
 
     void ExitB() {
         u8* mgr = Manager();
         if (!s_InB || mgr == nullptr)
+            return;
+        if (--s_Depth > 0)
             return;
         sel::SetBContext(false);
         if (u8* st = sel::Settings()) {
@@ -455,11 +493,6 @@ namespace mk8p::selscreen {
             s32 key = static_cast<s32>(s_CopyId);
             Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
             LOG("sel8: panel copy added to the active pages; root panes %p / %p", RootPane(s_Orig), RootPane(s_Copy));
-            if (s_BReady)
-                for (s32 k = 1; k < BCount; k++) {
-                    s32 bk = static_cast<s32>(s_BSpare[k]);
-                    Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &bk, 1);
-                }
         }
         /*
          * Round 1 (players 1-4 pick): the game's live panels (page 22) in rows 1-2, the copy's in rows 3-4 waiting, grey. Round 2 (sel58:

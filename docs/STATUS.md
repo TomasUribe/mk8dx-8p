@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-10-30 (no hardware): dual8, B's flow ticks every frame (state 4); why it was idle
+
+- Why B did nothing: `4B99C8` (the select flow's calc) only acts when the flow's state (+0x120) is 4 or 6. A gets there when the menu's *parent* flow object
+  (self 0x2156..., class around 435C24, `Page::transition(parent, parent+0x1D0)`) runs its character-select state: the link in that state object activates
+  pages 46 etc. (the page's state goes 3 -> 4 -> 5). B has no parent. Calling `Page::transition(B, B+0x1D0)` crashes: the state object is a link record
+  (+8 from-id = page kind, +0xC to-id) whose enter function looks the pages up by id and registers the link on them (`8B1FE0` -> `8BBB40(page, link)` writes
+  page+0x160); a lookup returns null for B. So B's state is set to 4 directly once A's flow runs.
+- Why B was not ticked after the first frames: `8BD6D8` (scene page update, hooked as `SceneUpdateHook`) walks the active-page list (+0xB58, count +0xB50) from the
+  top, ticks every page with +0x158 != 0 (`8BC378`) and stops after the first page whose +0x18C & 3 != 0 (input-owning). A's flow gets re-activated on top
+  of B's pages, so B's pages were never reached. B's pages are no longer activated; `selscreen::UpdateB()` runs after each scene update, in B's context
+  (nesting counted), ticking B's pages 41'-44' and the flow.
+- Emulator, 8 players: B's calc runs ~60 times a second, 60 fps, no crash, A's screen unchanged. Still not visible: B's cursors and banners. B's flow skipped
+  the 3 -> 4 step, which also initialises its panels / cursors (A: `4B99C8` state 3 handling, `4BE8D0` panel setup runs on page 22 at creation). Next: find
+  what A's 3 -> 4 does to the panels page and the grid (cursor panes shown, banners shown), repeat it for B; then pads 5-8 on separate keys.
+
 ## 2026-10-30 (no hardware): dual8, instance B of the select pages runs in the emulator
 
 - `dual8` (with `sel8`, without `sel58`): at the first show of page 22 after a 5-8 pick, `selscreen.cpp` creates instance B = copies of pages 22 (panels), 41-44
