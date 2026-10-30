@@ -97,8 +97,9 @@ namespace mk8p::sel {
     void ColourPanels(s32 add);
 
     void SetSettings(u8* settings) { s_Settings = settings; }
+    u8* Settings() { return s_Settings; }
 
-    bool On() { return config::Get().sel58 && config::g_RequestedPlayers > 4; }
+    bool On() { return config::Get().sel58 && !config::Get().dual8 && config::g_RequestedPlayers > 4; }
 
     void Reset() {
         s_Round = 0;
@@ -224,7 +225,12 @@ namespace mk8p::sel {
     s32 Round() { return s_Round; }
     bool SelectUp() { return s_SelectUp; }
 
+    static bool s_BContext = false;
+    void SetBContext(bool on) { s_BContext = on; }
+
     u32 PadId(u32 id) {
+        if (s_BContext)
+            return (id < 4 && nn::hid::GetNpadStyleSet(id + 4).bits != 0) ? id + 4 : id;
         if (s_Round != 1)
             return id;
         /* Round 2's character screen usually comes up without another controller check (emulator): start the remap a while

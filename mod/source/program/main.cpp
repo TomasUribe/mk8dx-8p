@@ -651,12 +651,18 @@ namespace {
             bool fresh = true;
             for (u32 i = 0; i < n; i++)
                 if (seen[i] == self) fresh = false;
-            if (fresh && n < 8) {
+            if (config::Get().selprobe && fresh && n < 8) {
                 seen[n++] = self;
                 LOG("selcalc: object %p vtable main+%lx pageId %d kind %d state(+120) %d count(+8c0) %d panels(+728) %p grid(+1b0) %p", self,
                     *reinterpret_cast<uintptr_t*>(self) - Base(), *reinterpret_cast<s32*>(self + game::PageId),
                     *reinterpret_cast<s32*>(self + game::PageKind), *reinterpret_cast<s32*>(self + 0x120),
                     *reinterpret_cast<s32*>(self + 0x8C0), *reinterpret_cast<u8**>(self + 0x728), *reinterpret_cast<u8**>(self + 0x1B0));
+            }
+            if (selscreen::IsB(self)) {
+                selscreen::EnterB();
+                Orig(self);
+                selscreen::ExitB();
+                return;
             }
             Orig(self);
         }
@@ -908,7 +914,7 @@ namespace {
             PageShow::InstallAtOffset(game::PageShow.offset);
             PageHide::InstallAtOffset(game::PageHide.offset);
         }
-        if (f.selprobe)
+        if (f.selprobe || f.dual8)
             SelCalcProbe::InstallAtOffset(game::SelCalc.offset);
         if (f.hudtest)
             PageUpdateProbe::InstallAtOffset(game::PageCalc.offset);

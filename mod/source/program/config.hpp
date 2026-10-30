@@ -46,6 +46,7 @@ namespace mk8p::config {
         u32 hide58 = 1;        /* hide=N: frames at the start of each block the shared layer is hidden (blank58) */
         bool applet8 = false;  /* the controller prompt of a 5-8 player start is called for up to 8 players (keeps pads 5-8 connected) */
         bool padstack = false; /* probe: call chains of the controller state reads (who reads the pads in menus) */
+        bool dual8 = false;    /* sel8: instance B of the select pages for players 5-8 (all 8 pick at once), experimental */
         bool sel8 = false;     /* 8-panel select screen (Switch 2 style), experimental */
         bool sel58 = false;    /* players 5-8 pick in a second round of the select screens (experimental) */
         bool hudtest = false;  /* experiment: hud58 shows only player v+5's HUD pane (does the extra page draw at all?) */

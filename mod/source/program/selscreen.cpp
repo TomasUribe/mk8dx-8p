@@ -3,6 +3,8 @@
 #include "config.hpp"
 #include "game.hpp"
 #include "sd_log.hpp"
+#include <cstring>
+
 #include "select.hpp"
 #include "lib.hpp"
 
@@ -18,7 +20,7 @@ namespace mk8p::selscreen {
 
         constexpr u32 PanelsPage = 22;           /* Lyt_CharaPartsM2: banners + part strips, 4 panels */
         constexpr ptrdiff_t PanelsLayoutPart = 0x1D0;
-        constexpr u32 SpareFirst = 63, SpareLast = 100;
+        constexpr u32 SpareFirst = 63, SpareLast = 255;
 
         u8* s_Scene = nullptr;
         s32 s_Layer = 10;
@@ -31,6 +33,18 @@ namespace mk8p::selscreen {
         s32 s_ColouredFor = 0;
         s32 s_ColourFrames = 0;
         s32 s_ShowArg = 3;
+
+        /* dual8: page ids whose copies make instance B: panels, the four CharaList pages, the select flow. */
+        constexpr u32 BIds[] = { 22, 41, 42, 43, 44, 46 };
+        constexpr s32 BCount = 6;
+        u8* s_BPages[BCount] = {};
+        u32 s_BSpare[BCount] = {};
+        u8* s_ASaved[BCount] = {};
+        u8 s_BPicks[0x40] = {};
+        u8 s_APicks[0x40] = {};
+        bool s_BReady = false;
+        bool s_InB = false;
+        constexpr ptrdiff_t PicksOff = 0x1FB4;
 
         u8* Manager() { return Fn<u8* (*)()>(game::UiManager)(); }
 
@@ -122,6 +136,32 @@ namespace mk8p::selscreen {
         At<f32>(pane, 0x4C) = scale;
     }
 
+
+    /* dual8: instance B's grid shows only its cursors: hide every character icon pane (names L_Chara_NN) under the page's layout. */
+    static void HideIcons(u8* p, s32 depth, s32& n) {
+        if (p == nullptr || depth > 5 || n > 400)
+            return;
+        n++;
+        const char* name = "";
+        for (s32 off = 0x60; off < 0x100; off += 4) {
+            const char* s = reinterpret_cast<const char*>(p + off);
+            s32 k = 0;
+            while (k < 24 && s[k] >= 0x20 && s[k] < 0x7F) k++;
+            if (k >= 3 && s[k] == 0) { name = s; break; }
+        }
+        if (name[0] == 'L' && name[1] == '_' && name[2] == 'C' && name[3] == 'h' && name[4] == 'a' && name[5] == 'r' && name[6] == 'a' && name[7] == '_') {
+            p[game::PaneFlags] &= ~1;
+            return;
+        }
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        s32 guard = 0;
+        while (node != nullptr && node != head && guard++ < 80) {
+            HideIcons(node - 0x08, depth + 1, n);
+            node = At<u8*>(node, 0);
+        }
+    }
+
     /*
      * The Switch 2 arrangement (TARGET-LAYOUT.md "Menus"): one character grid in the centre, four rows of half-size player panels on
      * each side, left P1 P3 P5 P7, right P2 P4 P6 P8. Page 22's panels are groups N_Player_00..03 (P1 top left, P2 top right, P3 bottom
@@ -139,7 +179,12 @@ namespace mk8p::selscreen {
             f32 x = (k % 2 == 0) ? -ColX : ColX;
             SetSrt(Find(page, Groups[k]), x, RowY[row], PanelScale);
         }
-        if (copy) {
+        if (copy && config::Get().dual8) {
+            s32 n = 0;
+            HideIcons(Find(page, "N_Chara_00"), 0, n);
+            if (u8* pane = Find(page, "N_ConSuppo_00"))
+                pane[game::PaneFlags] &= ~1;
+        } else if (copy) {
             for (const char* name : { "N_Chara_00", "N_ConSuppo_00" })
                 if (u8* pane = Find(page, name))
                     pane[game::PaneFlags] &= ~1;
@@ -159,6 +204,8 @@ namespace mk8p::selscreen {
         s_Copy = nullptr;
         s_CopyId = 0;
     }
+
+    static void CreateB(u8* mgr, u32 panelsSpare);
 
     static void OpenCopy() {
         u8* mgr = Manager();
@@ -200,6 +247,93 @@ namespace mk8p::selscreen {
             s_Copy != nullptr ? At<s32>(s_Copy, game::PageKind) : -1, s_Orig, At<s32>(s_Orig, game::PageKind), s_Layer);
         if (s_Copy != nullptr)
             *DrawTable(mgr, sid) = 0xFF;
+        if (s_Copy != nullptr && config::Get().dual8)
+            CreateB(mgr, sid);
+    }
+
+
+    /* dual8: the other pages of instance B. Each is created as its original id (the id picks the layout / class), moved to a spare id, and the original put
+     * back. While they are created the page table already holds B's earlier pages, so a page that looks up its neighbours by id finds B's. */
+    static void CreateB(u8* mgr, u32 panelsSpare) {
+        u8** pages = At<u8**>(mgr, 0x30);
+        auto create = Fn<u8* (*)(u8*, u8*, u32, s32, u32, u8*)>(game::UiCreatePage);
+        LOG("dual8: page table size %u, draw table size %u", At<u32>(mgr, 0x28), At<u32>(mgr, 0x38));
+        s_BReady = false;
+        s_BPages[0] = s_Copy;
+        s_BSpare[0] = panelsSpare;
+        u8* origs[BCount] = {};
+        u8* saved[BCount] = {};
+        for (s32 k = 0; k < BCount; k++) {
+            origs[k] = PageById(mgr, BIds[k]);
+            saved[k] = origs[k];
+        }
+        /* page 22 slot: B's panels while the rest are created */
+        pages[BIds[0]] = s_BPages[0];
+        bool ok = true;
+        for (s32 k = 1; k < BCount && ok; k++) {
+            u32 sid = 0;
+            for (u32 i = SpareFirst; i <= SpareLast; i++) {
+                bool taken = false;
+                for (s32 j = 0; j < k; j++)
+                    if (s_BSpare[j] == i) taken = true;
+                if (!taken && i < At<u32>(mgr, 0x28) && PageById(mgr, i) == nullptr && DrawTable(mgr, i) != nullptr) { sid = i; break; }
+            }
+            if (sid == 0 || origs[k] == nullptr) { ok = false; LOG("dual8: no spare id / original for page %u", BIds[k]); break; }
+            u8* p = create(mgr, At<u8*>(s_Scene, 0x10), BIds[k], s_Layer, 0, nullptr);
+            pages[BIds[k]] = origs[k];
+            if (p == nullptr) { ok = false; LOG("dual8: createPage %u failed", BIds[k]); break; }
+            s_BPages[k] = p;
+            s_BSpare[k] = sid;
+            pages[sid] = p;
+            At<u32>(p, game::PageId) = sid;
+            if (At<s32>(s_Scene, 0x20) > static_cast<s32>(sid)) At<s32>(s_Scene, 0x20) = static_cast<s32>(sid);
+            if (At<s32>(s_Scene, 0x24) < static_cast<s32>(sid)) At<s32>(s_Scene, 0x24) = static_cast<s32>(sid);
+            *DrawTable(mgr, sid) = 0xFF;
+            /* B's page k is the table entry for the next creations */
+            pages[BIds[k]] = p;
+            LOG("dual8: page %u copy %p at spare id %u (vtable main+%lx)", BIds[k], p, sid, *reinterpret_cast<uintptr_t*>(p) - Base());
+        }
+        for (s32 k = 0; k < BCount; k++)
+            pages[BIds[k]] = saved[k];   /* A's again */
+        if (!ok)
+            return;
+        std::memset(s_BPicks, 0xFF, sizeof(s_BPicks));
+        s_BReady = true;
+        LOG("dual8: instance B ready: flow %p (panels field %p, A's %p)", s_BPages[5], At<u8*>(s_BPages[5], 0x728), At<u8*>(saved[5], 0x728));
+    }
+
+    bool IsB(u8* flow) { return s_BReady && flow == s_BPages[BCount - 1]; }
+
+    void EnterB() {
+        u8* mgr = Manager();
+        if (!s_BReady || s_InB || mgr == nullptr)
+            return;
+        s_InB = true;
+        u8** pages = At<u8**>(mgr, 0x30);
+        for (s32 k = 0; k < BCount; k++) {
+            s_ASaved[k] = pages[BIds[k]];
+            pages[BIds[k]] = s_BPages[k];
+        }
+        if (u8* st = sel::Settings()) {
+            std::memcpy(s_APicks, st + PicksOff, sizeof(s_APicks));
+            std::memcpy(st + PicksOff, s_BPicks, sizeof(s_BPicks));
+        }
+        sel::SetBContext(true);
+    }
+
+    void ExitB() {
+        u8* mgr = Manager();
+        if (!s_InB || mgr == nullptr)
+            return;
+        sel::SetBContext(false);
+        if (u8* st = sel::Settings()) {
+            std::memcpy(s_BPicks, st + PicksOff, sizeof(s_BPicks));
+            std::memcpy(st + PicksOff, s_APicks, sizeof(s_APicks));
+        }
+        u8** pages = At<u8**>(mgr, 0x30);
+        for (s32 k = 0; k < BCount; k++)
+            pages[BIds[k]] = s_ASaved[k];
+        s_InB = false;
     }
 
     void BeforePanelsCreate(u8* page) {
@@ -221,6 +355,9 @@ namespace mk8p::selscreen {
         s_Shown = true;
         s_ShowArg = arg;
         Fn<void (*)(u8*, s32)>(game::PageShow)(s_Copy, arg);
+        if (s_BReady)
+            for (s32 k = 1; k < BCount; k++)
+                Fn<void (*)(u8*, s32)>(game::PageShow)(s_BPages[k], arg);
     }
 
     void OnHide(u8* page, s32 arg) {
@@ -230,6 +367,9 @@ namespace mk8p::selscreen {
             return;
         s_Shown = false;
         Fn<void (*)(u8*, s32)>(game::PageHide)(s_Copy, arg);
+        if (s_BReady)
+            for (s32 k = 1; k < BCount; k++)
+                Fn<void (*)(u8*, s32)>(game::PageHide)(s_BPages[k], arg);
     }
 
     /*
@@ -315,6 +455,11 @@ namespace mk8p::selscreen {
             s32 key = static_cast<s32>(s_CopyId);
             Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
             LOG("sel8: panel copy added to the active pages; root panes %p / %p", RootPane(s_Orig), RootPane(s_Copy));
+            if (s_BReady)
+                for (s32 k = 1; k < BCount; k++) {
+                    s32 bk = static_cast<s32>(s_BSpare[k]);
+                    Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &bk, 1);
+                }
         }
         /*
          * Round 1 (players 1-4 pick): the game's live panels (page 22) in rows 1-2, the copy's in rows 3-4 waiting, grey. Round 2 (sel58:

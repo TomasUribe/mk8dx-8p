@@ -15,6 +15,7 @@ namespace mk8p::sel {
     bool On();
     /* The race settings object (seen when the title menu stores the player count): the select screens keep their results in it. */
     void SetSettings(u8* settings);
+    u8* Settings();
     /* A new player count was picked in the title menu (or a race started): forget everything. */
     void Reset();
 
@@ -34,6 +35,8 @@ namespace mk8p::sel {
      * ones. Everything else (this mod's own reads of No5-No8, the handheld id) is untouched.
      */
     u32 PadId(u32 id);
+    /* dual8: the select flow of players 5-8 is running (its calc): slot i reads pad i + 4. */
+    void SetBContext(bool on);
     /* Round 2 is on: the select screens show players 5-8 (panel colours / labels). */
     bool InRound2();
     s32 Round();

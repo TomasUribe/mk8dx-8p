@@ -62,7 +62,7 @@ start)
     rm -f "$LOG"
     # Eden's frame limiter: off = boot, menus and loading run as fast as the machine allows (REALTIME=1 keeps 60 fps for recordings;
     # `emu/eden.sh limit` toggles it live with Eden's own hotkey)
-    if [ "${REALTIME:-0}" = 1 ]; then V=true; else V=false; fi
+    if [ "${REALTIME:-1}" = 1 ]; then V=true; else V=false; fi   # real time by default: unlimited speed made menu key presses land erratically
     sed -i "s/^use_speed_limit\\\\default=.*/use_speed_limit\\\\default=$V/; s/^use_speed_limit=.*/use_speed_limit=$V/" "$EMU/xdg/config/eden/qt-config.ini"
     ( source "$EMU/env.sh"; cd "$EMU"; nohup "$APP" "$EMU/games/mk8dx-base.nsp" > "$EMU/xdg/eden-stdout.log" 2>&1 & )
     for i in $(seq 1 60); do sleep 2; [ -n "$(win)" ] && break; done
@@ -93,14 +93,18 @@ setup)   # one-time after emu/setup.sh: first launch, mirrored pads for players 
     ;;
 stop)
     P=$(ps -eo pid,comm | awk '$2=="eden"{print $1}')
-    [ -n "$P" ] || { echo "Eden is not running"; exit 0; }
-    kill -TERM $P
+    if [ -z "$P" ] && ! pgrep -f "Eden-Linux[^ ]*\.AppImage" >/dev/null; then echo "Eden is not running"; exit 0; fi
+    [ -z "$P" ] || kill -TERM $P
     for i in $(seq 1 20); do   # "Are you sure you want to close Eden?" -> Yes, as soon as the dialog is up
         D=$(xwininfo -root -tree | grep -E '^\s+0x[0-9a-f]+ "Eden"' | grep -o '0x[0-9a-f]*' | head -1 || true)
         if [ -n "$D" ]; then $X focus "$D" >/dev/null; $X click "$D" 245 50; break; fi
         sleep 0.25
     done
     for i in $(seq 1 40); do ps -eo comm | grep -q "^eden$" || break; sleep 0.25; done
+    # leftovers of older runs (the AppImage wrapper outlives its eden, and its windows, e.g. the Controller Applet, with it): end them too
+    for P in $(pgrep -f "^[^ ]*Eden-Linux[^ ]*\.AppImage" || true) $(pgrep -f "^/tmp/\.mount_Eden[^ ]*/bin/eden" || true); do kill -TERM "$P" 2>/dev/null || true; done
+    sleep 1
+    for P in $(pgrep -f "^[^ ]*Eden-Linux[^ ]*\.AppImage" || true) $(pgrep -f "^/tmp/\.mount_Eden[^ ]*/bin/eden" || true); do kill -KILL "$P" 2>/dev/null || true; done
     ;;
 race)
     N="${2:-5}"

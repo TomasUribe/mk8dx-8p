@@ -21,6 +21,10 @@ namespace mk8p::selscreen {
     void OnHide(u8* page, s32 arg);
     /* Every frame (render engine syncCameras, also in menus). */
     void PerFrame(u8* re);
+    /* dual8: instance B of the select flow (page 46's copy) and its pages. */
+    bool IsB(u8* flow);
+    void EnterB();   /* switch the context to instance B (page table, picks, pads) around its calc */
+    void ExitB();
     /* sel58 round 2 starts or ends: live and frozen panel pages trade places. */
     void Swap();
 }

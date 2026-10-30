@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-10-30 (no hardware): dual8, instance B of the select pages runs in the emulator
+
+- `dual8` (with `sel8`, without `sel58`): at the first show of page 22 after a 5-8 pick, `selscreen.cpp` creates instance B = copies of pages 22 (panels), 41-44
+  (CharaList0..3) and 46 (the select flow) at spare ids (91, 94, 100, 101, 102 and the panels' 67; the spare search runs to id 255 of 135 pages: only free slots
+  count). While B's pages are created, the manager's id -> page table already points at B's earlier pages, so lookups by id inside B's setup find B's pages
+  (B's flow got B's panels page at +0x728). Around the calc of B's flow (hook on 4B99C8, `selscreen::EnterB/ExitB`) the table entries, the pick arrays
+  (settings+0x1FB4..0x1FF3) and the pad mapping (`sel::SetBContext`: slot i -> pad i+4) are switched, then switched back.
+- Emulator, 8 players: no crash; A's select (players 1-4) works as before (cursor moves, picks change). B's flow object runs its calc (probe `selcalc:`), its
+  state byte (+0x120) is 1 where A's is 3. Page 44's copy also goes through 4B99C8 (count 1): that function is shared by the CharaList pages and the flow.
+- Not visible yet: B's cursors (its grid icons are hidden, the cursor panes should remain) and B's banners / podiums (rows 3-4 show only the kart-name labels).
+  Next: find why B's state stays 1 (A's flow was moved to 3 by the page transition machinery that B doesn't get), make its grid cursors visible, use separate
+  keys for pads 5-8 in the emulator (`emu/mirror-pads.py ... 8 alt`) to test independent control.
+- emulator tooling: Eden now starts in real time (60 fps): at unlimited speed menu key presses landed erratically; `stop` also ends leftover AppImage wrappers
+  of older runs. Driving it by hand (`emu/eden.sh keys <gap> <key>...`, `shot`, one step and a screenshot at a time) is the reliable way; a scripted `race`
+  once started Single Player.
+
 ## 2026-10-30 (no hardware): sel8 in the emulator, 8 players, round by round (manual run, screenshots)
 
 - emu/eden.sh race: the main-menu "Down" can be lost, and an A press then starts Single Player (the solo character grid with DLC-only
