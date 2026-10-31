@@ -697,7 +697,7 @@ namespace {
         static void Callback(u8* scene) {
             Orig(scene);
             if (config::Get().dual8)
-                selscreen::UpdateB();
+                selscreen::UpdateB(scene);
         }
     };
 

@@ -511,10 +511,17 @@ namespace mk8p::selscreen {
 
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
      * after the first frames: do it here, once per scene update, in B's context. */
-    void UpdateB() {
+    void UpdateB(u8* scene) {
         if (!s_BReady || !s_Shown)
             return;
         EnterB();
+        /* the scene's per-slot focus page (scene+0xC68 + 8 * slot): the grid's cursor update (8B0238) only runs for its owner when it has the focus, so B's flow has it while B ticks */
+        u8* focus[4] = {};
+        if (scene != nullptr)
+            for (s32 k = 0; k < 4; k++) {
+                focus[k] = At<u8*>(scene, 0xC68 + 8 * k);
+                At<u8*>(scene, 0xC68 + 8 * k) = s_BPages[BCount - 1];
+            }
         {
             /* once B's slots have all joined (state 3), ask its calc for the screen's cursor / picks initialisation (flag +0x8C5, like A's screen setup) */
             u8* b = s_BPages[BCount - 1];
@@ -542,9 +549,14 @@ namespace mk8p::selscreen {
         DriveB();
         for (s32 k = 1; k < BCount; k++) {
             u8* page = s_BPages[k];
+            if (k == BCount - 2)
+                continue;   /* the cursor page is in the active list */
             if (page != nullptr && At<u8>(page, 0x158) != 0)
                 Fn<void (*)(u8*)>(game::PageTick)(page);
         }
+        if (scene != nullptr)
+            for (s32 k = 0; k < 4; k++)
+                At<u8*>(scene, 0xC68 + 8 * k) = focus[k];
         ExitB();
     }
 
@@ -684,6 +696,12 @@ namespace mk8p::selscreen {
             s32 key = static_cast<s32>(s_CopyId);
             Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
             LOG("sel8: panel copy added to the active pages; root panes %p / %p", RootPane(s_Orig), RootPane(s_Copy));
+            if (s_BReady) {
+                /* B's cursor page draws only from the active list (like the panels copy); UpdateB skips it to avoid a double tick */
+                s32 ck = static_cast<s32>(s_BSpare[BCount - 2]);
+                Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &ck, 1);
+                LOG("dual8: B's cursor page %u activated", s_BSpare[BCount - 2]);
+            }
         }
         /*
          * Round 1 (players 1-4 pick): the game's live panels (page 22) in rows 1-2, the copy's in rows 3-4 waiting, grey. Round 2 (sel58:

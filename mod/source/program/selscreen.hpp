@@ -26,7 +26,7 @@ namespace mk8p::selscreen {
     bool InB();   /* B's context is switched in */
     void EnterB();   /* switch the context to instance B (page table, picks, pads) around its calc */
     void ExitB();
-    void UpdateB();   /* after each scene page update: B's pages tick in B's context */
+    void UpdateB(u8* scene);   /* after each scene page update: B's pages tick in B's context */
     /* sel58 round 2 starts or ends: live and frozen panel pages trade places. */
     void Swap();
 }
