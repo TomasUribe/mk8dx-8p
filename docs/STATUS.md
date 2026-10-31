@@ -1,5 +1,17 @@
 # Status log (newest first)
 
+## 2026-10-31 (no hardware): 30 pictures per player in the emulator (`play-dual8-60`: halves switch every frame)
+
+- The time-sharing alternative to more 3D views is a faster switch: `block=1 hide=0` (the views switch between their two players every shown frame). Emulator,
+  8 players driving: every cell ~30 updates a second (tools/flicker.py: 29.9 / cell, 0 wrong pictures; contact sheet: every cell its own kart and HUD every frame).
+  That is Switch 2's rate. Configs: `play-dual8-60` (block=1), `play-dual8-smooth` (block=2, ~15), `play-dual8` (block=3, ~10).
+- Why it can work: the scene calc already runs every frame with four views (rateprobe, Eden: job calc ~1080/s, model view calc ~5800/s at 60 shown frames/s, the same
+  per-frame work as the 1-view title demo), and in the 8-player grid each view draws a cell half the size of a 4-player quarter (half the pixel fill).
+- The console question: runs 9-11 measured the 4-player split there with view content changing every other frame (30). If the Switch 1 can't keep the shared views
+  at 60, block=1 shows one player of a pair frozen (run 12) and block=2 / 3 are the fallbacks. `play-dual8-60` turns on `rateprobe` (one log line per 5 s: shown
+  frames per second and the scene's calc rates) so the first console run answers it; the log + a capture with `tools/flicker.py` tell which block value to keep.
+- Not done: reel highlight box for players 5-8 on the kart screen; real 3D podiums for players 5-8 (character pictures instead); `layers58` stays an experiment.
+
 ## 2026-10-31 (morning, no hardware): dual8 for the console: all 8 HUDs, faster shared views, podium stand-in
 
 Emulator, 8 players, `configs/play-dual8.txt` end to end (one select screen, race):

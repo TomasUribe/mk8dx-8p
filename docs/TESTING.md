@@ -18,7 +18,8 @@ frozen stretches). For a stock 4-player capture add `4`. See PROTOTYPE.md.
 
 ## Run 24 (dual8): all 8 players pick on one screen (the Switch 2 select screens)
 
-`scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8.txt "/media/$USER/SWITCH SD"`. Verified in the Eden emulator for 5, 6 and 8 players
+`scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8-60.txt "/media/$USER/SWITCH SD"` (the views switch every frame: ~30 pictures per player in the
+emulator; if shared cells freeze or flicker, try `play-dual8-smooth.txt`, then `play-dual8.txt`). Verified in the Eden emulator for 5, 6 and 8 players
 (STATUS.md 2026-10-30); console untested. Fallback: `configs/play.txt` (two select rounds, also emulator-verified).
 
 1. Connect 5-8 controllers. Multiplayer -> 5-8 players -> VS Race (the system controller screen as usual).

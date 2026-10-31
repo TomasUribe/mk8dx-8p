@@ -869,6 +869,38 @@ namespace {
         }
     };
 
+    /* rateprobe: how often the scene's job calc and the per-model view calc run, per type argument, logged every ~5 s */
+    u32 s_JobCalls[4] = {}, s_ViewCalls = 0;
+    u64 s_RateT0 = 0;
+    void RateTick() {
+        u64 t;
+        asm volatile("mrs %0, cntpct_el0" : "=r"(t));
+        if (s_RateT0 == 0) s_RateT0 = t;
+        if (t - s_RateT0 > 19200000ull * 5) {
+            static u32 lastShown = 0;
+            u32 shown = share::ShownFrames();
+            LOG("rateprobe: per s: shown frames %u, job calc type0 %u type1 %u, model view calc %u (players %d)", (shown - lastShown) / 5, s_JobCalls[0] / 5,
+                s_JobCalls[1] / 5, s_ViewCalls / 5, config::g_RequestedPlayers);
+            lastShown = shown;
+            for (auto& c : s_JobCalls) c = 0;
+            s_ViewCalls = 0;
+            s_RateT0 = t;
+        }
+    }
+    HOOK_DEFINE_TRAMPOLINE(SceneJobProbe) {
+        static void Callback(u8* scene, s32 type, s32 a3, u32 a4, u32 a5) {
+            s_JobCalls[type >= 0 && type < 3 ? type : 3]++;
+            RateTick();
+            Orig(scene, type, a3, a4, a5);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(ModelViewCalcProbe) {
+        static void Callback(u8* a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {
+            __atomic_add_fetch(&s_ViewCalls, 1, __ATOMIC_RELAXED);
+            Orig(a, b, c, d, e, f, g, h);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -1123,6 +1155,10 @@ namespace {
             GridDecideProbe::InstallAtOffset(game::GridDecide.offset);
             TriggerSlotProbe::InstallAtOffset(game::TriggerSlot.offset);
             CellDecideProbe::InstallAtOffset(game::CellDecide.offset);
+        }
+        if (f.rateprobe) {
+            SceneJobProbe::InstallAtOffset(game::SceneJobCalc.offset);
+            ModelViewCalcProbe::InstallAtOffset(game::ModelViewCalc.offset);
         }
         if (f.layers58)
             RenderMakeLayers::InstallAtOffset(game::RenderMakeLayers.offset);
