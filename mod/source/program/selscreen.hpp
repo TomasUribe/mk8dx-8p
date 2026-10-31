@@ -23,7 +23,9 @@ namespace mk8p::selscreen {
     void PerFrame(u8* re);
     /* dual8: instance B of the select flow (page 46's copy) and its pages. */
     bool IsB(u8* flow);
-    bool InB();   /* B's context is switched in */
+    bool InB();
+    /* Page::transition gate for the two select flows (true = skip it this frame) */
+    bool HoldTransition(u8* self, u8* target, uintptr_t caller);   /* B's context is switched in */
     void EnterB();   /* switch the context to instance B (page table, picks, pads) around its calc */
     void ExitB();
     void UpdateB(u8* scene);   /* after each scene page update: B's pages tick in B's context */

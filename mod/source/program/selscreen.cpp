@@ -444,6 +444,40 @@ namespace mk8p::selscreen {
 
     bool InB() { return s_InB; }
 
+    /* B's four slots all decided (flow slot state 7) */
+    static bool BDone() {
+        if (!s_BReady)
+            return true;
+        u8* b = s_BPages[BCount - 1];
+        s32 need = config::g_RequestedPlayers - 4;
+        for (s32 k = 0; k < need && k < 4; k++)
+            if (At<s32>(b, 0x904 + 8 * k) != 7)
+                return false;
+        return true;
+    }
+
+    /*
+     * The select flow's "everyone decided" transition (4BA77C: Page::transition(flow, flow + 0x1D0) once all slots are in state 7). B's has no target
+     * (blocked); A's waits until B's players have decided too (it is retried every frame while A's slots stay decided).
+     */
+    bool HoldTransition(u8* self, u8* target, uintptr_t caller) {
+        if (!s_BReady || !config::Get().dual8 || caller < 0x4BA77C || caller >= 0x4BAB14 || target - self != 0x1D0)
+            return false;
+        if (self == s_BPages[BCount - 1]) {
+            static bool logged = false;
+            if (!logged) { logged = true; LOG("dual8: B's 'all decided' transition blocked"); }
+            return true;
+        }
+        if (self == s_ASaved[BCount - 1] && !BDone()) {
+            static u32 n = 0;
+            if (n++ % 120 == 0) LOG("dual8: players 1-4 decided, waiting for players 5-%d", config::g_RequestedPlayers);
+            return true;
+        }
+        if (self == s_ASaved[BCount - 1])
+            LOG("dual8: all players decided: on to the kart parts");
+        return false;
+    }
+
     bool IsB(u8* flow) { return s_BReady && flow == s_BPages[BCount - 1]; }
 
     void EnterB() {
@@ -707,6 +741,36 @@ namespace mk8p::selscreen {
         }
     }
 
+
+    /*
+     * Players 6-8's A on the character grid: the cell's trigger only reaches the game's decide (435BA0) for slot 0 in instance B (cause not found),
+     * so B's slots 1-3 get the same call the game makes for slot 0: Cell::decide(cell - 0x30, event{ trigger = cell + 0xA8, slot, input A }).
+     * Runs in B's context after B's flow ticked.
+     */
+    static void DecideB(u8* flow) {
+        u8* grid = At<u8*>(flow, 0x1B0);
+        if (grid == nullptr)
+            return;
+        for (s32 k = 1; k < 4 && k < config::g_RequestedPlayers - 4; k++) {
+            if (!(s_BEdge[k] & 0x1) || At<u32>(grid, 0x28 + 0x20 * k) != 4 || At<s32>(flow, 0x904 + 8 * k) != 3)
+                continue;
+            u32 cell = At<u32>(grid, 0x30 + 0x20 * k);
+            if (cell >= At<u32>(grid, 0x10))
+                continue;
+            u8* cellObj = At<u8**>(grid, 0x18)[cell];
+            if (cellObj == nullptr)
+                continue;
+            alignas(8) u8 ev[0x40] = {};
+            At<u64>(ev, 0x08) = 0x00000010FFFFFFFFull;
+            At<u8*>(ev, 0x10) = cellObj + 0xA8;
+            At<u64>(ev, 0x18) = 0x00000010FFFFFFFFull;
+            At<s32>(ev, 0x2C) = k;
+            At<u32>(ev, 0x30) = 0x1;
+            Fn<void (*)(u8*, u8*)>(game::CellDecide)(cellObj - 0x30, ev);
+            LOG("dual8: player %d decided on cell %u", 5 + k, cell);
+        }
+    }
+
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
      * after the first frames: do it here, once per scene update, in B's context. */
     void UpdateB(u8* scene) {
@@ -747,7 +811,7 @@ namespace mk8p::selscreen {
         }
         if (config::Get().drivemanual)
             DriveB();
-        for (s32 k = 1; k < BCount; k++) {
+        for (s32 k = 0; k < BCount; k++) {   /* k = 0, B's panels page: below A's input-owning flow, the scene never ticks it (its cell parts' cooldowns) */
             u8* page = s_BPages[k];
             if (k == BCount - 2)
                 continue;   /* the cursor page is in the active list */
@@ -756,6 +820,8 @@ namespace mk8p::selscreen {
                     At<u8*>(scene, 0xC68 + 8 * s) = page;
             if (page != nullptr && At<u8>(page, 0x158) != 0)
                 Fn<void (*)(u8*)>(game::PageTick)(page);
+            if (k == BCount - 1 && page != nullptr)
+                DecideB(page);
         }
         /* the scene's layout pass places the cursors of active grid pages only (8BD990 -> 8B01EC): B's grid is placed here */
         if (u8* grid = At<u8*>(s_BPages[BCount - 1], 0x1B0)) {

@@ -108,6 +108,8 @@ namespace {
                 s_Count++;
                 LOG("page transition %p -> this+%lx from main+%lx", self, target - self, caller);
             }
+            if (selscreen::HoldTransition(self, target, caller))
+                return 0;
             u8 *rs = nullptr, *rt = nullptr;
             if (sel::OnTransition(self, target, caller, rs, rt))
                 return Orig(rs, rt);
@@ -743,6 +745,44 @@ namespace {
         }
     };
 
+    /* probe: per-slot UI trigger checks while instance B is switched in */
+    HOOK_DEFINE_TRAMPOLINE(TriggerSlotProbe) {
+        static void Callback(u8* trig, u32 slot) {
+            if (selscreen::InB()) {
+                u8* ls = reinterpret_cast<u8* (*)(u32)>(Base() + game::LocalSlotGet.offset)(slot);
+                u32 in = ls ? *reinterpret_cast<u32*>(ls + 0x10) : 0;
+                static u32 n = 0;
+                if (in != 0 && n < 80) {
+                    n++;
+                    u8* part = *reinterpret_cast<u8**>(trig + 0x18);
+                    u8* g = part ? *reinterpret_cast<u8**>(part + 0x60) : nullptr;
+                    if (g && *reinterpret_cast<s32*>(g + 0x30 + (slot & 3) * 0x20) == *reinterpret_cast<s32*>(part + 0x68))
+                        LOG("Btrig slot %u in %x part %p vt main+%lx h58 main+%lx +160 %d +90 %p idx %d grid %p slotstate %d cell %d", slot, in, part, *reinterpret_cast<uintptr_t*>(part) - Base(),
+                            *reinterpret_cast<uintptr_t*>(*reinterpret_cast<uintptr_t*>(part) + 0x58) - Base(), *reinterpret_cast<s16*>(part + 0x160), *reinterpret_cast<u8**>(part + 0x90),
+                            *reinterpret_cast<s32*>(part + 0x68), g,
+                            *reinterpret_cast<s32*>(g + 0x28 + (slot & 3) * 0x20), *reinterpret_cast<s32*>(g + 0x30 + (slot & 3) * 0x20));
+                    else
+                        n--;
+                }
+            }
+            Orig(trig, slot);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(CellDecideProbe) {
+        static void Callback(u8* part, u8* ev) {
+            if (selscreen::InB())
+            {
+                u8* g = *reinterpret_cast<u8**>(part + 0x90);
+                LOG("Bdecide part %p ev slot %d in %x grid %p cell0 %p cell1 %p ev: %016lx %016lx %016lx %016lx %016lx %016lx %016lx", part, *reinterpret_cast<s32*>(ev + 0x2C),
+                    *reinterpret_cast<u32*>(ev + 0x30), g, g ? (*reinterpret_cast<u8***>(g + 0x18))[0] : nullptr, g ? (*reinterpret_cast<u8***>(g + 0x18))[1] : nullptr,
+                    *reinterpret_cast<u64*>(ev), *reinterpret_cast<u64*>(ev + 8), *reinterpret_cast<u64*>(ev + 0x10), *reinterpret_cast<u64*>(ev + 0x18), *reinterpret_cast<u64*>(ev + 0x20),
+                    *reinterpret_cast<u64*>(ev + 0x28), *reinterpret_cast<u64*>(ev + 0x30));
+            }
+            Orig(part, ev);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -994,6 +1034,8 @@ namespace {
         if (f.selprobe) {
             GridCursorProbe::InstallAtOffset(game::GridCursorOn.offset);
             GridDecideProbe::InstallAtOffset(game::GridDecide.offset);
+            TriggerSlotProbe::InstallAtOffset(game::TriggerSlot.offset);
+            CellDecideProbe::InstallAtOffset(game::CellDecide.offset);
         }
         if (f.dual8) {
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
@@ -1045,7 +1087,6 @@ namespace {
         if (f.sel58) {
             if (f.selprobe)
                 AnimSetFrameProbe::InstallAtOffset(game::AnimSetFrameAt.offset);
-            PageTransition::InstallAtOffset(game::PageTransition.offset);
             NpadStyleSetHook::InstallAtFuncPtr(nn::hid::GetNpadStyleSet);
             NpadStateFullHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadFullKeyState*, u32 const&)>(nn::hid::GetNpadState));
             NpadStateDualHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadJoyDualState*, u32 const&)>(nn::hid::GetNpadState));
@@ -1055,10 +1096,10 @@ namespace {
         if (f.trace) {
             TitleSelectOnEvent::InstallAtOffset(game::TitleSelectOnEvent.offset);
             PlayerMgrSetup::InstallAtOffset(game::PlayerMgrSetup.offset);
-            if (!f.sel58)
-                PageTransition::InstallAtOffset(game::PageTransition.offset);
             ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
         }
+        if (f.sel58 || f.trace || f.dual8)
+            PageTransition::InstallAtOffset(game::PageTransition.offset);
         LOG("ready");
     }
 
