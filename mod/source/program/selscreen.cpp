@@ -309,7 +309,8 @@ namespace mk8p::selscreen {
                 if (!taken && i < At<u32>(mgr, 0x28) && PageById(mgr, i) == nullptr && DrawTable(mgr, i) != nullptr) { sid = i; break; }
             }
             if (sid == 0 || origs[k] == nullptr) { ok = false; LOG("dual8: no spare id / original for page %u", BIds[k]); break; }
-            u8* p = create(mgr, At<u8*>(s_Scene, 0x10), BIds[k], s_Layer, 0, nullptr);
+            s32 layer = BIds[k] == 13 ? 12 : s_Layer;   /* the shared cursor page sits on layer 12 (ui: open page log), the rest on 10 */
+            u8* p = create(mgr, At<u8*>(s_Scene, 0x10), BIds[k], layer, 0, nullptr);
             pages[BIds[k]] = origs[k];
             if (p == nullptr) { ok = false; LOG("dual8: createPage %u failed", BIds[k]); break; }
             s_BPages[k] = p;
@@ -391,6 +392,7 @@ namespace mk8p::selscreen {
             Fn<void (*)(u8*)>(game::SelSetup)(b);   /* the screen setup A ran when it was shown: grid navigator, cursor placement, picks */
             LOG("dual8: B's setup ran (state %d)", At<s32>(b, 0x120));
             At<s32>(b, 0x120) = 4;
+            At<s32>(s_BPages[BCount - 2], 0x120) = 4;   /* the cursor page: A's is in state 4 (running) */
             for (s32 k = 0; k < 4; k++)
                 At<s32>(b, 0x904 + 8 * k) = 2;   /* joining: B's own calc finishes the join (SlotReady is answered true in B's context) */
             for (s32 k = 1; k < BCount; k++)
@@ -430,6 +432,14 @@ namespace mk8p::selscreen {
                 LOG("dual8: cursor page B %p A %p", bc, ac);
                 for (s32 k = 0; k < 4 && bc && ac; k++)
                     LOG("dual8: cursor obj %d: A %p B %p", k, At<u8*>(ac, 0x1D0 + 8 * k), At<u8*>(bc, 0x1D0 + 8 * k));
+                if (bc && ac) {
+                    u8* ao = At<u8*>(ac, 0x1D0);
+                    u8* bo = At<u8*>(bc, 0x1D0);
+                    for (s32 w = 0; w < 0xD0; w += 0x10)
+                        LOG("dual8: cursorobj+%02x A %08x %08x %08x %08x | B %08x %08x %08x %08x", w, At<u32>(ao, w), At<u32>(ao, w + 4), At<u32>(ao, w + 8), At<u32>(ao, w + 12),
+                            At<u32>(bo, w), At<u32>(bo, w + 4), At<u32>(bo, w + 8), At<u32>(bo, w + 12));
+                    LOG("dual8: cursor pages: A +158 %02x +120 %d | B +158 %02x +120 %d", At<u8>(ac, 0x158), At<s32>(ac, 0x120), At<u8>(bc, 0x158), At<s32>(bc, 0x120));
+                }
             }
         }
         {

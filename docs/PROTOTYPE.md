@@ -1,4 +1,13 @@
-# Where the prototype stands (2026-10-27, mod 0.9.9)
+# Where the prototype stands (2026-10-30)
+
+**Test this on the console now:** `scripts/build.sh && scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"`, play offline, pick 5-8 players in Multiplayer -> VS Race. Players 1-4
+pick, then pads 5-8 pick in a second round of the same screens (`sel58`), then the Switch 2 grid race (3 x 2 for 5-6 players, 4 x 2 for 7-8) with a HUD per cell and `vpad58` driving players
+without a pad. Verified end to end in the Eden emulator for 5, 6 and 8 players (STATUS.md, 2026-10-30). If a race load hangs the load guard drops features by itself; bring `sd:/mk8dx-8p/log.txt` back.
+The single 8-panel select screen (`sel8` + `dual8`, STATUS.md) is experimental and not in play.txt.
+
+---
+
+# Earlier state (2026-10-27, mod 0.9.9)
 
 Read this first when you come back. Details per run are in STATUS.md, how to run tests in TESTING.md.
 

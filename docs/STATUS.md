@@ -1,5 +1,22 @@
 # Status log (newest first)
 
+## 2026-10-30 (no hardware): dual8, what the second select instance does now, and what is left
+
+Verified in Eden (8 players, `configs/dual8-test.txt` = sel8 + dual8, no sel58):
+- B = copies of pages 22 (panels), 41-44 (CharaList0..3), 13 (the shared cursor page, layer 12) and 46 (select flow) at spare ids. Page ids here are the *table indices* the
+  `ui:` log prints (13 = what `8BF228` returns, the object holding the four per-slot cursor objects at +0x1D0).
+- B's flow runs (`4B99C8` ticks only when page+0x158 != 0 and state is 4: set by hand; B has no parent flow). `4B74A4` (flow vtable +0x258) is the screen setup: it installs the grid
+  navigator and places cursors; running it once for B made B's navigation identical to A's (`nav(cell, dir)` results compared).
+- The grid's cursor function `8AF3F4(grid, slot, TARGET cell, dir, 1, 0)` takes the destination (neighbour from `grid+0x20` nav virtual 0) and the game's direction bits
+  Up 0x20, Down 0x40, Left 0x80, Right 0x100; `8AFF64(grid, slot)` ends a move (state 5 -> 4). B's cursors are moved from pads 5-8 directly (`DriveB`, d-pad and left stick, repeat while held).
+- Seen on screen: B's four banners (rows 3-4) show the character B's cursor is on (name text, colours still 1-4's); B's slots walk the grid (log: cell 0 -> 1 -> 2 -> 10 -> 18 -> 10).
+- Not visible: B's cursor frames on the grid (B's cursor objects exist, distinct from A's; `+0xC0` stays 0 where A's is 1), and no podiums for players 5-8 (the 3D slots are the game's four and show the
+  last character picked by anyone).
+- Open, in the order I would attack them: (1) why the cursor frame is not drawn (what sets cursor obj +0xC0 / re-parents its pane under the cell: `8AD9B0`, `8AD474`, the cell's vcall +0x58);
+  (2) A button / decide for B (the flow's calc reads the UI input devices of pads 1-4; B needs its own decide path or its own controller objects); (3) 8 podiums; (4) colours 5-8 for
+  banners and cursors; (5) the same for the kart-parts screen (pages 49 / 47, grid of slots, `4B99C8`'s sibling) and the results screens.
+- None of this is in `configs/play.txt`; the hardware baseline remains sel58 (two rounds).
+
 ## 2026-10-30 (no hardware): hardware-test baseline = configs/play.txt (5 and 8 players verified end to end in the emulator)
 
 - Eden, `configs/emu-play.txt` (= play.txt + selprobe trace), `emu/eden.sh menu N` then `emu/eden.sh pick N`: title -> Multiplayer N -> VS Race -> round 1
