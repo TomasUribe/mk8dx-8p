@@ -1,5 +1,17 @@
 # Status log (newest first)
 
+## 2026-10-31 (no hardware): selected-part boxes for players 5-8; what 3D podiums for 5-8 need
+
+- Kart parts screen: players 5-8 now get the selected-part box (with the arrows) on their strips, in their own colours, and it follows their cursor
+  (body / tire / glider). The box objects are the four `cm_L_KPSlotCursor` parts of the parts-cursor page (table index 14, +0x1D0..+0x1E8); players 1-4's are
+  shown by the menu flow, B's are shown at B's parts start with the game's setter `49AE1C(page, slot, 1)` and re-hued every frame. Also: every B page's calc / tick
+  now runs inside B's context (hooks on 8BC504 / 8BC378), so pages the scene updates (cursor pages) find B's pages by id.
+- 3D podiums for players 5-8 (not built): the menu's podiums are a real `KartDirector` (`7E7434()->+0x1B0->+0x238`, vtable 11BA328, 4 karts = the local players,
+  entries vt 11BAC70, kart `+0x30` with load state `+0x191` == 3 when ready; character set per slot by `13D4AC(director, slot, &chara)`), created by the shared scene
+  setup `3989C0` (also used by races). Podiums for 5-8 need: (1) the menu scene built with 8 karts (the racer count the menu passes; racer configs 4-7 from B's
+  picks), (2) the four menu views (layout 3, rects 8-11) time-shared between kart v and v+4 every frame like race views, with the podium rect moved to rows 3-4 on
+  v+4's frames and each kart's per-view visibility switched. Until then players 5-8 show their character's picture where the podium is.
+
 ## 2026-10-31 (no hardware): 30 pictures per player in the emulator (`play-dual8-60`: halves switch every frame)
 
 - The time-sharing alternative to more 3D views is a faster switch: `block=1 hide=0` (the views switch between their two players every shown frame). Emulator,

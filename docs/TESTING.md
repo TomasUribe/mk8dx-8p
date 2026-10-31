@@ -34,7 +34,7 @@ Smoother races: `configs/play-dual8-smooth.txt` (same, `block=2 hide=1`): each s
 freezes, press Plus on controller 5 (shifts the frame pairs by one). Note which config looked smoother. 15 a second is the most time sharing can give on
 Switch 1 (Switch 2 draws 30 per player; a Switch 1 drawing 8 real views would land near 15 too, see STATUS `layers58`).
 
-Known gaps: players 5-8 get a large character picture where the podium is (not a 3D kart: the four 3D podiums belong to players 1-4); no highlight box on players 5-8's kart reels. B on pads 5-8 un-confirms
+Known gaps: players 5-8 get a large character picture where the podium is (not a 3D kart: the four 3D podiums belong to players 1-4); players 5-8's selected-part boxes are shown (their colours). B on pads 5-8 un-confirms
 that player; B on pads 1-4 leaves the screen as usual (players 5-8 follow).
 
 ## Run 22 (0.9.11): the next run (a working-prototype attempt plus probes)

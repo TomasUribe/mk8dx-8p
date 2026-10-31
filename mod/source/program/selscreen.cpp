@@ -1592,6 +1592,22 @@ namespace mk8p::selscreen {
         }
         if (re != nullptr && At<s32>(re, game::ReLayout) == 3)
             PlacePodiums(re, round2 ? 2 : 0);
+        if (config::Get().selprobe) {
+            static u32 pp = 0;
+            if (++pp == 400) {
+                u8* sc = Fn<u8* (*)()>(game::Site{ "", 0x7E7434, 0 })();
+                u8* a = sc ? At<u8*>(sc, 0x1B0) : nullptr;
+                u8* pres = a ? At<u8*>(a, 0x238) : nullptr;
+                LOG("presenter: scene %p +1b0 %p presenter %p count %d vt main+%lx", sc, a, pres, pres ? At<s32>(pres, 0xC0) : -1,
+                    pres ? *reinterpret_cast<uintptr_t*>(pres) - Base() : 0);
+                for (s32 i = 0; pres && i < At<s32>(pres, 0xC0) && i < 12; i++) {
+                    u8* e = At<u8**>(pres, 0xC8)[i];
+                    u8* m = e ? At<u8*>(e, 0x30) : nullptr;
+                    LOG("presenter: slot %d entry %p vt main+%lx model %p vt main+%lx state %d", i, e, e ? *reinterpret_cast<uintptr_t*>(e) - Base() : 0, m,
+                        m ? *reinterpret_cast<uintptr_t*>(m) - Base() : 0, m ? m[0x191] : -1);
+                }
+            }
+        }
         if (re != nullptr && config::Get().selprobe) {
             static u32 pf = 0;
             if (++pf == 500) {
