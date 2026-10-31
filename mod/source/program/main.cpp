@@ -728,6 +728,21 @@ namespace {
         }
     };
 
+    /* probe: who decides on a grid (A on a character), with the call chain */
+    HOOK_DEFINE_TRAMPOLINE(GridDecideProbe) {
+        static void Callback(u8* grid, u32 slot) {
+            uintptr_t chain[6] = {};
+            uintptr_t* fp = static_cast<uintptr_t*>(__builtin_frame_address(0));
+            for (s32 d = 0; d < 6 && fp != nullptr && reinterpret_cast<uintptr_t>(fp) > 0x1000; d++) {
+                chain[d] = fp[1] - Base();
+                fp = reinterpret_cast<uintptr_t*>(fp[0]);
+            }
+            LOG("gridDecide grid %p slot %u owner %p state %u chain %lx %lx %lx %lx %lx", grid, slot, *reinterpret_cast<u8**>(grid + 8), *reinterpret_cast<u32*>(grid + 0x28 + (slot & 3) * 0x20),
+                chain[0], chain[1], chain[2], chain[3], chain[4]);
+            Orig(grid, slot);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -976,8 +991,10 @@ namespace {
         }
         if (f.selprobe || f.dual8)
             SelCalcProbe::InstallAtOffset(game::SelCalc.offset);
-        if (f.selprobe)
+        if (f.selprobe) {
             GridCursorProbe::InstallAtOffset(game::GridCursorOn.offset);
+            GridDecideProbe::InstallAtOffset(game::GridDecide.offset);
+        }
         if (f.dual8) {
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);

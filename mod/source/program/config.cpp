@@ -60,6 +60,7 @@ namespace mk8p::config {
             else if (tok == "sel8") s_Flags.sel8 = true;
             else if (tok == "dual8") s_Flags.dual8 = true;
             else if (tok == "showb") s_Flags.showb = true;
+            else if (tok == "drivemanual") s_Flags.drivemanual = true;
             else if (tok == "padstack") s_Flags.padstack = true;
             else if (tok == "applet8") s_Flags.applet8 = true;
             else if (tok == "hudswap") s_Flags.hudswap = true;

@@ -47,6 +47,8 @@ namespace mk8p::selscreen {
         u8 s_APicks[0x40] = {};
         bool s_BReady = false;
         bool s_InB = false;
+        u32 s_BEdge[4] = {}, s_BRep[4] = {};     /* pads 5-8 as the game's UI input words (LocalSlot +0x10 press, +0x14 press or repeat) */
+        u32 s_ASlotIn[4][2] = {};
         s32 s_Depth = 0;
         bool s_BStarted = false;
         constexpr ptrdiff_t PicksOff = 0x1FB4;
@@ -464,6 +466,13 @@ namespace mk8p::selscreen {
             std::memcpy(st + PicksOff, s_BPicks, sizeof(s_BPicks));
         }
         sel::SetBContext(true);
+        for (s32 k = 0; k < 4; k++)
+            if (u8* ls = Fn<u8* (*)(u32)>(game::LocalSlotGet)(k)) {
+                s_ASlotIn[k][0] = At<u32>(ls, 0x10);
+                s_ASlotIn[k][1] = At<u32>(ls, 0x14);
+                At<u32>(ls, 0x10) = s_BEdge[k];
+                At<u32>(ls, 0x14) = s_BRep[k];
+            }
         {
             static u32 calls = 0;
             calls++;
@@ -521,6 +530,18 @@ namespace mk8p::selscreen {
         if (grid == nullptr || At<s32>(b, 0x120) != 4)
             return;
         static s32 held[4] = {};
+        if (config::Get().selprobe) {   /* probe: pad 1's npad buttons next to local slot 0's UI input words */
+            u8* ls = Fn<u8* (*)(u32)>(game::LocalSlotGet)(0);
+            u32 style = 0;
+            npad::StateRaw st;
+            npad::Read(0, style, st);
+            static u64 lastB = 0;
+            static u32 last10 = 0, last14 = 0;
+            if (ls != nullptr && (st.buttons != lastB || At<u32>(ls, 0x10) != last10 || At<u32>(ls, 0x14) != last14)) {
+                lastB = st.buttons; last10 = At<u32>(ls, 0x10); last14 = At<u32>(ls, 0x14);
+                LOG("slotin: npad %llx | ls+10 %08x +14 %08x +18 %08x +1c %08x", (unsigned long long)st.buttons, last10, last14, At<u32>(ls, 0x18), At<u32>(ls, 0x1C));
+            }
+        }
         {
             static u32 frames = 0;
             if (++frames == 240) {
@@ -652,11 +673,46 @@ namespace mk8p::selscreen {
         }
     }
 
+
+    /* Pads 5-8 in the game's UI input bits (LocalSlot +0x10 / +0x14, measured with pad 1): A 0x1, B 0x4, Plus 0x8, Minus 0x10, Up 0x20, Down 0x40, Left 0x80, Right 0x100,
+     * L 0x800, R 0x1000. The left stick counts as the d-pad. Held buttons repeat after 20 frames, every 5. */
+    static void ReadBInput() {
+        static u32 prev[4] = {};
+        static s32 held[4] = {};
+        for (s32 k = 0; k < 4; k++) {
+            u32 style = 0;
+            npad::StateRaw st;
+            u32 now = 0;
+            if (npad::Read(4 + k, style, st)) {
+                u64 b = st.buttons;
+                if (b & npad::A) now |= 0x1;
+                if (b & npad::B) now |= 0x4;
+                if (b & npad::Plus) now |= 0x8;
+                if (b & npad::Minus) now |= 0x10;
+                if ((b & npad::Up) || st.ly > 0x4000) now |= 0x20;
+                if ((b & npad::Down) || st.ly < -0x4000) now |= 0x40;
+                if ((b & npad::Left) || st.lx < -0x4000) now |= 0x80;
+                if ((b & npad::Right) || st.lx > 0x4000) now |= 0x100;
+                if (b & npad::L) now |= 0x800;
+                if (b & npad::R) now |= 0x1000;
+            }
+            u32 edge = now & ~prev[k];
+            held[k] = (now != 0 && now == prev[k]) ? held[k] + 1 : 0;
+            u32 rep = edge;
+            if (held[k] > 20 && held[k] % 5 == 0)
+                rep |= now & 0x1E0;   /* directions repeat */
+            prev[k] = now;
+            s_BEdge[k] = edge;
+            s_BRep[k] = rep;
+        }
+    }
+
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
      * after the first frames: do it here, once per scene update, in B's context. */
     void UpdateB(u8* scene) {
         if (!s_BReady || !s_Shown)
             return;
+        ReadBInput();
         EnterB();
         /* the scene's per-slot focus page (scene+0xC68 + 8 * slot): the grid's cursor update (8B0238) only runs for its owner when it has the focus, so B's flow has it while B ticks */
         u8* focus[4] = {};
@@ -689,11 +745,15 @@ namespace mk8p::selscreen {
                 LOG("dual8: A flow: +158 %02x +18c %08x +190 %08x", At<u8>(a, 0x158), At<u32>(a, 0x18C), At<u32>(a, 0x190));
             }
         }
-        DriveB();
+        if (config::Get().drivemanual)
+            DriveB();
         for (s32 k = 1; k < BCount; k++) {
             u8* page = s_BPages[k];
             if (k == BCount - 2)
                 continue;   /* the cursor page is in the active list */
+            if (k == BCount - 1 && scene != nullptr)   /* the CharaList copies took slots 1-3's focus: the flow (grid input) needs it */
+                for (s32 s = 0; s < 4; s++)
+                    At<u8*>(scene, 0xC68 + 8 * s) = page;
             if (page != nullptr && At<u8>(page, 0x158) != 0)
                 Fn<void (*)(u8*)>(game::PageTick)(page);
         }
@@ -727,6 +787,11 @@ namespace mk8p::selscreen {
         if (--s_Depth > 0)
             return;
         sel::SetBContext(false);
+        for (s32 k = 0; k < 4; k++)
+            if (u8* ls = Fn<u8* (*)(u32)>(game::LocalSlotGet)(k)) {
+                At<u32>(ls, 0x10) = s_ASlotIn[k][0];
+                At<u32>(ls, 0x14) = s_ASlotIn[k][1];
+            }
         if (u8* st = sel::Settings()) {
             std::memcpy(s_BPicks, st + PicksOff, sizeof(s_BPicks));
             std::memcpy(st + PicksOff, s_APicks, sizeof(s_APicks));
