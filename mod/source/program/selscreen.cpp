@@ -430,6 +430,17 @@ namespace mk8p::selscreen {
                 }
                 sel::SetBContext(true);
                 LOG("dual8: cursor page B %p A %p", bc, ac);
+                {
+                    u8* ag = At<u8*>(s_ASaved[BCount - 1], 0x1B0);
+                    for (u32 ci : { 0u, 10u }) {
+                        u8* acell = At<u8**>(ag, 0x18)[ci];
+                        u8* bcell = At<u8**>(grid, 0x18)[ci];
+                        u8* ap = At<u8*>(acell, 0x70);
+                        u8* bp = At<u8*>(bcell, 0x70);
+                        auto f = [](u8* p, s32 o) { return p ? (s32)(At<f32>(p, o) * 100) : -99999; };
+                        LOG("dual8: cell %u cursor pane A %p mtx x %d y %d s %d | B %p x %d y %d s %d", ci, ap, f(ap, 0x7C), f(ap, 0x8C), f(ap, 0x70), bp, f(bp, 0x7C), f(bp, 0x8C), f(bp, 0x70));
+                    }
+                }
                 for (s32 k = 0; k < 4 && bc && ac; k++)
                     LOG("dual8: cursor obj %d: A %p B %p", k, At<u8*>(ac, 0x1D0 + 8 * k), At<u8*>(bc, 0x1D0 + 8 * k));
                 if (bc && ac) {
@@ -554,6 +565,9 @@ namespace mk8p::selscreen {
             if (page != nullptr && At<u8>(page, 0x158) != 0)
                 Fn<void (*)(u8*)>(game::PageTick)(page);
         }
+        /* the scene's layout pass places the cursors of active grid pages only (8BD990 -> 8B01EC): B's grid is placed here */
+        if (u8* grid = At<u8*>(s_BPages[BCount - 1], 0x1B0))
+            Fn<void (*)(u8*)>(game::GridPlaceCursors)(grid);
         if (scene != nullptr)
             for (s32 k = 0; k < 4; k++)
                 At<u8*>(scene, 0xC68 + 8 * k) = focus[k];

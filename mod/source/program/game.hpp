@@ -261,6 +261,7 @@ namespace mk8p::game {
     constexpr Site SelSetup             { "SelectFlow::setup",        0x4B74A4, 0xD10783FF };
     constexpr Site GridMoveDone         { "Grid::moveDone",           0x8AFF64, 0xB9401008 };
     constexpr Site CursorPage           { "Ui::cursorPage",           0x8BF228, 0xF81E0FF3 };
+    constexpr Site GridPlaceCursors     { "Grid::placeCursors",       0x8B01EC, 0xF81E0FF3 };
     constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
     constexpr Site UiActivate           { "UiMgr::activatePage",      0x8BD18C, 0xD10103FF };
     constexpr Site RankPartInit         { "RankPart::init",           0x513914, 0xD100C3FF };
@@ -334,7 +335,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 
