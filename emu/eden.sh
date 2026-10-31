@@ -163,6 +163,26 @@ menu)   # emu/eden.sh menu [players]   title -> Multiplayer N players -> VS Race
     sleep 6
     echo "character screen should be up"
     ;;
+pick)   # emu/eden.sh pick [players]   from the character screen (after `menu`): round 1 with A (pads 1-4), round 2 (sel58) with H (pads 5-8), on to the race
+    N="${2:-8}"
+    W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
+    for i in $(seq 1 40); do
+        grep -q 'round 2 for players' "$LOG" 2>/dev/null && break
+        key c; sleep 4; "$0" applet 1 >/dev/null 2>&1 || true
+    done
+    grep -q 'round 2 for players' "$LOG" 2>/dev/null || { echo "round 2 never started"; exit 1; }
+    sleep 8
+    for i in $(seq 1 40); do
+        grep -q 'round 2 ended' "$LOG" 2>/dev/null && break
+        key h; sleep 4
+    done
+    grep -q 'round 2 ended' "$LOG" 2>/dev/null || { echo "round 2 never ended"; exit 1; }
+    for i in $(seq 1 20); do
+        grep -q "menu asked for $N players" "$LOG" 2>/dev/null && break
+        key c; sleep 4; "$0" applet 1 >/dev/null 2>&1 || true
+    done
+    echo "race requested"
+    ;;
 applet)   # emu/eden.sh applet [seconds]   wait for the game's Controller Applet window and click OK (the game waits on it, e.g. after VS Race)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
     for i in $(seq 1 "${2:-30}"); do

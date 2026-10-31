@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-10-30 (no hardware): hardware-test baseline = configs/play.txt (5 and 8 players verified end to end in the emulator)
+
+- Eden, `configs/emu-play.txt` (= play.txt + selprobe trace), `emu/eden.sh menu N` then `emu/eden.sh pick N`: title -> Multiplayer N -> VS Race -> round 1
+  (players 1-4, A) -> round 2 (sel58, pads 5-8, H) -> race. 5 players: 3 x 2 grid, bottom row centred, a HUD in every cell, player 5 raced the character it
+  picked (Dry Bowser). 8 players: 4 x 2 grid, eight cells, HUDs. No crash, no hang, 60 fps.
+- For the console: `scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"` (the load guard still protects against a race-load hang; stage 1 drops hud58).
+  `play-hwsafe.txt` = without the sel58 menus and the HUD page if something must be bisected.
+- Known limits of this baseline: the selection is two rounds of the game's own 4-panel screens (players 1-4, then 5-8), players 5-8 show players 1-4's banner
+  colours, 3D podiums are the game's four; the single 8-panel screen (`sel8` + `dual8`, experimental, not in play.txt) is still being built.
+
 ## 2026-10-30 (no hardware): dual8, B's slots activated, still nothing visible for players 5-8
 
 - Emulator input: `emu/mirror-pads.py <qt-config> 8 alt` gives pads 5-8 their own keys (H = A, J = B, T / B / Y / U = d-pad up / down / left / right, K = Plus), pads 1-4
