@@ -53,6 +53,19 @@ namespace mk8p::selscreen {
         bool s_InB = false;
         u32 s_BEdge[4] = {}, s_BRep[4] = {};     /* pads 5-8 as the game's UI input words (LocalSlot +0x10 press, +0x14 press or repeat) */
         u32 s_ASlotIn[4][2] = {};
+        /* the four local Player objects' picks (+0x20C .. +0x21F: flag, body, tire, glider, character): players 5-8's while B is switched in */
+        constexpr ptrdiff_t PlPick = 0x20C;
+        constexpr size_t PlPickSize = 0x14;
+        u8 s_BPlayer[4][PlPickSize] = {};
+        u8 s_APlayer[4][PlPickSize] = {};
+
+        u8* PlayerObj(s32 k) {
+            u8* mgr = reinterpret_cast<u8* (*)()>(exl::util::modules::GetTargetStart() + game::GetPlayerMgr)();
+            if (mgr == nullptr)
+                return nullptr;
+            u8** players = *reinterpret_cast<u8***>(mgr + game::PlayerMgrPlayers + 8);
+            return players != nullptr ? players[k] : nullptr;
+        }
         s32 s_Depth = 0;
         bool s_BStarted = false;
         constexpr ptrdiff_t PicksOff = 0x1FB4;
@@ -444,6 +457,9 @@ namespace mk8p::selscreen {
         if (!ok)
             return;
         std::memset(s_BPicks, 0xFF, sizeof(s_BPicks));
+        for (s32 k = 0; k < 4; k++)
+            if (u8* pl = PlayerObj(k))
+                std::memcpy(s_BPlayer[k], pl + PlPick, PlPickSize);
         s_BReady = true;
         LOG("dual8: instance B ready: flow %p (panels field %p, A's %p)", s_BPages[5], At<u8*>(s_BPages[5], 0x728), At<u8*>(saved[5], 0x728));
     }
@@ -519,6 +535,11 @@ namespace mk8p::selscreen {
             std::memcpy(st + PicksOff, s_BPicks, sizeof(s_BPicks));
         }
         sel::SetBContext(true);
+        for (s32 k = 0; k < 4; k++)
+            if (u8* pl = PlayerObj(k)) {
+                std::memcpy(s_APlayer[k], pl + PlPick, PlPickSize);
+                std::memcpy(pl + PlPick, s_BPlayer[k], PlPickSize);
+            }
         for (s32 k = 0; k < 4; k++)
             if (u8* ls = Fn<u8* (*)(u32)>(game::LocalSlotGet)(k)) {
                 s_ASlotIn[k][0] = At<u32>(ls, 0x10);
@@ -817,6 +838,23 @@ namespace mk8p::selscreen {
         s32 pk = static_cast<s32>(s_BSpare[KPCursor]);
         Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &pk, 1);
         LOG("dual8: B's parts flow started (A state %d, B state %d, panels %p, chara flow %p)", At<s32>(a, 0x120), At<s32>(b, 0x120), At<u8*>(b, 0x3A8), At<u8*>(b, 0x3B8));
+        /* the body / tire / glider reels: the setup fills them only when the screen is entered from the character screen; B's are filled here (in B's context, so the
+         * Player objects hold players 5-8's characters) */
+        Fn<void (*)(u8*, u32)>(game::PartsFillReels)(b, 0);
+        for (s32 k = 0; k < 4; k++)
+            LOG("dual8: B reels slot %d: items %d %d %d (A %d %d %d), chara slot state %d, player char %u", k, At<s32>(At<u8**>(b, 0x3D8)[k], 0x318), At<s32>(At<u8**>(b, 0x3E8)[k], 0x318),
+                At<s32>(At<u8**>(b, 0x3F8)[k], 0x318), At<s32>(At<u8**>(a, 0x3D8)[k], 0x318), At<s32>(At<u8**>(a, 0x3E8)[k], 0x318), At<s32>(At<u8**>(a, 0x3F8)[k], 0x318),
+                At<s32>(At<u8*>(b, 0x3B8), 0x904 + 8 * k), PlayerObj(k) ? At<u32>(PlayerObj(k), 0x21C) : 99);
+        for (s32 off : { 0x3D0, 0x3E0, 0x3F0 }) {
+            u8* ar = At<u32>(a, off) ? At<u8**>(a, off + 8)[0] : nullptr;
+            u8* br = At<u32>(b, off) ? At<u8**>(b, off + 8)[0] : nullptr;
+            LOG("dual8: reels +%x: A n %u first %p vt+%lx +324 %d | B n %u first %p +324 %d", off, At<u32>(a, off), ar, ar ? *reinterpret_cast<uintptr_t*>(ar) - Base() : 0, ar ? At<s32>(ar, 0x324) : -9,
+                At<u32>(b, off), br, br ? At<s32>(br, 0x324) : -9);
+            if (ar && br)
+                for (s32 w = 0x300; w < 0x340; w += 0x10)
+                    LOG("dual8:   reel+%x A %08x %08x %08x %08x | B %08x %08x %08x %08x", w, At<u32>(ar, w), At<u32>(ar, w + 4), At<u32>(ar, w + 8), At<u32>(ar, w + 12), At<u32>(br, w), At<u32>(br, w + 4),
+                        At<u32>(br, w + 8), At<u32>(br, w + 12));
+        }
     }
 
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
@@ -875,11 +913,15 @@ namespace mk8p::selscreen {
                     At<u8*>(scene, 0xC68 + 8 * s) = page;
             if (page != nullptr && At<u8>(page, 0x158) != 0)
                 Fn<void (*)(u8*)>(game::PageTick)(page);
+            if (k == KParts && page != nullptr)   /* the parts flow owns the reels: their per-frame update runs in the page calc, which the scene only gives active pages */
+                Fn<void (*)(u8*, u32)>(game::PageCalc)(page, 0);
             if (k == KChara && page != nullptr)
                 DecideB(page);
             if (k == KParts && page != nullptr && config::Get().selprobe) {
                 static u32 n = 0;
                 u8* a = s_ASaved[KParts];
+                if (n % 300 == 0 && At<u32>(page, 0x3D0))
+                    LOG("dual8: B reel0 state %d (A %d)", At<s32>(At<u8**>(page, 0x3D8)[0], 0x318), At<s32>(At<u8**>(a, 0x3D8)[0], 0x318));
                 if (n++ % 300 == 0)
                     LOG("dual8: parts A st %d slots %d %d %d %d | B st %d slots %d %d %d %d", At<s32>(a, 0x120), At<s32>(a, 0x460), At<s32>(a, 0x468), At<s32>(a, 0x470), At<s32>(a, 0x478),
                         At<s32>(page, 0x120), At<s32>(page, 0x460), At<s32>(page, 0x468), At<s32>(page, 0x470), At<s32>(page, 0x478));
@@ -915,6 +957,11 @@ namespace mk8p::selscreen {
         if (--s_Depth > 0)
             return;
         sel::SetBContext(false);
+        for (s32 k = 0; k < 4; k++)
+            if (u8* pl = PlayerObj(k)) {
+                std::memcpy(s_BPlayer[k], pl + PlPick, PlPickSize);
+                std::memcpy(pl + PlPick, s_APlayer[k], PlPickSize);
+            }
         for (s32 k = 0; k < 4; k++)
             if (u8* ls = Fn<u8* (*)(u32)>(game::LocalSlotGet)(k)) {
                 At<u32>(ls, 0x10) = s_ASlotIn[k][0];
