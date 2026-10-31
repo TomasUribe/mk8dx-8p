@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "game.hpp"
 #include "sd_log.hpp"
+#include <cstdio>
 #include <cstring>
 
 #include "select.hpp"
@@ -114,6 +115,34 @@ namespace mk8p::selscreen {
         }
     }
 
+    static const char* PaneName(u8* p) {
+        for (s32 off = 0x60; off < 0x100; off += 4) {
+            const char* s = reinterpret_cast<const char*>(p + off);
+            s32 k = 0;
+            while (k < 24 && s[k] >= 0x20 && s[k] < 0x7F) k++;
+            if (k >= 3 && s[k] == 0)
+                return s;
+        }
+        return "";
+    }
+
+    /* Depth-first search through the pane tree (into part layouts too, unlike findPane): the nth pane named `name` under `p`. */
+    static u8* FindDeep(u8* p, const char* name, s32& nth, s32 depth = 0) {
+        if (p == nullptr || depth > 10)
+            return nullptr;
+        if (!std::strcmp(PaneName(p), name) && nth-- == 0)
+            return p;
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        s32 guard = 0;
+        while (node != nullptr && node != head && guard++ < 80) {
+            if (u8* r = FindDeep(node - 0x08, name, nth, depth + 1))
+                return r;
+            node = At<u8*>(node, 0);
+        }
+        return nullptr;
+    }
+
     static void DumpIcon(u8* p, s32 depth, s32& n) {
         if (p == nullptr || depth > 6 || n > 80)
             return;
@@ -188,6 +217,49 @@ namespace mk8p::selscreen {
         while (node != nullptr && node != head && guard++ < 80) {
             HideIcons(node - 0x08, depth + 1, n);
             node = At<u8*>(node, 0);
+        }
+    }
+
+
+    /*
+     * Switch 2 colours for players 5-8 (docs/TARGET-LAYOUT.md "Player colours"). The Switch 1 banners are Window panes whose content has four vertex colours
+     * (pane +0xF0, RGBA bytes, top-left, top-right, bottom-left, bottom-right): a light top and a saturated bottom, e.g. P1 FFE100 / FF6400, P3 FF5050 / FF0000.
+     */
+    struct Grad { u8 tr, tg, tb, br, bg, bb; };
+    constexpr Grad Colours58[4] = {   /* tuned in Eden against the sampled Switch 2 banners */
+        { 0xE8, 0x12, 0x12, 0xA0, 0x00, 0x00 },   /* P5 red    #E43938 */
+        { 0x00, 0x74, 0xFF, 0x00, 0x30, 0xE0 },   /* P6 blue   #129CF9 */
+        { 0x90, 0x10, 0xFF, 0x48, 0x00, 0xE0 },   /* P7 purple #AB39F9 */
+        { 0xF8, 0x4C, 0x28, 0xE0, 0x28, 0x00 },   /* P8 orange #F07F56 */
+    };
+
+    static void SetVtx(u8* pane, ptrdiff_t off, const Grad& g) {
+        if (pane == nullptr)
+            return;
+        u8* v = pane + off;
+        for (s32 i = 0; i < 4; i++) {
+            bool top = i < 2;
+            v[i * 4 + 0] = top ? g.tr : g.br;
+            v[i * 4 + 1] = top ? g.tg : g.bg;
+            v[i * 4 + 2] = top ? g.tb : g.bb;
+            /* alpha byte kept */
+        }
+    }
+
+    /* B's four name banners (players 5-8): every W_NameBG_0n variant of L_Name_0k gets player 5 + k's colour (only the visible one draws). */
+    static void ColourBanners58(u8* page) {
+        u8* root = RootPane(page);
+        for (s32 k = 0; k < 4 && root != nullptr; k++) {
+            char nm[16];
+            std::snprintf(nm, sizeof(nm), "L_Name_%02d", k);
+            s32 nth = 0;
+            u8* name = FindDeep(root, nm, nth);
+            for (s32 v = 0; v < 5 && name != nullptr; v++) {
+                char bg[16];
+                std::snprintf(bg, sizeof(bg), "W_NameBG_%02d", v);
+                s32 n2 = 0;
+                SetVtx(FindDeep(name, bg, n2), 0xF0, Colours58[k]);
+            }
         }
     }
 
@@ -430,6 +502,14 @@ namespace mk8p::selscreen {
                 }
                 sel::SetBContext(true);
                 LOG("dual8: cursor page B %p A %p", bc, ac);
+                for (const char* nm : { "W_NameBG_00", "W_NameBG_02", "W_NameBG_04" }) {
+                    s32 nth = 0;
+                    u8* p = FindDeep(RootPane(s_Orig), nm, nth);
+                    if (p == nullptr) continue;
+                    LOG("dual8: pane %s %p vtable main+%lx", nm, p, *reinterpret_cast<uintptr_t*>(p) - Base());
+                    for (s32 w = 0; w < 0x110; w += 0x10)
+                        LOG("dual8:  pane+%03x %08x %08x %08x %08x", w, At<u32>(p, w), At<u32>(p, w + 4), At<u32>(p, w + 8), At<u32>(p, w + 12));
+                }
                 {
                     u8* ag = At<u8*>(s_ASaved[BCount - 1], 0x1B0);
                     for (u32 ci : { 0u, 10u }) {
@@ -501,6 +581,8 @@ namespace mk8p::selscreen {
             else if (st.ly < -0x4000 && dir == 0) dir = 0x40;
             else if (st.lx < -0x4000 && dir == 0) dir = 0x80;
             else if (st.lx > 0x4000 && dir == 0) dir = 0x100;
+            if (config::Get().selprobe && (k & 1) && (dir == 0x80 || dir == 0x100))
+                dir ^= 0x180;   /* probe: pads 6 / 8 mirrored left-right so the shared emulator keys spread the cursors */
             held[k] = dir != 0 ? held[k] + 1 : 0;
             bool fire = dir != 0 && (held[k] == 1 || (held[k] > 18 && held[k] % 6 == 0));
             if (!fire)
@@ -566,8 +648,22 @@ namespace mk8p::selscreen {
                 Fn<void (*)(u8*)>(game::PageTick)(page);
         }
         /* the scene's layout pass places the cursors of active grid pages only (8BD990 -> 8B01EC): B's grid is placed here */
-        if (u8* grid = At<u8*>(s_BPages[BCount - 1], 0x1B0))
+        if (u8* grid = At<u8*>(s_BPages[BCount - 1], 0x1B0)) {
+            if (scene != nullptr)   /* the CharaList copies take slots 1-3's focus while they tick: give it back to B's flow for the placement */
+                for (s32 k = 0; k < 4; k++)
+                    At<u8*>(scene, 0xC68 + 8 * k) = s_BPages[BCount - 1];
             Fn<void (*)(u8*)>(game::GridPlaceCursors)(grid);
+            static u32 n = 0;
+            if (config::Get().selprobe && ++n % 600 == 300) {
+                u8* um = Manager();
+                u8* cp = Fn<u8* (*)()>(game::CursorPage)();
+                for (s32 k = 0; k < 4; k++) {
+                    u8* o = cp ? At<u8*>(cp, 0x1D0 + 8 * k) : nullptr;
+                    LOG("dual8: slot %d focus(mgr) %p scene %p B %p | state %u cell %u | cursor obj %p +c0 %d", k, At<u8*>(um, 0xC68 + 8 * k), scene ? At<u8*>(scene, 0xC68 + 8 * k) : nullptr,
+                        s_BPages[BCount - 1], At<u32>(grid, 0x28 + 0x20 * k), At<u32>(grid, 0x30 + 0x20 * k), o, o ? o[0xC0] : -1);
+                }
+            }
+        }
         if (scene != nullptr)
             for (s32 k = 0; k < 4; k++)
                 At<u8*>(scene, 0xC68 + 8 * k) = focus[k];
@@ -743,6 +839,8 @@ namespace mk8p::selscreen {
         bool round2 = sel::InRound2();
         Arrange(s_Orig, false, round2 ? 2 : 0);
         Arrange(s_Copy, true, round2 ? 0 : 2);
+        if (config::Get().dual8)
+            ColourBanners58(s_Copy);
         if (s_ColouredFor != (round2 ? 2 : 1)) {
             s_ColouredFor = round2 ? 2 : 1;
             s_ColourFrames = 0;

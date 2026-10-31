@@ -57,9 +57,10 @@ hidden for 5-7 players because it would cut through a view.
 ## Menus (8 players; footage "Mario Kart 8 Deluxe - All Courses 200cc (8 Player Split Screen)", ProsafiaGaming, YouTube
 `Ro6H_nkBa5c`, first minute, checked 2026-10-27)
 
-- **Player colours**: P1 yellow, P2 cyan, P3 red, P4 green, then (read from compressed video, approximate) P5 pink /
-  red-ish, P6 blue, P7 purple, P8 orange. The same colours frame the controller slots, name banners and the race HUD
-  rings.
+- **Player colours** (sampled 2026-10-30 from the character-select banners of the footage, median of the banner pixels; P1-P4 match the
+  Switch 1 banners sampled in Eden): P1 yellow `#FBCC48`, P2 cyan `#0EEEF1`, P3 coral `#F4797D`, P4 green `#76E955`, **P5 red `#E43938`,
+  P6 blue `#129CF9`, P7 purple `#AB39F9`, P8 orange `#F07F56`**. The same colours frame the controller slots, cursors, parts strips and the race
+  HUD. (The earlier note "P5 pink" was wrong: P3 is the pinkish coral, P5 a deeper red.)
 - **Controller screen**: one row of 8 numbered slots (coloured frames for joined controllers, plain "5 6 7 8" for the
   empty ones), "Press L + R on the controller you want to use", "Press A when you're ready". (Switch 1 uses the
   system controller applet for this; the mod can't change it.)
