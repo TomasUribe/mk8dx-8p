@@ -11,11 +11,19 @@
   setup `3989C0` (also used by races). Podiums for 5-8 need: (1) the menu scene built with 8 karts (the racer count the menu passes; racer configs 4-7 from B's
   picks), (2) the four menu views (layout 3, rects 8-11) time-shared between kart v and v+4 every frame like race views, with the podium rect moved to rows 3-4 on
   v+4's frames and each kart's per-view visibility switched. Until then players 5-8 show their character's picture where the podium is.
-- Step (1) works in Eden (`podium58`, off by default): `KartDirector::init` (13D778) builds from `86F7BC()->+0x180`; the menu's director is re-inited with 4
-  after each title demo (12), and podium58 raises that to 8. Two blockers fixed: each kart's heap (16E3DC: a parent of n*3 MB + 32 KB, n heaps of 3 MB, from the
-  scene heap, which only fits 4) is halved while the count is raised (`sead::ExpHeap::create` 605128, by caller 16E564 / 16E5D0), and `Kart::playerInfo`
-  (89FC4C, kart k -> local player k, null for k >= 4) maps karts 5-8 to players 1-4. Log: "has 8 karts", game keeps running. Not yet checked on screen: where
-  karts 5-8 stand, whether 1.5 MB per kart holds every character/kart combination, and steps (2)-(3).
+- Step (1) works in Eden (`podium58`, off by default): `KartDirector::init` (13D778) builds from `86F7BC()->+0x180`; podium58 raises the menu's 4 to 8 (at
+  boot and after each title demo). Three blockers fixed:
+  - memory: in menu mode the director's "KartWork" heap is 0x1864000 (24.4 MB; 0x2464000 in races) and each kart takes n*3 MB + 32 KB of it (16E3DC), so only 4
+    fit: the per-kart heaps are halved while the count is raised (`sead::ExpHeap::create` 605128, callers 16E564 / 16E5D0);
+  - `Kart::playerInfo` (89FC4C, kart k -> local player k, null for k >= 4) maps karts 5-8 to players 1-4 while they are built;
+  - the director tells the menu UI about each kart's player (148600 -> 427648 -> 430CC4, 4 entries 0x138 apart); karts 5-8 have player -1 -> skipped.
+  Result: boot, title demos, the 8-player character screen (60 fps) and an 8-player race all run with 8 menu karts. Karts 5-8 are not drawn yet: they stay parked
+  at (-120, y, -120), inactive (unit+0x1CC bit 0x2000 clear); karts 1-4 all stand at the origin.
+- How a menu view picks its kart (for the next step): per frame `16D07C(kart, ...)` makes a kart visible in view v only if its slot `unit+0xAC` == v
+  (`173020(unit, on, v)`, `E0C14(kart+0x10, on, .., v)`, mask kart+0x48; model level `141590`, masks of 4 bits per set). Each menu camera frames the karts
+  visible in its view: giving karts 5-8 slot k-4 (tried, removed) made the cameras zoom out to show both karts. So podiums 5-8 need the four view rects regrouped
+  (two podiums per view, e.g. P1+P3, P2+P4, P5+P7, P6+P8), the framing replaced for those views and the karts placed side by side. Not built.
+- Not checked: whether 1.5 MB per kart holds every character/kart/glider combination (only the default Mario was tried).
 
 ## 2026-10-31 (no hardware): 30 pictures per player in the emulator (`play-dual8-60`: halves switch every frame)
 

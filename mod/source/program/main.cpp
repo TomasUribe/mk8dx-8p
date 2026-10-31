@@ -695,11 +695,31 @@ namespace {
     };
 
     /* dual8: after the scene updated its active pages, tick instance B's pages. */
+    bool s_Podium8 = false;  /* the menu's kart director holds 8 karts (podium58) */
+
+    /* selprobe + podium58: where the menu karts stand (unit +0x2A8) every 10 s */
+    void PodiumProbe() {
+        static s32 s_Frames = 0;
+        if (s_Podium8 && ++s_Frames % 600 == 300) {
+            u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
+            u8* dir = sc ? *reinterpret_cast<u8**>(*reinterpret_cast<u8**>(sc + 0x1B0) + 0x238) : nullptr;
+            s32 n = dir ? *reinterpret_cast<s32*>(dir + 0xC0) : 0;
+            for (s32 k = 0; k < n && k < 8; k++) {
+                u8* kt = (*reinterpret_cast<u8***>(dir + 200))[k];
+                u8* un = *reinterpret_cast<u8**>(kt + 8);
+                f32* p = reinterpret_cast<f32*>(un + 0x2A8);
+                LOG("podium58: kart %d unit %p pos %.1f %.1f %.1f flags1cc %x", k, un, p[0], p[1], p[2], *reinterpret_cast<u32*>(un + 0x1CC));
+            }
+        }
+    }
+
     HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
         static void Callback(u8* scene) {
             Orig(scene);
             if (config::Get().dual8)
                 selscreen::UpdateB(scene);
+            if (config::Get().selprobe)
+                PodiumProbe();
         }
     };
 
@@ -954,6 +974,15 @@ namespace {
         }
     };
 
+    /* the director tells the menu UI about each kart's player (148600); the UI has 4 player entries (0x138 apart), karts 5-8 have player -1 */
+    HOOK_DEFINE_TRAMPOLINE(KartUiNotifyHook) {
+        static void Callback(u8* ui, s32 kart, bool on, s32 arg) {
+            if (s_Podium8 && (kart < 0 || kart >= 4))
+                return;
+            Orig(ui, kart, on, arg);
+        }
+    };
+
     /* podium58: the menu's kart director (podium karts) is built from the racer count (86F7BC()->+0x180) */
     HOOK_DEFINE_TRAMPOLINE(DirectorInitHook) {
         static void Callback(u8* dir) {
@@ -962,15 +991,13 @@ namespace {
                 config::g_RequestedPlayers, (int)sel::SelectUp(), Off(__builtin_return_address(0)));
             s32* cnt = rc ? reinterpret_cast<s32*>(rc + 0x180) : nullptr;
             s32 saved = cnt ? *cnt : 0;
-            static bool s_Seen12 = false;
-            if (cnt != nullptr && saved == 12)
-                s_Seen12 = true;
-            if (cnt != nullptr && saved == 4 && config::Get().podium58 && s_Seen12)
+            if (cnt != nullptr && saved == 4 && config::Get().podium58)
             {
                 *cnt = 8;   /* the menu's podium scene: 8 karts (players 5-8's podiums) */
                 s_KartHeapDiv = 2;
             }
             Orig(dir);
+            s_Podium8 = s_KartHeapDiv > 1;
             s_KartHeapDiv = 0;
             if (cnt != nullptr)
                 *cnt = saved;
@@ -1255,6 +1282,7 @@ namespace {
             DirectorInitHook::InstallAtOffset(game::DirectorInit.offset);
             HeapCreateHook::InstallAtOffset(game::HeapCreate.offset);
             KartPlayerInfoHook::InstallAtOffset(game::KartPlayerInfo.offset);
+            KartUiNotifyHook::InstallAtOffset(game::KartUiNotify.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
             BPageTick::InstallAtOffset(game::PageTick.offset);
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
