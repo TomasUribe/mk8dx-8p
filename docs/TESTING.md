@@ -28,6 +28,11 @@ frozen stretches). For a stock 4-player capture add `4`. See PROTOTYPE.md.
 4. In the race: do players 5-8 have the character and kart they picked?
 5. Bring back `sd:/mk8dx-8p/log.txt` whatever happens (lines `dual8:`).
 
+Smoother races: `configs/play-dual8-smooth.txt` (same, `block=2 hide=1`): each shared view gets ~15 new pictures a second instead of ~10 (emulator,
+8 players: 14-15 per player in every cell, no wrong pictures). The console takes a picture every other frame in 3-4 player split; if one half of a cell
+freezes, press Plus on controller 5 (shifts the frame pairs by one). Note which config looked smoother. 15 a second is the most time sharing can give on
+Switch 1 (Switch 2 draws 30 per player; a Switch 1 drawing 8 real views would land near 15 too, see STATUS `layers58`).
+
 Known gaps: no 3D kart podium for players 5-8 (the four podiums belong to players 1-4); no highlight box on players 5-8's kart reels. B on pads 5-8 un-confirms
 that player; B on pads 1-4 leaves the screen as usual (players 5-8 follow).
 
