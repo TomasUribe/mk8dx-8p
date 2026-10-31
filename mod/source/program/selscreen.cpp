@@ -1611,6 +1611,19 @@ namespace mk8p::selscreen {
         if (re != nullptr && config::Get().selprobe) {
             static u32 pf = 0;
             if (++pf == 500) {
+                u8* scn = Fn<u8* (*)()>(game::Site{ "", 0x398898, 0 })();
+                u8* ux = scn ? At<u8*>(scn, 0x270) : nullptr;
+                u8* pr = ux ? At<u8*>(ux, 0x70) : nullptr;
+                LOG("presenter2: scene %p vt main+%lx ui %p vt main+%lx pres %p vt main+%lx", scn, scn ? At<uintptr_t>(scn, 0) - Base() : 0, ux,
+                    ux ? At<uintptr_t>(ux, 0) - Base() : 0, pr, pr ? At<uintptr_t>(pr, 0) - Base() : 0);
+                for (s32 k = 0; pr != nullptr && k < 4; k++) {
+                    u8* e = pr + 0x568 + k * 0x138;
+                    u8* mc = At<u8*>(e, 8);
+                    LOG("presenter2: entry %d %p w0 %lx mc %p vt main+%lx idx %d %d", k, e, At<u64>(e, 0), mc, mc ? At<uintptr_t>(mc, 0) - Base() : 0,
+                        At<s16>(e, 200), At<s16>(e, 202));
+                    for (s32 w = 0; w < 0x138; w += 0x20)
+                        LOG("presenter2:   +%03x %016lx %016lx %016lx %016lx", w, At<u64>(e, w), At<u64>(e, w + 8), At<u64>(e, w + 16), At<u64>(e, w + 24));
+                }
                 for (s32 v = 0; v < 4; v++) {
                     u8* slot = re + game::ReSlots + v * game::ReSlotSize;
                     LOG("podium slot %d: %08x %08x %08x %08x %08x %08x %08x %08x", v, At<u32>(slot, 0), At<u32>(slot, 4), At<u32>(slot, 8), At<u32>(slot, 12), At<u32>(slot, 16), At<u32>(slot, 20),
