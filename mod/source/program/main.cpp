@@ -752,6 +752,14 @@ namespace {
                 u8* ls = reinterpret_cast<u8* (*)(u32)>(Base() + game::LocalSlotGet.offset)(slot);
                 u32 in = ls ? *reinterpret_cast<u32*>(ls + 0x10) : 0;
                 static u32 n = 0;
+                static u32 np = 0;
+                if (in != 0 && selscreen::Phase() == 1 && np < 40) {
+                    np++;
+                    u8* part = *reinterpret_cast<u8**>(trig + 0x18);
+                    u8* pg = *reinterpret_cast<u8**>(trig + 0x10);
+                    LOG("BPtrig %p slot %u in %x masks %x %x %x page %p (id %d) part %p vt+%lx", trig, slot, in, *reinterpret_cast<u32*>(trig + 0x20), *reinterpret_cast<u32*>(trig + 0x24),
+                        *reinterpret_cast<u32*>(trig + 0x28), pg, pg ? *reinterpret_cast<s32*>(pg + game::PageId) : -1, part, part ? *reinterpret_cast<uintptr_t*>(part) - Base() : 0);
+                }
                 if (in != 0 && n < 80) {
                     n++;
                     u8* part = *reinterpret_cast<u8**>(trig + 0x18);

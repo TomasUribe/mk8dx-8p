@@ -465,6 +465,7 @@ namespace mk8p::selscreen {
     }
 
     bool InB() { return s_InB; }
+    s32 Phase() { return s_Phase; }
 
     /* B's players all decided: character flow slot state 7 (phase 0), parts flow slot state 3 (phase 1) */
     static bool BDone() {
@@ -840,7 +841,29 @@ namespace mk8p::selscreen {
         LOG("dual8: B's parts flow started (A state %d, B state %d, panels %p, chara flow %p)", At<s32>(a, 0x120), At<s32>(b, 0x120), At<u8*>(b, 0x3A8), At<u8*>(b, 0x3B8));
         /* the body / tire / glider reels: the setup fills them only when the screen is entered from the character screen; B's are filled here (in B's context, so the
          * Player objects hold players 5-8's characters) */
+        /* the flow's current state handler (member function: object +0x140, function +0x148, adjust +0x150), installed for A by the transition into the screen: the same
+         * handler on B (the object is a state record inside the flow: rebased), plus the per-state words that differ (+0x128, +0x180, per-slot +0x480) */
+        {
+            u8* ao = At<u8*>(a, 0x140);
+            ptrdiff_t rel = ao - a;
+            LOG("dual8: A's parts state handler obj A%+ld fn main+%lx adj %lx", static_cast<long>(rel), At<uintptr_t>(a, 0x148) - Base(), At<uintptr_t>(a, 0x150));
+            if (rel >= 0 && rel < 0x500) {
+                At<u8*>(b, 0x140) = b + rel;
+                At<uintptr_t>(b, 0x148) = At<uintptr_t>(a, 0x148);
+                At<uintptr_t>(b, 0x150) = At<uintptr_t>(a, 0x150);
+            }
+            At<u32>(b, 0x128) = At<u32>(a, 0x128);
+            At<u32>(b, 0x180) = At<u32>(a, 0x180);
+        }
         Fn<void (*)(u8*, u32)>(game::PartsFillReels)(b, 0);
+        /* the parts flow's own grid (body / tire / glider columns per slot): A's cursors are activated by the page activation (8BB4FC -> 8AFDD0) */
+        if (u8* pg = At<u8*>(b, 0x1B0)) {
+            Fn<void (*)(u8*)>(game::GridActivateAll)(pg);
+            u8* ag = At<u8*>(a, 0x1B0);
+            LOG("dual8: B's parts grid %p cells %u slot states %u %u %u %u cells %u %u %u %u | A's states %u %u %u %u cells %u %u %u %u", pg, At<u32>(pg, 0x10), At<u32>(pg, 0x28), At<u32>(pg, 0x48),
+                At<u32>(pg, 0x68), At<u32>(pg, 0x88), At<u32>(pg, 0x30), At<u32>(pg, 0x50), At<u32>(pg, 0x70), At<u32>(pg, 0x90), ag ? At<u32>(ag, 0x28) : 99, ag ? At<u32>(ag, 0x48) : 99,
+                ag ? At<u32>(ag, 0x68) : 99, ag ? At<u32>(ag, 0x88) : 99, ag ? At<u32>(ag, 0x30) : 99, ag ? At<u32>(ag, 0x50) : 99, ag ? At<u32>(ag, 0x70) : 99, ag ? At<u32>(ag, 0x90) : 99);
+        }
         for (s32 k = 0; k < 4; k++)
             LOG("dual8: B reels slot %d: items %d %d %d (A %d %d %d), chara slot state %d, player char %u", k, At<s32>(At<u8**>(b, 0x3D8)[k], 0x318), At<s32>(At<u8**>(b, 0x3E8)[k], 0x318),
                 At<s32>(At<u8**>(b, 0x3F8)[k], 0x318), At<s32>(At<u8**>(a, 0x3D8)[k], 0x318), At<s32>(At<u8**>(a, 0x3E8)[k], 0x318), At<s32>(At<u8**>(a, 0x3F8)[k], 0x318),
@@ -918,6 +941,15 @@ namespace mk8p::selscreen {
             if (k == KChara && page != nullptr)
                 DecideB(page);
             if (k == KParts && page != nullptr && config::Get().selprobe) {
+                static u32 dn = 0;
+                if (++dn == 400) {   /* a few seconds in: every word that differs between A's and B's parts flow (pointers into the heap skipped) */
+                    u8* a = s_ASaved[KParts];
+                    for (s32 w = 0x100; w < 0x4A0; w += 4) {
+                        u32 x = At<u32>(a, w), y = At<u32>(page, w);
+                        if (x != y && !((x & 0xFF000000) == 0x56000000 || (x & 0xFF000000) == 0x57000000 || x == 0x21))
+                            LOG("dual8: partsdiff +%03x A %08x B %08x", w, x, y);
+                    }
+                }
                 static u32 n = 0;
                 u8* a = s_ASaved[KParts];
                 if (n % 300 == 0 && At<u32>(page, 0x3D0))
@@ -928,6 +960,13 @@ namespace mk8p::selscreen {
             }
         }
         /* the scene's layout pass places the cursors of active grid pages only (8BD990 -> 8B01EC): B's grid is placed here */
+        if (s_Phase == 1 && s_PartsStarted)
+            if (u8* pg = At<u8*>(s_BPages[KParts], 0x1B0)) {
+                if (scene != nullptr)
+                    for (s32 s = 0; s < 4; s++)
+                        At<u8*>(scene, 0xC68 + 8 * s) = s_BPages[KParts];
+                Fn<void (*)(u8*)>(game::GridPlaceCursors)(pg);
+            }
         if (u8* grid = s_Phase == 0 ? At<u8*>(s_BPages[KChara], 0x1B0) : nullptr) {
             if (scene != nullptr)   /* the CharaList copies take slots 1-3's focus while they tick: give it back to B's flow for the placement */
                 for (s32 k = 0; k < 4; k++)
