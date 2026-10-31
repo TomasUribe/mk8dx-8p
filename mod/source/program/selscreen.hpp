@@ -24,6 +24,8 @@ namespace mk8p::selscreen {
     /* dual8: instance B of the select flow (page 46's copy) and its pages. */
     bool IsB(u8* flow);
     bool InB();
+    void OnSceneClose(u8* scene);
+    void ForgetPages();
     s32 Phase();
     /* Page::transition gate for the two select flows (true = skip it this frame) */
     bool HoldTransition(u8* self, u8* target, uintptr_t caller);   /* B's context is switched in */

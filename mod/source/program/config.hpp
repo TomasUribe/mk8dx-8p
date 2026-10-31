@@ -46,6 +46,7 @@ namespace mk8p::config {
         u32 hide58 = 1;        /* hide=N: frames at the start of each block the shared layer is hidden (blank58) */
         bool applet8 = false;  /* the controller prompt of a 5-8 player start is called for up to 8 players (keeps pads 5-8 connected) */
         bool padstack = false; /* probe: call chains of the controller state reads (who reads the pads in menus) */
+        bool layers58 = false; /* views58: players 5-8 drawn by four extra 3D layers every frame instead of sharing players 1-4's */
         bool showb = false;    /* dual8 debug: leave B's icon sprites visible */
         bool drivemanual = false; /* dual8 debug: move B's cursors from pads 5-8 directly instead of through the game's input words */
         bool dual8 = false;    /* sel8: instance B of the select pages for players 5-8 (all 8 pick at once), experimental */

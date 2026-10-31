@@ -534,6 +534,63 @@ namespace mk8p::selscreen {
     }
 
     bool InB() { return s_InB; }
+
+    /* The menu scene closes its pages (8B3B3C): instance B's copies (and sel8's panels copy) sit at spare ids it doesn't own, so they are closed here first,
+     * or they keep ids the race needs (hud58's extra RaceView pages, the race's own pages at 101..). */
+    /* A race is loading: the menu's pages are gone (or going) with its scene; instance B's table entries are dropped so their ids are free
+     * (hud58's extra RaceView pages need them) and nothing refers to freed pages. */
+    void ForgetPages() {
+        u8* mgr = Manager();
+        if (mgr == nullptr)
+            return;
+        u8** pages = At<u8**>(mgr, 0x30);
+        s32 n = 0;
+        for (s32 k = 1; k < BCount; k++)
+            if (s_BSpare[k] != 0 && PageById(mgr, s_BSpare[k]) == s_BPages[k] && s_BPages[k] != nullptr) {
+                pages[s_BSpare[k]] = nullptr;
+                if (u8* d = DrawTable(mgr, s_BSpare[k])) *d = 0xFF;
+                n++;
+            }
+        if (s_CopyId != 0 && PageById(mgr, s_CopyId) != nullptr && (PageById(mgr, s_CopyId) == s_Copy || PageById(mgr, s_CopyId) == s_Orig)) {
+            pages[s_CopyId] = nullptr;
+            if (u8* d = DrawTable(mgr, s_CopyId)) *d = 0xFF;
+            n++;
+        }
+        if (n > 0)
+            LOG("dual8: race loading: %d page ids of the select screen copies freed", n);
+        s_BReady = false;
+        s_Copy = nullptr;
+        s_CopyId = 0;
+        s_Shown = false;
+        for (s32 k = 0; k < BCount; k++) { s_BPages[k] = nullptr; s_BSpare[k] = 0; }
+    }
+
+    void OnSceneClose(u8* scene) {
+        if (scene == nullptr || scene != s_Scene)
+            return;
+        u8* mgr = Manager();
+        if (mgr == nullptr)
+            return;
+        auto close = Fn<void (*)(u8*, s32)>(game::UiClosePage);
+        s32 n = 0;
+        if (s_BReady)
+            for (s32 k = 1; k < BCount; k++)
+                if (s_BSpare[k] != 0 && PageById(mgr, s_BSpare[k]) == s_BPages[k]) {
+                    close(mgr, static_cast<s32>(s_BSpare[k]));
+                    n++;
+                }
+        u32 cid = s_CopyId;
+        u8* cp = s_Orig != nullptr && PageById(mgr, PanelsPage) == s_Copy ? s_Orig : s_Copy;   /* after a swap the copy may sit in slot 22 */
+        if (cid != 0 && PageById(mgr, cid) == cp) {
+            close(mgr, static_cast<s32>(cid));
+            n++;
+        }
+        LOG("dual8: menu scene closing: %d extra pages closed", n);
+        s_BReady = false;
+        s_Copy = nullptr;
+        s_CopyId = 0;
+        s_Shown = false;
+    }
     s32 Phase() { return s_Phase; }
 
     /* B's players all decided: character flow slot state 7 (phase 0), parts flow slot state 3 (phase 1) */

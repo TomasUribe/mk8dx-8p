@@ -9,6 +9,7 @@
 #include "sd_log.hpp"
 #include "lib.hpp"
 
+#include <cstdio>
 #include <cstring>
 
 namespace mk8p::share {
@@ -102,6 +103,20 @@ namespace mk8p::share {
                 SetLayerVisible(l, true);
         }
 
+        /*
+         * layers58: four extra gsys 3D layers (ids 14-17 of the 32 the layer table holds; the game uses 0-13), created at boot right after the
+         * game's own (3CA44C) and drawn by the same renderer. In a 5-8 player race layer v+4 draws player v+5's cell with kart v+4's camera,
+         * so every player gets a picture every frame (no time sharing). Each has its own camera object (a copy of output camera v with kart
+         * v+4's eye / target / up) and its own view block (a copy of slot v's).
+         */
+        u8* s_XLayer[4] = {};
+        alignas(16) u8 s_XCam[4][0x60];
+        alignas(16) u8 s_XVb[4][0xC0];
+        bool s_XReady = false;
+        bool s_XShown[4] = {};
+
+        u8* GsysSystem() { return *reinterpret_cast<u8**>(*reinterpret_cast<uintptr_t*>(Base() + 0x12FA5E0)); }
+
         u64 ThreadId() {
             u64 t;
             asm volatile("mrs %0, tpidrro_el0" : "=r"(t));
@@ -173,6 +188,205 @@ namespace mk8p::share {
         }
     }
 
+
+    void CreateExtraLayers(u8* re) {
+        if (!config::Get().layers58 || s_XReady || re == nullptr)
+            return;
+        u8* sys = GsysSystem();
+        if (sys == nullptr || At<u32>(sys, 0x40) < 18)
+            return;
+        u8** ids = At<u8**>(sys, 0x48);
+        auto alloc = reinterpret_cast<u8* (*)(size_t)>(Base() + game::GameNew.offset);
+        auto ctor = reinterpret_cast<void (*)(u8*)>(Base() + 0x68D0E4);
+        auto reg = reinterpret_cast<void (*)(u8*, u8*, u32, void*, u32, void*)>(Base() + 0x667A94);
+        static const char* const Names[4] = { "3D Sub58_0", "3D Sub58_1", "3D Sub58_2", "3D Sub58_3" };
+        for (s32 v = 0; v < 4; v++) {
+            if (ids[14 + v] != nullptr) {
+                LOG("layers58: layer id %d is taken (%p): no extra layers", 14 + v, ids[14 + v]);
+                return;
+            }
+        }
+        for (s32 v = 0; v < 4; v++) {
+            u8* l = alloc(0x1090);
+            if (l == nullptr)
+                return;
+            std::memset(l, 0, 0x1090);
+            ctor(l);
+            struct SafeString { uintptr_t vtable; const char* str; } name {
+                *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, Names[v] };
+            reg(sys, l, 14 + v, &name, 0, nullptr);
+            std::memcpy(s_XVb[v], re + 0x238 + 0xC0, 0xC0);   /* a valid projection to start from: slot 1's view block */
+            At<u8*>(l, 0x68) = re + 0x1D8;
+            At<u8*>(l, game::LayerViewBlock) = s_XVb[v];
+            SetLayerVisible(l, false);
+            s_XLayer[v] = l;
+        }
+        s_XReady = true;
+        LOG("layers58: extra 3D layers %p %p %p %p at ids 14-17", s_XLayer[0], s_XLayer[1], s_XLayer[2], s_XLayer[3]);
+    }
+
+    /* The render engine binds its four slot layers to a model scene (3CCE58): the extra layers join it, each taking a free view of the
+     * scene (6AB220 via 68D4F4), so the scene culls and draws for their cameras too. */
+    void BindExtraLayers(u8* scene) {
+        if (!s_XReady)
+            return;
+        auto bind = reinterpret_cast<s32 (*)(u8*, u8*)>(Base() + 0x68D4F4);
+        s32 got[4];
+        for (s32 v = 0; v < 4; v++)
+            got[v] = s_XLayer[v] != nullptr ? bind(s_XLayer[v], scene) : -9;
+        LOG("layers58: scene %p (%u views): extra layers bound to views %d %d %d %d", scene, scene ? At<u32>(scene, 0xF0) : 0, got[0], got[1], got[2], got[3]);
+    }
+
+    /* Hides the extra layers (outside 5-8 player races). */
+    static void HideExtraLayers() {
+        for (s32 v = 0; v < 4; v++)
+            if (s_XLayer[v] != nullptr && s_XShown[v]) {
+                SetLayerVisible(s_XLayer[v], false);
+                s_XShown[v] = false;
+            }
+    }
+
+    bool LayersMode() { return config::Get().layers58 && s_XReady; }
+
+    /* Per frame, after the camera manager's update: extra layer v's camera follows kart v+4 (what C9568 does for a view, into our copy). */
+    static void UpdateExtraCameras(u8* mgr) {
+        for (s32 v = 0; v < Extra(); v++) {
+            bool active = false;
+            u8* cam = KartCamera(mgr, drive::ExtraKart(v), active);
+            u8* out = mgr + game::CamMgrOutputCams + v * game::CamMgrOutputCamSize;
+            u8* x = s_XCam[v];
+            std::memcpy(x, out, 0x60);   /* vtable and layout of an output camera */
+            if (cam != nullptr && active && At<s32>(cam, 8) == 1) {
+                for (s32 i = 0; i < 9; i++)
+                    At<f32>(x, 0x38 + 4 * i) = At<f32>(cam, 0xC + 4 * i);
+                f32* up = &At<f32>(x, 0x50);
+                f32 n = up[0] * up[0] + up[1] * up[1] + up[2] * up[2];
+                if (n > 0.0f) {
+                    f32 inv = 1.0f / __builtin_sqrtf(n);
+                    up[0] *= inv; up[1] *= inv; up[2] *= inv;
+                }
+            }
+            auto update = reinterpret_cast<void (*)(u8*, u8*)>(At<uintptr_t*>(x, 0)[0x20 / 8]);
+            update(x, x + 8);
+        }
+    }
+
+    /* Per frame, before syncCameras: base layer v = player v+1's cell, extra layer v = player v+5's cell. */
+    static bool s_Placed = false;   /* PlaceLayers placed a race-layout slot this frame */
+
+    static void PlaceLayers(u8* re) {
+        s_Placed = false;
+        static u32 probe = 0;
+        if (config::Get().selprobe && probe == 1499) {
+            u8* sys = GsysSystem();
+            for (u32 r = 0; sys != nullptr && r < At<u32>(sys, 0x30) && r < 2; r++) {
+                u8* rd = At<u8**>(sys, 0x38)[r];
+                u32 n = At<u32>(rd, 0xFC8);
+                for (s32 k = 0; k < 4; k++) {
+                    u8* bl = Layer(re, game::ReLayers3D, At<s32>(Slot(re, k), 4));
+                    u8* xl = s_XLayer[k];
+                    LOG("layers58: slot %d base %s +78 %04x +80 %02x/%02x vis %d | extra +78 %04x vis %d", k, bl ? At<const char*>(bl, 0xD8) : "-", bl ? At<u16>(bl, 0x78) : 0,
+                        bl ? bl[0x80] : 0, bl ? bl[0x81] : 0, bl ? (int)LayerVisible(bl) : -1, xl ? At<u16>(xl, 0x78) : 0, xl ? (int)LayerVisible(xl) : -1);
+                }
+                for (s32 i = 0; i < At<s32>(rd, 0xCB8) && i < 32; i++) {
+                    u8* l = At<u8**>(rd, 0xCC0)[i];
+                    LOG("layers58:   frame layer [%d] %s", i, l ? At<const char*>(l, 0xD8) : "-");
+                }
+                LOG("layers58: renderer %u: %u layers in its list, %u drawn last frame; layer array %d / cap %d; record list cap %d; rec pool %d / %d; +78 extra %04x Sub1 %04x +80/81 %02x %02x",
+                    r, n, At<u32>(rd, 0xFE8), At<s32>(rd, 0xCB8), At<s32>(rd, 0xCBC), At<s32>(rd, 0xFCC), At<s32>(rd, 0xFD8), At<s32>(rd, 0xFDC),
+                    s_XLayer[1] ? At<u16>(s_XLayer[1], 0x78) : 0, At<u16>(Layer(re, game::ReLayers3D, 1), 0x78), s_XLayer[1] ? s_XLayer[1][0x80] : 0, s_XLayer[1] ? s_XLayer[1][0x81] : 0);
+                for (u32 i = 0; i < n && i < 24; i++) {
+                    u8* l = At<u8**>(rd, 0xFD0)[i];
+                    LOG("layers58:   [%u] %p %s +24 %02x visible %d", i, l, l ? At<const char*>(l, 0xD8) : "-", l ? l[0x24] : 0, l ? (int)LayerVisible(l) : -1);
+                }
+            }
+        }
+        if (config::Get().selprobe && probe == 1498) {
+            u8* sys = GsysSystem();
+            for (s32 id : { 3, 15 })
+                for (ptrdiff_t list : { 0x58, 0x68, 0x78 }) {
+                    u8* t = At<u8*>(sys, list) + id * 0x38;
+                    LOG("layers58: task id %d list +%lx: %016lx %016lx %016lx %016lx %016lx %016lx %016lx", id, static_cast<long>(list), At<u64>(t, 0), At<u64>(t, 8), At<u64>(t, 0x10),
+                        At<u64>(t, 0x18), At<u64>(t, 0x20), At<u64>(t, 0x28), At<u64>(t, 0x30));
+                }
+        }
+        if (config::Get().selprobe && ++probe == 1500) {   /* every word where slot 1's layer and extra layer 1 differ */
+            u8* a = Layer(re, game::ReLayers3D, At<s32>(Slot(re, 1), 4));
+            u8* b = s_XLayer[1];
+            if (a != nullptr && b != nullptr)
+                for (s32 w = 0; w < 0x1090; w += 4) {
+                    u32 x = At<u32>(a, w), y = At<u32>(b, w);
+                    if (x != y && !(((x >> 24) == 0x21 || (x >> 24) == 0x38 || (x >> 24) == 0x39 || x == 0x21) && ((y >> 24) == 0x21 || (y >> 24) == 0x39 || (y >> 24) == 0x38 || y == 0x21)))
+                        LOG("layerdiff +%03x Sub1 %08x extra %08x", w, x, y);
+                }
+        }
+        u8* mgr = CameraMgr();
+        f32 sc = At<f32>(re, game::ReScale);
+        bool shown[4] = {};
+        for (s32 v = 0; v < Extra(); v++) {
+            u8* slot = Slot(re, v);
+            s32 r = At<s32>(slot, 0x14);
+            if (r < 4 || r > 7)
+                continue;
+            u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
+            u8* xl = s_XLayer[v];
+            if (l3 == nullptr || xl == nullptr)
+                continue;
+            {
+                static u32 n = 0;
+                if (++n % 600 == 1) {
+                    LOG("layers58: place v %d re %p r %d base %p extra %p vis %d->", v, re, r, l3, xl, (int)LayerVisible(xl));
+                    u8* sys = GsysSystem();
+                    u8* rd = At<u8**>(sys, 0x38)[0];
+                    char buf[200];
+                    s32 p = 0;
+                    for (s32 i = 0; i < At<s32>(rd, 0xCB8) && i < 24 && p < 180; i++) {
+                        u8* l = At<u8**>(rd, 0xCC0)[i];
+                        p += std::snprintf(buf + p, sizeof(buf) - p, "%d,", l ? At<s32>(l, 0x84) : -1);
+                    }
+                    buf[p] = 0;
+                    LOG("layers58: renderer 0 frame layers (ids): %s  extra active-check flags +78 %04x vfn80 %d", buf, At<u16>(xl, 0x78),
+                        (int)(reinterpret_cast<bool (*)(u8*)>(At<uintptr_t*>(xl, 0)[0x80 / 8]))(xl));
+                }
+            }
+            ShowAgain(v);
+            bool onKart = mgr != nullptr && OnKartCamera(mgr, v);
+            f32 rc[4], rx[4];
+            ShareRect(re, v, r, 0, rc);
+            ShareRect(re, v, r, 1, rx);
+            SetLayerRect(l3, rc, sc);
+            SetLayerRect(xl, rx, sc);
+            u8* vb = At<u8*>(l3, game::LayerViewBlock);
+            if (vb != nullptr) {
+                At<f32>(vb, 0xB0) = (rc[2] - rc[0]) / (rc[3] - rc[1]);
+                vb[0x8] = 1;
+                std::memcpy(s_XVb[v], vb, 0xC0);
+                At<f32>(s_XVb[v], 0xB0) = (rx[2] - rx[0]) / (rx[3] - rx[1]);
+                s_XVb[v][0x8] = 1;
+            }
+            At<u8*>(xl, game::LayerViewBlock) = s_XVb[v];
+            /* course intro / goal: the view's own camera (both cells show it); on the kart camera: kart v+4's */
+            At<u8*>(xl, 0x68) = onKart ? s_XCam[v] : At<u8*>(l3, 0x68);
+            if (!LayerVisible(xl)) {
+                SetLayerVisible(xl, true);
+                static u32 m = 0;
+                if (++m % 600 == 1)
+                    LOG("layers58: set visible -> %d (+78 %04x)", (int)LayerVisible(xl), At<u16>(xl, 0x78));
+            }
+            s_XShown[v] = true;
+            shown[v] = true;
+            s_Placed = true;
+            hud::PerFrame(v, 0, true, onKart);
+        }
+        if (!s_Placed)
+            return;   /* another render engine (no race layout): leave the extra layers as the race engine set them */
+        for (s32 v = 0; v < 4; v++)
+            if (!shown[v] && s_XShown[v] && s_XLayer[v] != nullptr) {
+                SetLayerVisible(s_XLayer[v], false);
+                s_XShown[v] = false;
+            }
+    }
+
     void OnDrawTV() { s_Draws = s_Draws + 1; }
 
     void TogglePhase(s32 player) {
@@ -214,6 +428,25 @@ namespace mk8p::share {
     bool Shared(s32 v) { return On() && v >= 0 && v < Extra(); }
 
     void BeforeApplyLayout(u8* re) {
+        if (config::Get().selprobe) {   /* probe: the gsys layer id table (ids the extra 3D layers could use) */
+            static bool once = false;
+            u8* sys = *reinterpret_cast<u8**>(*reinterpret_cast<uintptr_t*>(Base() + 0x12FA5E0));
+            if (!once && sys != nullptr) {
+                once = true;
+                u32 n = At<u32>(sys, 0x40);
+                u8** ids = At<u8**>(sys, 0x48);
+                LOG("layers: gsys %p, %u layer ids, renderers %u", sys, n, At<u32>(sys, 0x30));
+                for (u32 i = 0; i < n && i < 64 && ids != nullptr; i++) {
+                    u8* l = ids[i];
+                    const char* nm = l ? At<const char*>(l, 0xD8) : nullptr;
+                    LOG("layers: id %u %p %s vt+%lx renderer %u", i, l, nm ? nm : "-", l ? *reinterpret_cast<uintptr_t*>(l) - Base() : 0, l ? At<u32>(l, 0x84) : 0);
+                }
+                for (u32 r = 0; r < At<u32>(sys, 0x30) && r < 4; r++) {
+                    u8* rd = At<u8**>(sys, 0x38)[r];
+                    LOG("layers: renderer %u %p list %u", r, rd, rd ? At<u32>(rd, 0xFC8) : 0);
+                }
+            }
+        }
         if (!On() || re == nullptr)
             return;
         /* Idempotent: every quadrant rect is rebuilt from the full-screen rect, whole or halved. */
@@ -242,6 +475,15 @@ namespace mk8p::share {
      * the left half (player v+1's), except with `hudalt`.
      */
     void BeforeSyncCameras(u8* re) {
+        if (LayersMode()) {
+            s_Placed = false;
+            if (On() && re != nullptr && Extra() > 0 && s_RaceLive)
+                PlaceLayers(re);
+            else
+                HideExtraLayers();
+            if (!(Grid() && s_RaceLive))
+                return;
+        }
         bool shared[4] = {};
         if (On() && re != nullptr && Extra() > 0) {
             u32 draws = s_Frames;
@@ -249,8 +491,8 @@ namespace mk8p::share {
             u8* mgr = CameraMgr();
             const auto& f = config::Get();
             f32 sc = At<f32>(re, game::ReScale);
-            bool any = false;
-            for (s32 v = 0; v < Extra(); v++) {
+            bool any = LayersMode() && s_Placed;   /* layers58: the cells are placed by PlaceLayers; dividers and unshared cells below */
+            for (s32 v = 0; v < (LayersMode() ? 0 : Extra()); v++) {
                 u8* slot = Slot(re, v);
                 s32 r = At<s32>(slot, 0x14);
                 if (r < 4 || r > 7)
@@ -345,6 +587,10 @@ namespace mk8p::share {
         s_CamCalcs++;
         if (!f.views58 || mgr == nullptr || Extra() == 0)
             return;
+        if (LayersMode()) {
+            UpdateExtraCameras(mgr);
+            return;
+        }
         s_DrawsAtCam = s_Frames;
         /* ahead58: the camera for the next frame pair is applied on the pair's second (not captured) frame, so
          * anything that lags a frame behind the camera (run 12b: a piece of track hidden in player 5's half)

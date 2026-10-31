@@ -268,6 +268,14 @@ namespace mk8p::game {
     constexpr Site CellDecide           { "Cell::decide",             0x435BA0, 0xD100C3FF };
     constexpr Site PartsFillReels       { "PartsFlow::fillReels",     0x4C0490, 0xD10203FF };
     constexpr Site CellUndecide         { "Flow::cellUndecide",       0x8BA814, 0xF940D808 };
+    constexpr Site SceneClose           { "UiScene::closePages",      0x8B3B3C, 0xD10143FF };
+    constexpr Site UiClosePage          { "UiMgr::closePage",         0x7261C8, 0xF9401809 };
+    constexpr Site RenderMakeLayers     { "RenderLayerMgr::makeLayers", 0x3CA44C, 0xD10303FF };
+    constexpr Site RenderBindScene      { "RenderLayerMgr::bindScene", 0x3CCE58, 0xA9BE4FF4 };
+    constexpr Site SceneInit            { "ModelScene::init",          0x6A8FEC, 0xA9BA6FFC };
+    constexpr Site ModelViewAlloc       { "Model::allocViews",         0x6DB72C, 0xFC190FE8 };
+    constexpr Site ModelCreate          { "Model::create",             0x69BB0C, 0xA9BA6FFC };
+    constexpr Site ModelViewBlock       { "Model::makeViewBlock",      0x6DB638, 0xD10143FF };
     constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
     constexpr Site UiActivate           { "UiMgr::activatePage",      0x8BD18C, 0xD10103FF };
     constexpr Site RankPartInit         { "RankPart::init",           0x513914, 0xD100C3FF };
@@ -341,7 +349,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 

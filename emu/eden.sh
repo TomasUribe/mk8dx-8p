@@ -183,6 +183,21 @@ pick)   # emu/eden.sh pick [players]   from the character screen (after `menu`):
     done
     echo "race requested"
     ;;
+dualrace)   # emu/eden.sh dualrace [players]   (dual8 configs) menu -> everyone picks on one screen -> first course -> race loaded
+    N="${2:-8}"
+    "$0" menu "$N" || exit 1
+    W=$(win)
+    sleep 3; key u; sleep 1.5; key h; sleep 2
+    for i in 1 2 3; do key c; sleep 2.5; done
+    sleep 5; for i in 1 2 3; do key h; sleep 1.5; done; sleep 2
+    for i in $(seq 1 10); do
+        grep -q "menu asked for $N players" "$LOG" 2>/dev/null && break
+        key c; sleep 3
+    done
+    for i in $(seq 1 40); do grep -q "HUD shown" "$LOG" 2>/dev/null && break; sleep 3; done
+    sleep 8
+    echo "race should be running"
+    ;;
 applet)   # emu/eden.sh applet [seconds]   wait for the game's Controller Applet window and click OK (the game waits on it, e.g. after VS Race)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
     for i in $(seq 1 "${2:-30}"); do

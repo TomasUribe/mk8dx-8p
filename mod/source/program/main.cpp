@@ -791,6 +791,84 @@ namespace {
         }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(SceneCloseHook) {
+        static void Callback(u8* scene, u64 flag) {
+            selscreen::OnSceneClose(scene);
+            Orig(scene, flag);
+        }
+    };
+
+    /* layers58: the render layer manager makes the gsys layers once at boot; four more 3D layers right after. */
+    HOOK_DEFINE_TRAMPOLINE(RenderMakeLayers) {
+        static void Callback(u8* re) {
+            Orig(re);
+            share::CreateExtraLayers(re);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RenderBindScene) {
+        static void Callback(u8* re, u8* scene) {
+            Orig(re, scene);
+            share::BindExtraLayers(scene);
+        }
+    };
+
+    /* layers58: a model scene made for 4 views (one per split-screen player) gets 8, so the extra layers can bind to views 4-7. */
+    HOOK_DEFINE_TRAMPOLINE(SceneInitHook) {
+        static void Callback(u8* scene, s32* args, void* heap, void* a4) {
+            s32 saved = args != nullptr ? *args : 0;
+            if (args != nullptr && saved == 4)
+                *args = 8;
+            Orig(scene, args, heap, a4);
+            if (args != nullptr) {
+                LOG("layers58: model scene %p made with %d views (asked %d) from main+%lx", scene, *args, saved, Off(__builtin_return_address(0)));
+                *args = saved;
+            }
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(ModelViewAllocProbe) {
+        static u64 Callback(u8* model, void* heap, void* a3) {
+            uintptr_t vt = *reinterpret_cast<uintptr_t*>(model);
+            auto views = reinterpret_cast<s32 (*)(u8*)>(*reinterpret_cast<uintptr_t*>(vt + 0x1F8));
+            static u32 n = 0;
+            if (config::Get().selprobe && n < 40) {
+                n++;
+                LOG("modelviews: model %p vt main+%lx vf1f8 main+%lx -> %d", model, vt - Base(), *reinterpret_cast<uintptr_t*>(vt + 0x1F8) - Base(), views(model));
+            }
+            return Orig(model, heap, a3);
+        }
+    };
+
+    /* layers58: a model made for the 4 split-screen views (args +0xC, or the resource's default when -1) is made for 8: views 4-7 are the extra layers'. */
+    HOOK_DEFINE_TRAMPOLINE(ModelCreateHook) {
+        static u64 Callback(u8* model, u8* args, void* heap) {
+            s32 saved = args != nullptr ? *reinterpret_cast<s32*>(args + 0xC) : 0;
+            s32 eff = saved;
+            if (args != nullptr && saved == -1) {
+                u8* res = *reinterpret_cast<u8**>(args);
+                u8* r60 = res != nullptr ? *reinterpret_cast<u8**>(res + 0x60) : nullptr;
+                eff = r60 != nullptr ? r60[0x3E0] : -1;
+            }
+            if (args != nullptr && eff == 4)
+                *reinterpret_cast<s32*>(args + 0xC) = 8;
+            u64 r = Orig(model, args, heap);
+            if (args != nullptr)
+                *reinterpret_cast<s32*>(args + 0xC) = saved;
+            return r;
+        }
+    };
+
+    /* layers58: the per-view block of a model unit is sized (6DB638) and filled (6DB72C) from its view count (+0xE0 for this class): 4 -> 8 before both. */
+    HOOK_DEFINE_TRAMPOLINE(ModelViewBlockHook) {
+        static u64 Callback(u8* unit, void* heap) {
+            uintptr_t vt = *reinterpret_cast<uintptr_t*>(unit);
+            if (*reinterpret_cast<uintptr_t*>(vt + 0x1F8) - Base() == 0x6A02D4 && unit[0xE0] == 4)
+                unit[0xE0] = 8;
+            return Orig(unit, heap);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -993,6 +1071,7 @@ namespace {
             return;
         }
         LOG("all %zu code sites match v23", sizeof(game::AllSites) / sizeof(game::AllSites[0]));
+        LOG("main loaded at %p", reinterpret_cast<void*>(Base()));
         picks::LogAll();
         {
             u64 t;
@@ -1045,6 +1124,18 @@ namespace {
             TriggerSlotProbe::InstallAtOffset(game::TriggerSlot.offset);
             CellDecideProbe::InstallAtOffset(game::CellDecide.offset);
         }
+        if (f.layers58)
+            RenderMakeLayers::InstallAtOffset(game::RenderMakeLayers.offset);
+        if (f.layers58) {
+            RenderBindScene::InstallAtOffset(game::RenderBindScene.offset);
+            SceneInitHook::InstallAtOffset(game::SceneInit.offset);
+            ModelCreateHook::InstallAtOffset(game::ModelCreate.offset);
+            ModelViewBlockHook::InstallAtOffset(game::ModelViewBlock.offset);
+            if (f.selprobe)
+                ModelViewAllocProbe::InstallAtOffset(game::ModelViewAlloc.offset);
+        }
+        if (f.sel8)
+            SceneCloseHook::InstallAtOffset(game::SceneClose.offset);
         if (f.dual8) {
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);

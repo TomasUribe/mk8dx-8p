@@ -1,4 +1,5 @@
 #include "hud.hpp"
+#include "selscreen.hpp"
 
 #include <cstring>
 
@@ -169,6 +170,8 @@ namespace mk8p::hud {
     void AfterUiSetup(u8* scene) {
         if (!On() || scene == nullptr)
             return;
+        if (config::Get().sel8)
+            selscreen::ForgetPages();   /* the select screen copies' ids (and the menu's pages with them) are gone */
         u8* reg = Fn<u8* (*)()>(game::UiPageRegistry)();
         u8* mgr = Manager();
         if (reg == nullptr || mgr == nullptr)

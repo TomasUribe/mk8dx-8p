@@ -12,6 +12,10 @@
 namespace mk8p::share {
     /* Once per shown frame (SystemTask::invokeDrawTV). */
     void OnDrawTV();
+    /* layers58: after the render layer manager made its layers (3CA44C): four more 3D layers for players 5-8. */
+    void CreateExtraLayers(u8* re);
+    bool LayersMode();
+    void BindExtraLayers(u8* scene);
     u32 ShownFrames();
 
     /* Is render slot / view entry `v` (0-3) shared with player v+5 in this race? */

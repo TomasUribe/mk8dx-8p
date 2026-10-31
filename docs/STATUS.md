@@ -1,5 +1,25 @@
 # Status log (newest first)
 
+## 2026-10-31 (night, no hardware): `layers58` experiment: eight real 3D views instead of time sharing (not working yet, off by default)
+
+Goal: players 5-8 drawn every frame like 1-4 (no time sharing). What was built (`layers58`, share.cpp / main.cpp, emulator only):
+- Four extra gsys `Layer3D` (ids 14-17 of the 32-entry layer table; the game uses 0-13) made at boot right after the game's (hook on `3CA44C`; ctor `68D0E4`,
+  register `667A94(gsys, layer, id, name, renderer 0, heap)`), placed per frame on players 5-8's cells with their own camera (copy of the view's output camera with kart
+  v+4's eye / target / up, C9568's fields) and view block. They enter the renderer's per-frame layer list (`666E54` -> `683808`).
+- A 3D layer only draws what its model scene gives it: the scene binds layers to *views* (`68D4F4` -> `6AB220`, scene +0xF0 views of 0x3E0). The race scene has 4.
+  Hook on the scene init `6A8FEC` (args[0] = view count) makes it 8 and the extra layers bind to views 4-7.
+- Every model then needs 8 per-view slots: model create `69BB0C` takes its count from args +0xC (or the resource default) into +0x15A and the embedded g3d model
+  (+0xC8, count byte +0xE0); hooked to 8. Scene-level units made by `722110` (from the scene init) keep 4 (+0xE0) and `6E131C` (per-model view calc) then crashes on
+  views 4-7; forcing them to 8 at `6DB638` makes boot hang in the model create loop (`69C51C`, found with Eden's GDB stub + devkitPro gdb, see below).
+- Status: not working. Big open questions: where those units get 4, how many other per-view arrays exist, and memory: every model's per-view data doubles, which
+  probably does not fit the Switch 1's heaps. GPU: hardware already draws 3-4 player split at 30 fps; 8 real views would be ~15 new pictures per player per second,
+  about what well-aligned time sharing gives. So for the console, time sharing (views58) stays the practical path.
+- Debug method that worked: Eden `use_gdbstub=true` *and* `use_gdbstub\default=false` (edit with Eden closed, it rewrites the file on exit), devkitPro image's
+  `aarch64-none-elf-gdb` with `--network host`, a command file that interrupts after N s and walks every thread's x29 chain (no symbols); the mod logs `main loaded at`
+  to translate addresses.
+- Also fixed tonight: dual8's select page copies kept page ids the race needs (hud58 found no free id): `selscreen::ForgetPages()` frees them when the race UI is set up.
+  And a crash: grid dividers ran in the menu (`s_Placed`).
+
 ## 2026-10-31 (no hardware): dual8 back / re-entry fixed; podiums and reel highlight analysed (not built)
 
 - Fixed: B's panels page copy is in the scene's active list, so its back-button part (owner = B's flow, 437358 -> Page::transition(owner, +0x220)) caught players 1-4's B
