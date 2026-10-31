@@ -11,6 +11,11 @@
   setup `3989C0` (also used by races). Podiums for 5-8 need: (1) the menu scene built with 8 karts (the racer count the menu passes; racer configs 4-7 from B's
   picks), (2) the four menu views (layout 3, rects 8-11) time-shared between kart v and v+4 every frame like race views, with the podium rect moved to rows 3-4 on
   v+4's frames and each kart's per-view visibility switched. Until then players 5-8 show their character's picture where the podium is.
+- Step (1) works in Eden (`podium58`, off by default): `KartDirector::init` (13D778) builds from `86F7BC()->+0x180`; the menu's director is re-inited with 4
+  after each title demo (12), and podium58 raises that to 8. Two blockers fixed: each kart's heap (16E3DC: a parent of n*3 MB + 32 KB, n heaps of 3 MB, from the
+  scene heap, which only fits 4) is halved while the count is raised (`sead::ExpHeap::create` 605128, by caller 16E564 / 16E5D0), and `Kart::playerInfo`
+  (89FC4C, kart k -> local player k, null for k >= 4) maps karts 5-8 to players 1-4. Log: "has 8 karts", game keeps running. Not yet checked on screen: where
+  karts 5-8 stand, whether 1.5 MB per kart holds every character/kart combination, and steps (2)-(3).
 
 ## 2026-10-31 (no hardware): 30 pictures per player in the emulator (`play-dual8-60`: halves switch every frame)
 
