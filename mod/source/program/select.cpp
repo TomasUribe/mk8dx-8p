@@ -254,5 +254,16 @@ namespace mk8p::sel {
         return id;
     }
 
+    void SetExtraPick(s32 s, u32 body, u32 tire, u32 glider, u32 chara) {
+        if (s < 0 || s >= 4)
+            return;
+        s_Picks[s][0] = body;
+        s_Picks[s][1] = tire;
+        s_Picks[s][2] = glider;
+        s_Picks[s][3] = chara;
+        s_Have[s] = chara < 100;
+        LOG("dual8: player %d picked character %u, body %u, tire %u, glider %u", 5 + s, chara, body, tire, glider);
+    }
+
     const u32* ExtraPick(s32 s) { return (s >= 0 && s < 4 && s_Have[s]) ? s_Picks[s] : nullptr; }
 }

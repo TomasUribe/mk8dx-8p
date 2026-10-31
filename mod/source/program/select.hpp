@@ -45,4 +45,6 @@ namespace mk8p::sel {
 
     /* Round 2's picks for extra player s (0..3): {body, tire, glider, character}, or nullptr. */
     const u32* ExtraPick(s32 s);
+    /* dual8: players 5-8's picks from the single select screen */
+    void SetExtraPick(s32 s, u32 body, u32 tire, u32 glider, u32 chara);
 }

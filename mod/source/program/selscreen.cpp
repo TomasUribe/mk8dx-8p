@@ -510,6 +510,9 @@ namespace mk8p::selscreen {
         } else {
             LOG("dual8: all players' karts decided: on to the rules / course");
             s_Phase = 2;
+            /* players 5-8's picks: B's copy of the local Player objects' pick fields (+0x20C: flag, body +4, tire +8, glider +0xC, character +0x10) */
+            for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++)
+                sel::SetExtraPick(k, At<u32>(s_BPlayer[k], 4), At<u32>(s_BPlayer[k], 8), At<u32>(s_BPlayer[k], 0xC), At<u32>(s_BPlayer[k], 0x10));
         }
         return false;
     }
@@ -831,7 +834,6 @@ namespace mk8p::selscreen {
             At<s32>(b, 0x460 + 8 * k) = At<s32>(a, 0x460 + 8 * k);
             At<s32>(b, 0x464 + 8 * k) = 0;
         }
-        Fn<void (*)(u8*, s32)>(game::PageHide)(s_BPages[KCursor], -4);
         Fn<void (*)(u8*, s32)>(game::PageShow)(b, 3);
         Fn<void (*)(u8*, s32)>(game::PageShow)(s_BPages[KPCursor], 3);
         At<s32>(s_BPages[KPCursor], 0x120) = At<s32>(s_ASaved[KPCursor], 0x120);
