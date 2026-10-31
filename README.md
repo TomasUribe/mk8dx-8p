@@ -77,6 +77,8 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `vmirror58` | ... or by a copy of player 1's pad |
 | `randpicks58` | players 5–8 get random characters (distinct, no Mii) and kart parts every race; `p5=`..`p8=` fields win |
 | `hud58` | `views58`: players 5-8 get a race HUD in their half (an extra RaceView page per shared quarter) |
+| `sel8` | the select screens in the Switch 2 arrangement: four rows of half-size player panels per side around the character grid |
+| `dual8` | with `sel8`: players 5-8 pick on the same screens at the same time as players 1-4 (a second instance of the select pages, pads 5-8, Switch 2 colours red / blue / purple / orange); `configs/play-dual8.txt` |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 
 ## Picks for players 5-8

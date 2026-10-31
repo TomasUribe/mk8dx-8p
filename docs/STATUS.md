@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-10-30 (late night, no hardware): dual8 end to end: 8 players pick on one screen and race with their picks
+
+Emulator, `configs/emu-dual8.txt` (= `play-dual8.txt` + selprobe), 5, 6 and 8 players:
+- Character screen (above) and kart-parts screen for players 5-8 at the same time as 1-4. Parts: B's copies of page 49 (parts flow) and 14 (parts cursor) start when A's
+  parts flow runs (`StartPartsB`): the flow's setup, A's current state handler (+0x140 object = the flow, +0x148 fn 8BB7D8) on B, reels filled by `4C0490(flow, 0)` in B's
+  context (the four local Player objects' pick fields +0x20C..+0x21F are swapped in and out with B's like the race-settings pick arrays), B's parts flow gets the page
+  calc (8BC504) each frame (the reels animate there), its own grid activated (8AFDD0) and placed (8B01EC) with the slot focus.
+- Players 5-8 press A three times (body / tire / glider): "Ready!" banners; A's "all decided" (4C2820 -> transition) waits for them. Their picks go to racers 5-8
+  (`sel::SetExtraPick`, log `racer 5 (player 6, setAndLoad): the select screen's picks`).
+- Colours: rows / strips / frames of players 5-8 re-hued to their Switch 2 colours every frame (`TintGroups58`), banners exact (`ColourBanners58`), cursors.
+- 5 / 6 / 7 players: B's unused rows and cursors hidden.
+- Remaining differences to Switch 2: no 3D podium for players 5-8; players 5-8 have no highlight box on the kart reels; the parts screen shows the empty character board
+  behind the strips (the Switch 2 one hides it); B / back for players 5-8 not handled; selection sounds for players 5-8 not checked.
+
 ## 2026-10-30 (night, no hardware): dual8 character screen works for 8 players at once in the emulator
 
 `configs/dual8-test.txt` (sel8 + dual8), Eden, 8 players, everyone on one screen:

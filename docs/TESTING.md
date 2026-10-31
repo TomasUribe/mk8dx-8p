@@ -16,6 +16,20 @@ After any run: `python3 -I tools/analyze_run.py hardware-runs/<run folder> [capt
 (log: version, flags, load hang detection, hud58 / grid58 / load guard lines; capture: per-cell update rates and
 frozen stretches). For a stock 4-player capture add `4`. See PROTOTYPE.md.
 
+## Run 24 (dual8): all 8 players pick on one screen (the Switch 2 select screens)
+
+`scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8.txt "/media/$USER/SWITCH SD"`. Verified in the Eden emulator for 5, 6 and 8 players
+(STATUS.md 2026-10-30); console untested. Fallback: `configs/play.txt` (two select rounds, also emulator-verified).
+
+1. Connect 5-8 controllers. Multiplayer -> 5-8 players -> VS Race (the system controller screen as usual).
+2. Character screen: players 1-4 are the top two rows, players 5-8 the bottom two (red, blue, purple, orange). Every player moves their own cursor and
+   presses A. Note: does every controller move only its own cursor? Does player 5-8's A lock their pick? What does B do for players 5-8?
+3. Kart parts: same; players 5-8's strips in the lower rows, "Ready!" when done. Then rules / course / race as usual.
+4. In the race: do players 5-8 have the character and kart they picked?
+5. Bring back `sd:/mk8dx-8p/log.txt` whatever happens (lines `dual8:`).
+
+Known gaps: no 3D kart podium for players 5-8 (the four podiums belong to players 1-4); no highlight box on players 5-8's kart reels; B on pads 5-8 untested.
+
 ## Run 22 (0.9.11): the next run (a working-prototype attempt plus probes)
 
 `scripts/deploy-sd.sh --config configs/run22.txt "/media/$USER/SWITCH SD"`. (`configs/run22.txt` = `run21.txt` +

@@ -3,7 +3,8 @@
 **Test this on the console now:** `scripts/build.sh && scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"`, play offline, pick 5-8 players in Multiplayer -> VS Race. Players 1-4
 pick, then pads 5-8 pick in a second round of the same screens (`sel58`), then the Switch 2 grid race (3 x 2 for 5-6 players, 4 x 2 for 7-8) with a HUD per cell and `vpad58` driving players
 without a pad. Verified end to end in the Eden emulator for 5, 6 and 8 players (STATUS.md, 2026-10-30). If a race load hangs the load guard drops features by itself; bring `sd:/mk8dx-8p/log.txt` back.
-The single 8-panel select screen (`sel8` + `dual8`, STATUS.md) is experimental and not in play.txt.
+**Switch 2 style select screens:** `configs/play-dual8.txt` (`sel8` + `dual8`): all 8 players pick character and kart on one screen at the same time, players 5-8 in the
+lower rows with their own cursors and Switch 2 colours. Emulator-verified for 5, 6 and 8 players; console untested (TESTING.md run 24).
 
 ---
 
