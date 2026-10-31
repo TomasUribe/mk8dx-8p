@@ -1,5 +1,16 @@
 # Status log (newest first)
 
+## 2026-10-31 (morning, no hardware): dual8 for the console: all 8 HUDs, faster shared views, podium stand-in
+
+Emulator, 8 players, `configs/play-dual8.txt` end to end (one select screen, race):
+- Every cell has its own HUD now (position 5th-8th etc.): the select-screen copies' page ids are freed when the race UI is set up, so hud58 finds free ids (before
+  this the dual8 build lost players 5-8's HUD).
+- Race picture rate (tools/flicker.py, 8 players, all karts driving): `play-dual8` (block=3) ~10 new pictures per player per second in every cell, no wrong / flashed
+  pictures; `play-dual8-smooth` (block=2 hide=1) ~15 per player, no wrong pictures. 15 is the time-sharing ceiling at the 4-view 30 fps the game renders.
+- Character screen: players 5-8 get the face of the character under their cursor, large, where players 1-4 have their 3D podiums (texture of the grid icon put on a
+  spare icon picture of B's panel page, placed beside the banner). Not a 3D kart.
+- `layers58` (eight real 3D views) stays an experiment: see the entry below.
+
 ## 2026-10-31 (night, no hardware): `layers58` experiment: eight real 3D views instead of time sharing (not working yet, off by default)
 
 Goal: players 5-8 drawn every frame like 1-4 (no time sharing). What was built (`layers58`, share.cpp / main.cpp, emulator only):
