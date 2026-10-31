@@ -554,15 +554,57 @@ namespace mk8p::selscreen {
      * The select flows' "everyone decided" transition (character 4BA77C / parts 4C2820: Page::transition(flow, flow + 0x1D0)). B's are blocked; A's wait until B's players
      * decided too (they are retried every frame while A's slots stay decided).
      */
+    void EnterB();
+    void ExitB();
+
+    /* Players 1-4 left the kart-parts screen with B (the game goes back to the character screen for everyone): players 5-8 go back too, un-confirmed. */
+    static void BackToCharaB() {
+        u8* bf = s_BPages[KChara];
+        u8* grid = At<u8*>(bf, 0x1B0);
+        for (s32 k = 0; k < 4; k++) {
+            if (At<s32>(bf, 0x904 + 8 * k) == 7) {
+                Fn<void (*)(u8*, u32)>(game::CellUndecide)(bf, k);
+                At<s32>(bf, 0x904 + 8 * k) = 3;
+                At<u32>(bf, 0x1A8) |= 1u << k;
+            }
+            if (grid != nullptr && (At<u32>(grid, 0x28 + 0x20 * k) | 1) == 7)
+                At<u32>(grid, 0x28 + 0x20 * k) = 4;
+        }
+        u8* bp = s_BPages[KParts];
+        At<u8>(bp, 0x158) = 0;
+        Fn<void (*)(u8*, s32)>(game::PageHide)(bp, -4);
+        Fn<void (*)(u8*, s32)>(game::PageHide)(s_BPages[KPCursor], -4);
+        s_Phase = 0;
+        s_PartsStarted = false;
+        /* the character screen's setup again for B (panels back in character mode, cursors placed), in B's context, then running with everyone un-confirmed */
+        EnterB();
+        Fn<void (*)(u8*)>(game::SelSetup)(bf);
+        At<s32>(bf, 0x120) = 4;
+        for (s32 k = 0; k < 4; k++) {
+            At<s32>(bf, 0x904 + 8 * k) = 3;
+            At<u32>(bf, 0x1A8) |= 1u << k;
+        }
+        if (u8* g = At<u8*>(bf, 0x1B0))
+            Fn<void (*)(u8*)>(game::GridActivateAll)(g);
+        ExitB();
+        LOG("dual8: back to the character screen: players 5-8 un-confirmed");
+    }
+
     bool HoldTransition(u8* self, u8* target, uintptr_t caller) {
-        if (!s_BReady || !config::Get().dual8 || target - self != 0x1D0)
+        if (!s_BReady || !config::Get().dual8)
+            return false;
+        for (s32 k = 0; k < BCount; k++)
+            if (self == s_BPages[k]) {   /* B's pages never move the menu (back, decide-all, dialogs): A's flow does */
+                static u32 n = 0;
+                if (n++ % 300 == 0)
+                    LOG("dual8: transition of B's page %u blocked (target +%lx, from main+%lx)", BIds[k], static_cast<unsigned long>(target - self), static_cast<unsigned long>(caller));
+                return true;
+            }
+        if (self == s_ASaved[KParts] && s_Phase == 1 && target - self == 0x1F8)
+            BackToCharaB();
+        if (target - self != 0x1D0)
             return false;
         bool chara = caller >= 0x4BA77C && caller < 0x4BAB14;
-        if (self == s_BPages[KChara] || self == s_BPages[KParts]) {
-            static u32 n = 0;
-            if (n++ % 600 == 0) LOG("dual8: B's 'all decided' transition blocked (%s)", self == s_BPages[KParts] ? "parts" : "character");
-            return true;
-        }
         bool aChara = chara && self == s_ASaved[KChara];
         bool aParts = self == s_ASaved[KParts] && s_Phase == 1;
         if (!aChara && !aParts)
@@ -891,7 +933,7 @@ namespace mk8p::selscreen {
         u8* a = s_ASaved[KParts];
         u8* b = s_BPages[KParts];
         u8* mgr = Manager();
-        if (a == nullptr || b == nullptr || mgr == nullptr || At<s32>(a, 0x120) < 4)
+        if (a == nullptr || b == nullptr || mgr == nullptr || At<s32>(a, 0x120) != 4)   /* 4 = choosing (8 is the screen's way in / out) */
             return;
         s_PartsStarted = true;
         auto setup = *reinterpret_cast<void (**)(u8*)>(*reinterpret_cast<uintptr_t*>(b) + 0x258);
@@ -1013,6 +1055,15 @@ namespace mk8p::selscreen {
                 DecideB(page);
             if (k == KParts && page != nullptr && config::Get().selprobe) {
                 static u32 dn = 0;
+                if (dn == 399) {
+                    u8* ac = s_ASaved[KPCursor];
+                    u8* bc = s_BPages[KPCursor];
+                    LOG("dual8: parts cursor A %p st %d +158 %d tgt %p %p %p %p | B %p st %d +158 %d tgt %p %p %p %p", ac, At<s32>(ac, 0x120), ac[0x158], At<u8*>(ac, 0x238), At<u8*>(ac, 0x240),
+                        At<u8*>(ac, 0x248), At<u8*>(ac, 0x250), bc, At<s32>(bc, 0x120), bc[0x158], At<u8*>(bc, 0x238), At<u8*>(bc, 0x240), At<u8*>(bc, 0x248), At<u8*>(bc, 0x250));
+                    for (s32 w = 0x1C0; w < 0x280; w += 0x10)
+                        LOG("dual8:  pc+%03x A %08x %08x %08x %08x | B %08x %08x %08x %08x", w, At<u32>(ac, w), At<u32>(ac, w + 4), At<u32>(ac, w + 8), At<u32>(ac, w + 12), At<u32>(bc, w),
+                            At<u32>(bc, w + 4), At<u32>(bc, w + 8), At<u32>(bc, w + 12));
+                }
                 if (++dn == 400) {   /* a few seconds in: every word that differs between A's and B's parts flow (pointers into the heap skipped) */
                     u8* a = s_ASaved[KParts];
                     for (s32 w = 0x100; w < 0x4A0; w += 4) {
@@ -1257,5 +1308,22 @@ namespace mk8p::selscreen {
         }
         if (re != nullptr && At<s32>(re, game::ReLayout) == 3)
             PlacePodiums(re, round2 ? 2 : 0);
+        if (re != nullptr && config::Get().selprobe) {
+            static u32 pf = 0;
+            if (++pf == 500) {
+                for (s32 v = 0; v < 4; v++) {
+                    u8* slot = re + game::ReSlots + v * game::ReSlotSize;
+                    LOG("podium slot %d: %08x %08x %08x %08x %08x %08x %08x %08x", v, At<u32>(slot, 0), At<u32>(slot, 4), At<u32>(slot, 8), At<u32>(slot, 12), At<u32>(slot, 16), At<u32>(slot, 20),
+                        At<u32>(slot, 24), At<u32>(slot, 28));
+                }
+                for (s32 e = 0; e < 8; e++) {
+                    u8* cam = At<u8*>(re, 0x958 + 8 * e);
+                    if (cam == nullptr) { LOG("podium re+%x: null", 0x958 + 8 * e); continue; }
+                    LOG("podium re+%x: %p vt main+%lx", 0x958 + 8 * e, cam, *reinterpret_cast<uintptr_t*>(cam) - Base());
+                    for (s32 w = 0; w < 0x80; w += 0x10)
+                        LOG("podium   +%02x %08x %08x %08x %08x", w, At<u32>(cam, w), At<u32>(cam, w + 4), At<u32>(cam, w + 8), At<u32>(cam, w + 12));
+                }
+            }
+        }
     }
 }
