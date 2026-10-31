@@ -24,6 +24,16 @@
   visible in its view: giving karts 5-8 slot k-4 (tried, removed) made the cameras zoom out to show both karts. So podiums 5-8 need the four view rects regrouped
   (two podiums per view, e.g. P1+P3, P2+P4, P5+P7, P6+P8), the framing replaced for those views and the karts placed side by side. Not built.
 - Not checked: whether 1.5 MB per kart holds every character/kart/glider combination (only the default Mario was tried).
+- **Correction (same night): the podiums are not the director's karts.** Hiding director kart 0 in every view leaves P1's podium on screen, and moving director
+  kart 2 (placement `16D82C(height, kart, &pose)`, pose = `17343C(unit)`, 3 columns + translation, stays put) does not move P3's podium. The podium models
+  belong to the menu UI object `398898()+0x270` (one of 12 small scene objects made in 3A8EB8) with 4 inline per-player entries 0x138 apart at +0x568 (models
+  at +0x570, sub index +0x630; character change `430E24` -> `42CF6C`). The director's karts only steer the view cameras: making any director kart visible in
+  a view (`16D07C` path) re-targets the menu cameras to that kart (eye behind it, e.g. at the -120 parking spot), which is the "zoom out" seen before.
+  So `podium58`'s 8-kart director gives no podiums. Real podiums for 5-8 need a second presenter (4 more entries with their own character models, inside
+  the menu's memory) plus the regrouped views; not started. Camera facts for that step: the 4 podium cameras (`re+0x958..`, sead LookAtCamera vt 12AFD40,
+  pos +0x38, at +0x44, up +0x50) are one static shot, eye (0, 20, -79) at (0, -2.1, 69.4); each layer's view block (layer+0x70) is a sead perspective
+  projection with an off-axis offset: near 1, far 100000, fovy 0.977 (tan 0.532), aspect 2.0 at +0xB0, offset (0.22, 0.062) at +0xB4; podium rects are
+  320 x 160 (rect units, y up), rows 160 apart. Probe: `selprobe` dumps slots, layer rects, view block and camera on the character screen.
 
 ## 2026-10-31 (no hardware): 30 pictures per player in the emulator (`play-dual8-60`: halves switch every frame)
 

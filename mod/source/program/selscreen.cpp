@@ -1615,13 +1615,22 @@ namespace mk8p::selscreen {
                     u8* slot = re + game::ReSlots + v * game::ReSlotSize;
                     LOG("podium slot %d: %08x %08x %08x %08x %08x %08x %08x %08x", v, At<u32>(slot, 0), At<u32>(slot, 4), At<u32>(slot, 8), At<u32>(slot, 12), At<u32>(slot, 16), At<u32>(slot, 20),
                         At<u32>(slot, 24), At<u32>(slot, 28));
+                    s32 li = At<s32>(slot, 4);
+                    u8* l3 = li >= 0 && li < At<s32>(re, game::ReLayers3D) ? At<u8**>(re, game::ReLayers3D + 8)[li] : nullptr;
+                    if (l3 != nullptr)
+                        LOG("podium slot %d: layer %p rect %.1f %.1f %.1f %.1f", v, l3, At<f32>(l3, 0x30), At<f32>(l3, 0x34), At<f32>(l3, 0x38), At<f32>(l3, 0x3C));
+                    u8* vb = l3 && v == 0 ? At<u8*>(l3, game::LayerViewBlock) : nullptr;
+                    for (s32 w = 0; vb != nullptr && w < 0xE0; w += 0x10)
+                        LOG("podium vb +%02x %08x %08x %08x %08x  %.3f %.3f %.3f %.3f", w, At<u32>(vb, w), At<u32>(vb, w + 4), At<u32>(vb, w + 8), At<u32>(vb, w + 12),
+                            At<f32>(vb, w), At<f32>(vb, w + 4), At<f32>(vb, w + 8), At<f32>(vb, w + 12));
                 }
-                for (s32 e = 0; e < 8; e++) {
+                for (s32 e = 0; e < 1; e++) {
                     u8* cam = At<u8*>(re, 0x958 + 8 * e);
                     if (cam == nullptr) { LOG("podium re+%x: null", 0x958 + 8 * e); continue; }
                     LOG("podium re+%x: %p vt main+%lx", 0x958 + 8 * e, cam, *reinterpret_cast<uintptr_t*>(cam) - Base());
                     for (s32 w = 0; w < 0x80; w += 0x10)
-                        LOG("podium   +%02x %08x %08x %08x %08x", w, At<u32>(cam, w), At<u32>(cam, w + 4), At<u32>(cam, w + 8), At<u32>(cam, w + 12));
+                        LOG("podium   +%02x %08x %08x %08x %08x  %.3f %.3f %.3f %.3f", w, At<u32>(cam, w), At<u32>(cam, w + 4), At<u32>(cam, w + 8), At<u32>(cam, w + 12),
+                            At<f32>(cam, w), At<f32>(cam, w + 4), At<f32>(cam, w + 8), At<f32>(cam, w + 12));
                 }
             }
         }
