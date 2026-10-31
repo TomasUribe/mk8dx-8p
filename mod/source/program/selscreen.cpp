@@ -386,6 +386,97 @@ namespace mk8p::selscreen {
         }
     }
 
+
+    /*
+     * Players 5-8's podium stand-in: the Switch 1 menu draws four 3D podiums (players 1-4). For players 5-8 the per-player CameraPlay frame of B's panels
+     * (L_CameraPlay_0k, where the camera picture would replace the podium) shows the face of the character under the player's cursor: its P_Base_00 picture
+     * takes texture map 0 (material +0x50 / +0x58; material = pane +0xE0) of that grid cell's icon (P_Chara_00 of the cell's part in B's grid).
+     */
+    /* World position of a pane: translate + parent's world (scale multiplies): enough for the panel tree (no rotations). */
+    static void PaneWorld(u8* p, f32& x, f32& y, f32& s) {
+        x = 0; y = 0; s = 1;
+        u8* chain[16];
+        s32 n = 0;
+        for (u8* q = p; q != nullptr && n < 16; q = At<u8*>(q, 0x18))
+            chain[n++] = q;
+        for (s32 i = n - 1; i >= 0; i--) {
+            u8* q = chain[i];
+            x += s * At<f32>(q, game::PaneTranslate);
+            y += s * At<f32>(q, game::PaneTranslate + 4);
+            s *= At<f32>(q, 0x48);
+        }
+    }
+
+    static void FacePodiums58(u8* panels, u8* grid, bool on) {
+        u8* root = RootPane(panels);
+        if (root == nullptr || grid == nullptr)
+            return;
+        s32 need = config::g_RequestedPlayers - 4;
+        for (s32 k = 0; k < 4; k++) {
+            char nm[16];
+            std::snprintf(nm, sizeof(nm), "L_Chara_%02d", 44 + k);
+            s32 nth = 0;
+            u8* carrierPart = FindDeep(root, nm, nth);
+            s32 n2 = 0;
+            u8* onoff = carrierPart != nullptr ? FindDeep(carrierPart, "N_Btn_OnOff", n2) : nullptr;
+            s32 n3 = 0;
+            u8* pic = onoff != nullptr ? FindDeep(onoff, "P_Chara_00", n3) : nullptr;
+            if (pic == nullptr)
+                continue;
+            if (!on || k >= need) {
+                onoff[game::PaneFlags] &= ~1;
+                continue;
+            }
+            /* the character under player 5+k's cursor: its grid icon's texture */
+            u32 cell = At<u32>(grid, 0x30 + 0x20 * k);
+            if (cell >= At<u32>(grid, 0x10))
+                continue;
+            u8* cellObj = At<u8**>(grid, 0x18)[cell];
+            u8* part = cellObj != nullptr ? At<u8*>(cellObj, 0x10) : nullptr;
+            u8* proot = part != nullptr ? At<u8*>(part, 0x18) : nullptr;
+            s32 n4 = 0;
+            u8* face = proot != nullptr ? FindDeep(proot, "P_Chara_00", n4) : nullptr;
+            if (face == nullptr)
+                continue;
+            u8* fm = At<u8*>(face, 0xE0);
+            u8* pm = At<u8*>(pic, 0xE0);
+            if (fm == nullptr || pm == nullptr)
+                continue;
+            At<u64>(pm, 0x50) = At<u64>(fm, 0x50);
+            At<u64>(pm, 0x58) = At<u64>(fm, 0x58);
+            /* visible chain down to the picture, its siblings hidden */
+            onoff[game::PaneFlags] |= 1;
+            for (const char* nmv : { "N_Btn_00", "N_TktOnOff_00" }) {
+                s32 n5 = 0;
+                if (u8* q = FindDeep(onoff, nmv, n5)) q[game::PaneFlags] |= 1;
+            }
+            s32 n6 = 0;
+            if (u8* dlc = FindDeep(onoff, "P_DlcNewIcon_00", n6)) dlc[game::PaneFlags] &= ~1;
+            pic[game::PaneFlags] |= 1;
+            /* where: above player 5+k's banner, like a podium (rows 3-4: B's N_Player_0k group, column side) */
+            char gn[16];
+            std::snprintf(gn, sizeof(gn), "N_Player_%02d", k);
+            s32 n7 = 0;
+            u8* group = FindDeep(root, gn, n7);
+            if (group == nullptr)
+                continue;
+            f32 gx, gy, gs;
+            PaneWorld(group, gx, gy, gs);
+            f32 tx = gx + ((k % 2 == 0) ? -70.0f : 70.0f), ty = gy + 25.0f;   /* layout units: where the 3D podiums of rows 1-2 sit relative to their banners */
+            /* the picture's parent world transform, then the local translate that lands it on (tx, ty) at a podium-like size */
+            u8* parent = At<u8*>(pic, 0x18);
+            f32 px, py, ps;
+            PaneWorld(parent, px, py, ps);
+            if (ps <= 0.0f)
+                continue;
+            At<f32>(pic, game::PaneTranslate) = (tx - px) / ps;
+            At<f32>(pic, game::PaneTranslate + 4) = (ty - py) / ps;
+            f32 want = 0.78f / ps;   /* about a podium's size */
+            At<f32>(pic, 0x48) = want;
+            At<f32>(pic, 0x4C) = want;
+        }
+    }
+
     /*
      * The Switch 2 arrangement (TARGET-LAYOUT.md "Menus"): one character grid in the centre, four rows of half-size player panels on
      * each side, left P1 P3 P5 P7, right P2 P4 P6 P8. Page 22's panels are groups N_Player_00..03 (P1 top left, P2 top right, P3 bottom
@@ -1336,6 +1427,37 @@ namespace mk8p::selscreen {
                 /* B's cursor page draws only from the active list (like the panels copy); UpdateB skips it to avoid a double tick */
                 s32 ck = static_cast<s32>(s_BSpare[KCursor]);
                 Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &ck, 1);
+                if (config::Get().showb) {   /* probe: two grid icons' P_Chara_00 picture panes and their materials */
+                    for (s32 nth : { 0, 1 }) {
+                        s32 n2 = nth;
+                        u8* p = FindDeep(RootPane(s_Orig), "P_Chara_00", n2);
+                        if (p == nullptr) continue;
+                        LOG("picture %d %p vt main+%lx", nth, p, *reinterpret_cast<uintptr_t*>(p) - Base());
+                        for (s32 w = 0xD0; w < 0x140; w += 0x10)
+                            LOG("  pic+%03x %016lx %016lx", w, At<u64>(p, w), At<u64>(p, w + 8));
+                        u8* mat = At<u8*>(p, 0xE0);
+                        for (s32 w = 0; w < 0x100; w += 0x10)
+                            LOG("  mat+%02x %016lx %016lx", w, At<u64>(mat, w), At<u64>(mat, w + 8));
+                        for (s32 off = 0xF8; off <= 0x100 && false; off += 8) {
+                            u8* m = At<u8*>(p, off);
+                            if (m == nullptr || (reinterpret_cast<uintptr_t>(m) >> 32) != 0x21) continue;
+                            LOG("  [+%x] -> %p", off, m);
+                            for (s32 w = 0; w < 0x80; w += 0x10)
+                                LOG("    +%02x %016lx %016lx", w, At<u64>(m, w), At<u64>(m, w + 8));
+                        }
+                        (void)mat;
+                    }
+                }
+                if (false) {   /* probe: what a CharaList window (mn_L_CharaWin_00) looks like */
+                    s32 lk = static_cast<s32>(s_BSpare[1]);
+                    Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &lk, 1);
+                    u8* part = At<u8*>(s_BPages[1], 0x1D0);
+                    LOG("dual8: CharaList copy %p layout part %p", s_BPages[1], part);
+                    if (part != nullptr) {
+                        u8* lay = At<u8*>(part + 0x30, 0x10);
+                        if (lay != nullptr) DumpTree(At<u8*>(lay, 0x18));
+                    }
+                }
                 LOG("dual8: B's cursor page %u activated", s_BSpare[KCursor]);
             }
         }
@@ -1368,6 +1490,8 @@ namespace mk8p::selscreen {
         if (config::Get().dual8) {
             ColourBanners58(s_Copy);
             TintGroups58(s_Copy);
+            if (s_BReady && s_BPages[KChara] != nullptr)
+                FacePodiums58(s_Copy, At<u8*>(s_BPages[KChara], 0x1B0), s_Phase <= 1);
             if (s_BReady)
                 ColourCursors58(s_BPages[KCursor]);
         }
