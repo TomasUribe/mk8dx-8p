@@ -229,8 +229,12 @@ namespace mk8p::sel {
     void SetBContext(bool on) { s_BContext = on; }
 
     u32 PadId(u32 id) {
-        if (s_BContext)
+        if (s_BContext) {
+            static u32 reads = 0;
+            if (++reads % 2000 == 1)
+                LOG("dual8: pad read in B's context #%u: id %u -> %u (style of %u: %x)", reads, id, id + 4, id + 4, id < 4 ? nn::hid::GetNpadStyleSet(id + 4).bits : 0);
             return (id < 4 && nn::hid::GetNpadStyleSet(id + 4).bits != 0) ? id + 4 : id;
+        }
         if (s_Round != 1)
             return id;
         /* Round 2's character screen usually comes up without another controller check (emulator): start the remap a while

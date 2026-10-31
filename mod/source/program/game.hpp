@@ -257,6 +257,10 @@ namespace mk8p::game {
     constexpr Site PageTick             { "UiPage::tick",             0x8BC378, 0xF81D0FF5 };
     constexpr Site GridCursorOn         { "Grid::cursorOn",           0x8AF3F4, 0xD10303FF };
     constexpr Site SlotReady            { "Select::slotReady",        0x14A858, 0xF81E0FF3 };
+    constexpr Site GridActivateAll      { "Grid::activateAll",        0x8AFDD0, 0xA9BE4FF4 };
+    constexpr Site SelSetup             { "SelectFlow::setup",        0x4B74A4, 0xD10783FF };
+    constexpr Site GridMoveDone         { "Grid::moveDone",           0x8AFF64, 0xB9401008 };
+    constexpr Site CursorPage           { "Ui::cursorPage",           0x8BF228, 0xF81E0FF3 };
     constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
     constexpr Site UiActivate           { "UiMgr::activatePage",      0x8BD18C, 0xD10103FF };
     constexpr Site RankPartInit         { "RankPart::init",           0x513914, 0xD100C3FF };
@@ -330,7 +334,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 

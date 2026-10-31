@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "select.hpp"
+#include "npad.hpp"
 #include "lib.hpp"
 
 namespace mk8p::selscreen {
@@ -35,8 +36,8 @@ namespace mk8p::selscreen {
         s32 s_ShowArg = 3;
 
         /* dual8: page ids whose copies make instance B: panels, the four CharaList pages, the select flow. */
-        constexpr u32 BIds[] = { 22, 41, 42, 43, 44, 46 };
-        constexpr s32 BCount = 6;
+        constexpr u32 BIds[] = { 22, 41, 42, 43, 44, 13, 46 };   /* panels, CharaList0..3, the shared cursor page, the select flow (must stay last) */
+        constexpr s32 BCount = 7;
         u8* s_BPages[BCount] = {};
         u32 s_BSpare[BCount] = {};
         u8* s_ASaved[BCount] = {};
@@ -113,6 +114,29 @@ namespace mk8p::selscreen {
         }
     }
 
+    static void DumpIcon(u8* p, s32 depth, s32& n) {
+        if (p == nullptr || depth > 6 || n > 80)
+            return;
+        n++;
+        const char* name = "?";
+        for (s32 off = 0x60; off < 0x100; off += 4) {
+            const char* s = reinterpret_cast<const char*>(p + off);
+            s32 k = 0;
+            while (k < 24 && s[k] >= 0x20 && s[k] < 0x7F) k++;
+            if (k >= 3 && s[k] == 0) { name = s; break; }
+        }
+        f32* t = reinterpret_cast<f32*>(p + game::PaneTranslate);
+        f32* sz = reinterpret_cast<f32*>(p + game::PaneSize);
+        LOG("icon %*s%s t(%d,%d) size(%d,%d) flags %02x", depth * 2, "", name, (s32)t[0], (s32)t[1], (s32)sz[0], (s32)sz[1], p[game::PaneFlags]);
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        s32 guard = 0;
+        while (node != nullptr && node != head && guard++ < 60) {
+            DumpIcon(node - 0x08, depth + 1, n);
+            node = At<u8*>(node, 0);
+        }
+    }
+
     static void DumpTree(u8* root) {
         s32 n = 0;
         LOG("sel8: pane tree of page 22 (root %p):", root);
@@ -141,7 +165,7 @@ namespace mk8p::selscreen {
 
     /* dual8: instance B's grid shows only its cursors: hide every character icon pane (names L_Chara_NN) under the page's layout. */
     static void HideIcons(u8* p, s32 depth, s32& n) {
-        if (p == nullptr || depth > 5 || n > 400)
+        if (p == nullptr || depth > 8 || n > 1500)
             return;
         n++;
         const char* name = "";
@@ -151,7 +175,10 @@ namespace mk8p::selscreen {
             while (k < 24 && s[k] >= 0x20 && s[k] < 0x7F) k++;
             if (k >= 3 && s[k] == 0) { name = s; break; }
         }
-        if (name[0] == 'L' && name[1] == '_' && name[2] == 'C' && name[3] == 'h' && name[4] == 'a' && name[5] == 'r' && name[6] == 'a' && name[7] == '_') {
+        if (!std::strncmp(name, "L_Chara_", 8))
+            p[game::PaneFlags] |= 1;   /* B's icon parts start hidden (the grid page shows them for A); their cursors need them visible */
+        /* instance B's icon parts keep only their cursor (N_Cursor_00): the sprite panes under them are hidden */
+        if (!config::Get().showb && (!std::strcmp(name, "B_Btn_00") || !std::strcmp(name, "N_Btn_OnOff") || !std::strncmp(name, "P_Base_", 7) || !std::strcmp(name, "P_Chara_00"))) {
             p[game::PaneFlags] &= ~1;
             return;
         }
@@ -361,6 +388,8 @@ namespace mk8p::selscreen {
         if (!s_BStarted && s_ASaved[BCount - 1] != nullptr && At<s32>(s_ASaved[BCount - 1], 0x120) >= 4 && At<s32>(s_BPages[BCount - 1], 0x120) == 1) {
             s_BStarted = true;
             u8* b = s_BPages[BCount - 1];
+            Fn<void (*)(u8*)>(game::SelSetup)(b);   /* the screen setup A ran when it was shown: grid navigator, cursor placement, picks */
+            LOG("dual8: B's setup ran (state %d)", At<s32>(b, 0x120));
             At<s32>(b, 0x120) = 4;
             for (s32 k = 0; k < 4; k++)
                 At<s32>(b, 0x904 + 8 * k) = 2;   /* joining: B's own calc finishes the join (SlotReady is answered true in B's context) */
@@ -371,6 +400,104 @@ namespace mk8p::selscreen {
         }
     }
 
+
+
+    /*
+     * dual8: B's cursors are moved here from pads 5-8 (the game's own input devices only feed pads 1-4): one step per press, repeating while held,
+     * through the grid's own cursor function with the game's direction bits (Up 0x20, Down 0x40, Left 0x80, Right 0x100; checked on A's calls).
+     */
+    static void DriveB() {
+        u8* b = s_BPages[BCount - 1];
+        u8* grid = At<u8*>(b, 0x1B0);
+        if (grid == nullptr || At<s32>(b, 0x120) != 4)
+            return;
+        static s32 held[4] = {};
+        {
+            static u32 frames = 0;
+            if (++frames == 240) {
+                u8* bc = Fn<u8* (*)()>(game::CursorPage)();
+                sel::SetBContext(false);
+                u8* ac = nullptr;
+                {
+                    /* A's: the table entry 14 is A's while B is not entered */
+                    u8** pages = At<u8**>(Manager(), 0x30);
+                    u8* saved = pages[13];
+                    pages[13] = s_ASaved[5];
+                    ac = Fn<u8* (*)()>(game::CursorPage)();
+                    pages[13] = saved;
+                }
+                sel::SetBContext(true);
+                LOG("dual8: cursor page B %p A %p", bc, ac);
+                for (s32 k = 0; k < 4 && bc && ac; k++)
+                    LOG("dual8: cursor obj %d: A %p B %p", k, At<u8*>(ac, 0x1D0 + 8 * k), At<u8*>(bc, 0x1D0 + 8 * k));
+            }
+        }
+        {
+            static bool once = false;
+            if (!once) {
+                once = true;
+                u8* ag = At<u8*>(s_ASaved[BCount - 1], 0x1B0);
+                for (u32 ci : { 0u, 1u, 9u, 38u }) {
+                    u8* ac = At<u8**>(ag, 0x18)[ci];
+                    u8* bc = At<u8**>(grid, 0x18)[ci];
+                    LOG("dual8: cell %u A %p: +78 %02x +58 %08x +20 %p | B %p: +78 %02x +58 %08x +20 %p", ci, ac, ac[0x78], At<u32>(ac, 0x58), At<u8*>(ac, 0x20), bc, bc[0x78],
+                        At<u32>(bc, 0x58), At<u8*>(bc, 0x20));
+                }
+                LOG("dual8: grid nav A %p B %p (grid+0x20)", At<u8*>(ag, 0x20), At<u8*>(grid, 0x20));
+                for (s32 w = 0; w < 0x60; w += 0x10) {
+                    u8* an = At<u8*>(ag, 0x20);
+                    u8* bn = At<u8*>(grid, 0x20);
+                    LOG("dual8: nav+%02x A %08x %08x %08x %08x | B %08x %08x %08x %08x", w, At<u32>(an, w), At<u32>(an, w + 4), At<u32>(an, w + 8), At<u32>(an, w + 12),
+                        At<u32>(bn, w), At<u32>(bn, w + 4), At<u32>(bn, w + 8), At<u32>(bn, w + 12));
+                }
+                for (u32 dir : { 0x100u, 0x40u }) {
+                    for (u32 ci : { 0u, 1u, 8u }) {
+                        auto navCall = [&](u8* g) {
+                            u8* nav = At<u8*>(g, 0x20);
+                            if (nav == nullptr) return 0xFFFFFFFEu;
+                            auto fn = *reinterpret_cast<u32 (**)(u8*, u32, u32)>(*reinterpret_cast<uintptr_t*>(nav));
+                            return fn(nav, ci, dir);
+                        };
+                        LOG("dual8: nav(cell %u, dir %x): A -> %d, B -> %d", ci, dir, (s32)navCall(ag), (s32)navCall(grid));
+                    }
+                }
+            }
+        }
+        for (s32 k = 0; k < 4; k++)
+            Fn<void (*)(u8*, u32)>(game::GridMoveDone)(grid, k);   /* a move's end: slot state 5 -> 4 (6 -> 7) */
+        for (s32 k = 0; k < 4; k++) {
+            u32 style = 0;
+            npad::StateRaw st;
+            if (!npad::Read(4 + k, style, st))
+                continue;
+            u64 now = st.buttons;
+            u32 dir = 0;
+            if (now & npad::Up) dir = 0x20;
+            else if (now & npad::Down) dir = 0x40;
+            else if (now & npad::Left) dir = 0x80;
+            else if (now & npad::Right) dir = 0x100;
+            if (st.ly > 0x4000 && dir == 0) dir = 0x20;
+            else if (st.ly < -0x4000 && dir == 0) dir = 0x40;
+            else if (st.lx < -0x4000 && dir == 0) dir = 0x80;
+            else if (st.lx > 0x4000 && dir == 0) dir = 0x100;
+            held[k] = dir != 0 ? held[k] + 1 : 0;
+            bool fire = dir != 0 && (held[k] == 1 || (held[k] > 18 && held[k] % 6 == 0));
+            if (!fire)
+                continue;
+            u32 cell = At<u32>(grid, k * 0x20 + 0x30);
+            /* the grid's own move: the navigator gives the neighbour in that direction, the cursor function then places the slot there */
+            u8* nav = At<u8*>(grid, 0x20);
+            u32 target = 0xFFFFFFFF;
+            if (nav != nullptr) {
+                auto fn = *reinterpret_cast<u32 (**)(u8*, u32, u32)>(*reinterpret_cast<uintptr_t*>(nav));
+                target = fn(nav, cell, dir);
+            }
+            bool moved = false;
+            if (target != 0xFFFFFFFF && target < At<u32>(grid, 0x10))
+                moved = Fn<bool (*)(u8*, s32, u32, u32, u32, u32)>(game::GridCursorOn)(grid, k, target, dir, 1, 0);
+            LOG("dual8: pad %d dir %x: cell %u -> %u (target %d, moved %d)", 5 + k, dir, cell, At<u32>(grid, k * 0x20 + 0x30), (s32)target, (int)moved);
+        }
+    }
 
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
      * after the first frames: do it here, once per scene update, in B's context. */
@@ -387,7 +514,8 @@ namespace mk8p::selscreen {
             else if (!initDone && At<s32>(b, 0x904) == 3 && At<s32>(b, 0x90C) == 3 && At<s32>(b, 0x914) == 3 && At<s32>(b, 0x91C) == 3) {
                 initDone = true;
                 b[0x8C5] = 1;
-                LOG("dual8: B's cursor init requested (+8C5)");
+                Fn<void (*)(u8*)>(game::GridActivateAll)(At<u8*>(b, 0x1B0));
+                LOG("dual8: B's cursor init requested (+8C5), grid cursors activated");
             }
         }
         {
@@ -401,6 +529,7 @@ namespace mk8p::selscreen {
                 LOG("dual8: A flow: +158 %02x +18c %08x +190 %08x", At<u8>(a, 0x158), At<u32>(a, 0x18C), At<u32>(a, 0x190));
             }
         }
+        DriveB();
         for (s32 k = 1; k < BCount; k++) {
             u8* page = s_BPages[k];
             if (page != nullptr && At<u8>(page, 0x158) != 0)
@@ -557,6 +686,16 @@ namespace mk8p::selscreen {
                 DumpTree(RootPane(s_Copy));
                 LOG("sel8: ---- A's tree for comparison:");
                 DumpTree(RootPane(s_Orig));
+                if (u8* icon = Find(s_Orig, "L_Chara_38")) {
+                    LOG("sel8: ---- A's L_Chara_38 subtree:");
+                    s32 n = 0;
+                    DumpIcon(icon, 0, n);
+                }
+                if (u8* icon = Find(s_Copy, "L_Chara_00")) {
+                    LOG("sel8: ---- B's L_Chara_00 subtree:");
+                    s32 n = 0;
+                    DumpIcon(icon, 0, n);
+                }
             }
         }
         bool round2 = sel::InRound2();

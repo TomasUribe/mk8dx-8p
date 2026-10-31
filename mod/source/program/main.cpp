@@ -713,6 +713,21 @@ namespace {
         }
     };
 
+    /* probe: every call of the grid's cursor function (grid, slot, cell, args), who called it, what it returned. */
+    HOOK_DEFINE_TRAMPOLINE(GridCursorProbe) {
+        static bool Callback(u8* grid, u32 slot, u32 cell, u32 a4, u32 a5, u32 a6) {
+            u32 st0 = *reinterpret_cast<u32*>(grid + 0x28 + (slot & 3) * 0x20);
+            bool r = Orig(grid, slot, cell, a4, a5, a6);
+            static u32 n = 0;
+            if (n < 60) {
+                n++;
+                LOG("gridCursor #%u grid %p slot %u cell %u args %u %u %u state %u->%u ret %d from main+%lx inB=%d", n, grid, slot, cell, a4, a5, a6, st0,
+                    *reinterpret_cast<u32*>(grid + 0x28 + (slot & 3) * 0x20), (int)r, Off(__builtin_return_address(0)), (int)selscreen::InB());
+            }
+            return r;
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -961,6 +976,8 @@ namespace {
         }
         if (f.selprobe || f.dual8)
             SelCalcProbe::InstallAtOffset(game::SelCalc.offset);
+        if (f.selprobe)
+            GridCursorProbe::InstallAtOffset(game::GridCursorOn.offset);
         if (f.dual8) {
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
