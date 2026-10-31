@@ -5,6 +5,7 @@
 #include "sd_log.hpp"
 #include <cstdio>
 #include <cstring>
+#include <functional>
 
 #include "select.hpp"
 #include "npad.hpp"
@@ -263,6 +264,40 @@ namespace mk8p::selscreen {
         }
     }
 
+
+    /* Cursor frames: Picture panes P_BtnCursorBase_0n / P_BtnCursorGlw_0n (the four corners) carry the slot colour as four vertex colours at +0xE8 (P1 FFC800, P2 00FFFF). */
+    constexpr u8 Cursor58[4][3] = { { 0xFF, 0x20, 0x20 }, { 0x10, 0x90, 0xFF }, { 0xA8, 0x30, 0xFF }, { 0xFF, 0x78, 0x30 } };
+
+    static void ColourCursorTree(u8* p, s32 k, s32 depth) {
+        if (p == nullptr || depth > 8)
+            return;
+        const char* nm = PaneName(p);
+        if (!std::strncmp(nm, "P_BtnCursorBase_", 16) || !std::strncmp(nm, "P_BtnCursorGlw_", 15)) {
+            for (s32 i = 0; i < 4; i++) {
+                u8* v = p + 0xE8 + i * 4;
+                v[0] = Cursor58[k][0];
+                v[1] = Cursor58[k][1];
+                v[2] = Cursor58[k][2];
+            }
+        }
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        s32 guard = 0;
+        while (node != nullptr && node != head && guard++ < 40) {
+            ColourCursorTree(node - 0x08, k, depth + 1);
+            node = At<u8*>(node, 0);
+        }
+    }
+
+    static void ColourCursors58(u8* cursorPage) {
+        for (s32 k = 0; k < 4 && cursorPage != nullptr; k++) {
+            u8* o = At<u8*>(cursorPage, 0x1D0 + 8 * k);
+            u8* lay = o != nullptr ? At<u8*>(o + 0x30, 0x10) : nullptr;
+            if (lay != nullptr)
+                ColourCursorTree(At<u8*>(lay, 0x18), k, 0);
+        }
+    }
+
     /*
      * The Switch 2 arrangement (TARGET-LAYOUT.md "Menus"): one character grid in the centre, four rows of half-size player panels on
      * each side, left P1 P3 P5 P7, right P2 P4 P6 P8. Page 22's panels are groups N_Player_00..03 (P1 top left, P2 top right, P3 bottom
@@ -502,6 +537,21 @@ namespace mk8p::selscreen {
                 }
                 sel::SetBContext(true);
                 LOG("dual8: cursor page B %p A %p", bc, ac);
+                if (ac) {
+                    std::function<void(u8*, s32)> walk = [&](u8* p, s32 d) {
+                        if (p == nullptr || d > 6) return;
+                        LOG("cur %*s%s vt+%lx flags %02x e0: %08x %08x %08x %08x | f0: %08x %08x %08x %08x", d * 2, "", PaneName(p), *reinterpret_cast<uintptr_t*>(p) - Base(), p[game::PaneFlags],
+                            At<u32>(p, 0xE0), At<u32>(p, 0xE4), At<u32>(p, 0xE8), At<u32>(p, 0xEC), At<u32>(p, 0xF0), At<u32>(p, 0xF4), At<u32>(p, 0xF8), At<u32>(p, 0xFC));
+                        u8* head = p + 0x20; u8* node = At<u8*>(head, 0); s32 g = 0;
+                        while (node != nullptr && node != head && g++ < 40) { walk(node - 0x08, d + 1); node = At<u8*>(node, 0); }
+                    };
+                    for (s32 k = 0; k < 2; k++) {
+                        u8* o = At<u8*>(ac, 0x1D0 + 8 * k);
+                        u8* lay = At<u8*>(o + 0x30, 0x10);
+                        LOG("cur slot %d (A):", k);
+                        walk(lay ? At<u8*>(lay, 0x18) : nullptr, 0);
+                    }
+                }
                 for (const char* nm : { "W_NameBG_00", "W_NameBG_02", "W_NameBG_04" }) {
                     s32 nth = 0;
                     u8* p = FindDeep(RootPane(s_Orig), nm, nth);
@@ -839,8 +889,11 @@ namespace mk8p::selscreen {
         bool round2 = sel::InRound2();
         Arrange(s_Orig, false, round2 ? 2 : 0);
         Arrange(s_Copy, true, round2 ? 0 : 2);
-        if (config::Get().dual8)
+        if (config::Get().dual8) {
             ColourBanners58(s_Copy);
+            if (s_BReady)
+                ColourCursors58(s_BPages[BCount - 2]);
+        }
         if (s_ColouredFor != (round2 ? 2 : 1)) {
             s_ColouredFor = round2 ? 2 : 1;
             s_ColourFrames = 0;
