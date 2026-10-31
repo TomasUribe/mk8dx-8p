@@ -317,6 +317,67 @@ namespace mk8p::selscreen {
         }
     }
 
+
+    /*
+     * Players 5-8's panel groups (N_Player_00..03 of B's page) in their Switch 2 colours: every saturated vertex colour of a Picture (+0xE8) or Window content (+0xF0) pane
+     * below the group gets the player's hue, keeping its saturation and brightness (the game paints these from players 1-4's colours). Banners (L_Name_0n) are set exactly
+     * by ColourBanners58.
+     */
+    constexpr uintptr_t VtPicture = 0x12BF298, VtWindow = 0x12BF8E8;
+    constexpr s32 Hue58[4] = { 0, 206, 279, 14 };   /* degrees: #E43938, #129CF9, #AB39F9, #F07F56 */
+
+    static void Rehue(u8* rgb, s32 hue) {
+        s32 r = rgb[0], g = rgb[1], b = rgb[2];
+        s32 mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        s32 mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        if (mx == 0 || (mx - mn) * 100 < mx * 30)
+            return;   /* white / grey / black: keep */
+        s32 v = mx, c = mx - mn;
+        s32 hp = hue % 360;
+        s32 x = c * (60 - ((hp % 120) > 60 ? (hp % 120) - 60 : 60 - (hp % 120))) / 60;
+        s32 rr = 0, gg = 0, bb = 0;
+        if (hp < 60) { rr = c; gg = x; }
+        else if (hp < 120) { rr = x; gg = c; }
+        else if (hp < 180) { gg = c; bb = x; }
+        else if (hp < 240) { gg = x; bb = c; }
+        else if (hp < 300) { rr = x; bb = c; }
+        else { rr = c; bb = x; }
+        s32 m = v - c;
+        rgb[0] = static_cast<u8>(rr + m);
+        rgb[1] = static_cast<u8>(gg + m);
+        rgb[2] = static_cast<u8>(bb + m);
+    }
+
+    static void TintTree(u8* p, s32 hue, s32 depth) {
+        if (p == nullptr || depth > 12)
+            return;
+        const char* nm = PaneName(p);
+        if (!std::strncmp(nm, "L_Name_", 7))
+            return;
+        uintptr_t vt = *reinterpret_cast<uintptr_t*>(p) - Base();
+        if (vt == VtPicture)
+            for (s32 i = 0; i < 4; i++) Rehue(p + 0xE8 + i * 4, hue);
+        else if (vt == VtWindow)
+            for (s32 i = 0; i < 4; i++) Rehue(p + 0xF0 + i * 4, hue);
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        s32 guard = 0;
+        while (node != nullptr && node != head && guard++ < 80) {
+            TintTree(node - 0x08, hue, depth + 1);
+            node = At<u8*>(node, 0);
+        }
+    }
+
+    static void TintGroups58(u8* page) {
+        u8* root = RootPane(page);
+        for (s32 k = 0; k < 4 && root != nullptr; k++) {
+            char nm[16];
+            std::snprintf(nm, sizeof(nm), "N_Player_%02d", k);
+            s32 nth = 0;
+            TintTree(FindDeep(root, nm, nth), Hue58[k], 0);
+        }
+    }
+
     /*
      * The Switch 2 arrangement (TARGET-LAYOUT.md "Menus"): one character grid in the centre, four rows of half-size player panels on
      * each side, left P1 P3 P5 P7, right P2 P4 P6 P8. Page 22's panels are groups N_Player_00..03 (P1 top left, P2 top right, P3 bottom
@@ -1172,6 +1233,7 @@ namespace mk8p::selscreen {
         Arrange(s_Copy, true, round2 ? 0 : 2);
         if (config::Get().dual8) {
             ColourBanners58(s_Copy);
+            TintGroups58(s_Copy);
             if (s_BReady)
                 ColourCursors58(s_BPages[KCursor]);
         }
