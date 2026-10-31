@@ -594,6 +594,14 @@ namespace mk8p::selscreen {
         if (!s_BReady || !config::Get().dual8)
             return false;
         for (s32 k = 0; k < BCount; k++)
+            if (self == s_BPages[k] && !s_InB && (k == KChara || k == KParts) && s_ASaved[k] != nullptr) {
+                /* a part of B's panels page (in the scene's active list, so it gets players 1-4's input: the back button) moved B's flow: that was meant for A's */
+                LOG("dual8: players 1-4's transition on B's page %u (target +%lx, from main+%lx) sent to A's", BIds[k], static_cast<unsigned long>(target - self),
+                    static_cast<unsigned long>(caller));
+                Fn<u64 (*)(u8*, u8*)>(game::PageTransition)(s_ASaved[k], s_ASaved[k] + (target - self));
+                return true;
+            }
+        for (s32 k = 0; k < BCount; k++)
             if (self == s_BPages[k]) {   /* B's pages never move the menu (back, decide-all, dialogs): A's flow does */
                 static u32 n = 0;
                 if (n++ % 300 == 0)
