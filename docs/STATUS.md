@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-10-30 (night, no hardware): dual8 character screen works for 8 players at once in the emulator
+
+`configs/dual8-test.txt` (sel8 + dual8), Eden, 8 players, everyone on one screen:
+- Players 1-4 (game's instance A) and 5-8 (instance B: copies of pages 22 / 41-44 / 13 / 46) pick at the same time. Pads 5-8 drive B through the game's own UI input
+  words: in B's context `LocalSlot_get(k)` (8BF158) +0x10 (press) / +0x14 (press or repeat) hold pad 4+k's buttons (bits A 0x1, B 0x4, Plus 0x8, Minus 0x10, Up 0x20,
+  Down 0x40, Left 0x80, Right 0x100, L 0x800, R 0x1000), restored afterwards.
+- B's cursors draw (B's cursor page = table index 13, activated, layer 12) and are placed by `8B01EC(grid)` run in UpdateB with B's flow holding the four slot focuses
+  (UiManager +0xC68 + 8 * slot; B's CharaList copies take them while they tick, so they are re-set before the flow ticks and before placing).
+- Switch 2 colours for 5-8: banners = Window content vertex colours (+0xF0), cursor frames = P_BtnCursorBase/Glw vertex colours (+0xE8); values in TARGET-LAYOUT.md.
+- Decide: slot 0 decides natively; slots 1-3's decide (435BA0) is synthesized (`DecideB`). A's "all decided" transition (4BA77C -> Page::transition +0x1D0) waits until
+  B's players decided; B's own is blocked. Then the game goes on to the kart-parts screen (page 49).
+- Next: instance B for the parts screen (parts flow vtable 127A100: setup 4C0898, calc 4C24F4, all-decided 4C2820), parts strips for 5-8, podiums for 5-8, B's picks
+  into racers 5-8 (s_BPicks = settings+0x1FB4.. while B is switched in), hide B's grid board on the parts screen.
+
 ## 2026-10-30 (no hardware): dual8, what the second select instance does now, and what is left
 
 Verified in Eden (8 players, `configs/dual8-test.txt` = sel8 + dual8, no sel58):
