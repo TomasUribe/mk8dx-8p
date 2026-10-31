@@ -38,8 +38,12 @@ namespace mk8p::selscreen {
         s32 s_ShowArg = 3;
 
         /* dual8: page ids whose copies make instance B: panels, the four CharaList pages, the select flow. */
-        constexpr u32 BIds[] = { 22, 41, 42, 43, 44, 13, 46 };   /* panels, CharaList0..3, the shared cursor page, the select flow (must stay last) */
-        constexpr s32 BCount = 7;
+        /* panels, CharaList0..3, the character cursor page (table index 13), the character flow, the parts flow, the parts cursor page */
+        constexpr u32 BIds[] = { 22, 41, 42, 43, 44, 13, 46, 49, 14 };
+        constexpr s32 BCount = 9;
+        constexpr s32 KCursor = 5, KChara = 6, KParts = 7, KPCursor = 8;
+        s32 s_Phase = 0;            /* 0 character screen, 1 kart parts */
+        bool s_PartsStarted = false;
         u8* s_BPages[BCount] = {};
         u32 s_BSpare[BCount] = {};
         u8* s_ASaved[BCount] = {};
@@ -398,6 +402,8 @@ namespace mk8p::selscreen {
         LOG("dual8: page table size %u, draw table size %u", At<u32>(mgr, 0x28), At<u32>(mgr, 0x38));
         s_BReady = false;
         s_BStarted = false;
+        s_Phase = 0;
+        s_PartsStarted = false;
         s_BPages[0] = s_Copy;
         s_BSpare[0] = panelsSpare;
         u8* origs[BCount] = {};
@@ -444,41 +450,54 @@ namespace mk8p::selscreen {
 
     bool InB() { return s_InB; }
 
-    /* B's four slots all decided (flow slot state 7) */
+    /* B's players all decided: character flow slot state 7 (phase 0), parts flow slot state 3 (phase 1) */
     static bool BDone() {
         if (!s_BReady)
             return true;
-        u8* b = s_BPages[BCount - 1];
         s32 need = config::g_RequestedPlayers - 4;
-        for (s32 k = 0; k < need && k < 4; k++)
-            if (At<s32>(b, 0x904 + 8 * k) != 7)
+        for (s32 k = 0; k < need && k < 4; k++) {
+            if (s_Phase == 0 && At<s32>(s_BPages[KChara], 0x904 + 8 * k) != 7)
                 return false;
+            if (s_Phase == 1 && At<s32>(s_BPages[KParts], 0x460 + 8 * k) != 3)
+                return false;
+        }
         return true;
     }
 
     /*
-     * The select flow's "everyone decided" transition (4BA77C: Page::transition(flow, flow + 0x1D0) once all slots are in state 7). B's has no target
-     * (blocked); A's waits until B's players have decided too (it is retried every frame while A's slots stay decided).
+     * The select flows' "everyone decided" transition (character 4BA77C / parts 4C2820: Page::transition(flow, flow + 0x1D0)). B's are blocked; A's wait until B's players
+     * decided too (they are retried every frame while A's slots stay decided).
      */
     bool HoldTransition(u8* self, u8* target, uintptr_t caller) {
-        if (!s_BReady || !config::Get().dual8 || caller < 0x4BA77C || caller >= 0x4BAB14 || target - self != 0x1D0)
+        if (!s_BReady || !config::Get().dual8 || target - self != 0x1D0)
             return false;
-        if (self == s_BPages[BCount - 1]) {
-            static bool logged = false;
-            if (!logged) { logged = true; LOG("dual8: B's 'all decided' transition blocked"); }
-            return true;
-        }
-        if (self == s_ASaved[BCount - 1] && !BDone()) {
+        bool chara = caller >= 0x4BA77C && caller < 0x4BAB14;
+        if (self == s_BPages[KChara] || self == s_BPages[KParts]) {
             static u32 n = 0;
-            if (n++ % 120 == 0) LOG("dual8: players 1-4 decided, waiting for players 5-%d", config::g_RequestedPlayers);
+            if (n++ % 600 == 0) LOG("dual8: B's 'all decided' transition blocked (%s)", self == s_BPages[KParts] ? "parts" : "character");
             return true;
         }
-        if (self == s_ASaved[BCount - 1])
+        bool aChara = chara && self == s_ASaved[KChara];
+        bool aParts = self == s_ASaved[KParts] && s_Phase == 1;
+        if (!aChara && !aParts)
+            return false;
+        if (!BDone()) {
+            static u32 n = 0;
+            if (n++ % 120 == 0) LOG("dual8: players 1-4 done (%s), waiting for players 5-%d", aParts ? "parts" : "character", config::g_RequestedPlayers);
+            return true;
+        }
+        if (aChara) {
             LOG("dual8: all players decided: on to the kart parts");
+            s_Phase = 1;
+            s_PartsStarted = false;
+        } else {
+            LOG("dual8: all players' karts decided: on to the rules / course");
+            s_Phase = 2;
+        }
         return false;
     }
 
-    bool IsB(u8* flow) { return s_BReady && flow == s_BPages[BCount - 1]; }
+    bool IsB(u8* flow) { return s_BReady && flow == s_BPages[KChara]; }
 
     void EnterB() {
         u8* mgr = Manager();
@@ -511,8 +530,8 @@ namespace mk8p::selscreen {
             static u32 calls = 0;
             calls++;
             if (calls % 300 == 0) {
-                u8* a = s_ASaved[BCount - 1];
-                u8* b = s_BPages[BCount - 1];
+                u8* a = s_ASaved[KChara];
+                u8* b = s_BPages[KChara];
                 LOG("dual8: flags +8C0..8D0 A: %08x %02x %02x %02x %02x %08x | B: %08x %02x %02x %02x %02x %08x", At<u32>(a, 0x8C0), a[0x8C4], a[0x8C5], a[0x8C6], a[0x8C7],
                     At<u32>(a, 0x8C8), At<u32>(b, 0x8C0), b[0x8C4], b[0x8C5], b[0x8C6], b[0x8C7], At<u32>(b, 0x8C8));
                 LOG("dual8: slot states +904 A: %d %d %d %d | B: %d %d %d %d", At<s32>(a, 0x904), At<s32>(a, 0x90C), At<s32>(a, 0x914), At<s32>(a, 0x91C),
@@ -521,8 +540,8 @@ namespace mk8p::selscreen {
                     At<s32>(b, 0x120), At<s32>(b, 0x124));
             }
             if (calls % 60 == 0) {
-                u8* bg = At<u8*>(s_BPages[BCount - 1], 0x1B0);
-                u8* ag = At<u8*>(s_ASaved[BCount - 1], 0x1B0);
+                u8* bg = At<u8*>(s_BPages[KChara], 0x1B0);
+                u8* ag = At<u8*>(s_ASaved[KChara], 0x1B0);
                 static u32 last[8] = {};
                 u32 cur[8] = { At<u32>(bg, 0x30), At<u32>(bg, 0x50), At<u32>(bg, 0x70), At<u32>(bg, 0x90), At<u32>(ag, 0x30), At<u32>(ag, 0x50), At<u32>(ag, 0x70), At<u32>(ag, 0x90) };
                 if (std::memcmp(last, cur, sizeof(cur)) != 0) {
@@ -532,17 +551,17 @@ namespace mk8p::selscreen {
                 }
             }
             if (calls <= 5 || calls % 300 == 0)
-                LOG("dual8: B calc #%u: A flow state %d, B flow state %d", calls, At<s32>(s_ASaved[BCount - 1], 0x120), At<s32>(s_BPages[BCount - 1], 0x120));
+                LOG("dual8: B calc #%u: A flow state %d, B flow state %d", calls, At<s32>(s_ASaved[KChara], 0x120), At<s32>(s_BPages[KChara], 0x120));
         }
         /* B has no parent flow (the menu's flow object sends A's page 46 to state 4 through its links, Page::transition on B crashes: a link looks up a
          * page that B doesn't have): once A runs, put B's state to 4 itself. */
-        if (!s_BStarted && s_ASaved[BCount - 1] != nullptr && At<s32>(s_ASaved[BCount - 1], 0x120) >= 4 && At<s32>(s_BPages[BCount - 1], 0x120) == 1) {
+        if (!s_BStarted && s_ASaved[KChara] != nullptr && At<s32>(s_ASaved[KChara], 0x120) >= 4 && At<s32>(s_BPages[KChara], 0x120) == 1) {
             s_BStarted = true;
-            u8* b = s_BPages[BCount - 1];
+            u8* b = s_BPages[KChara];
             Fn<void (*)(u8*)>(game::SelSetup)(b);   /* the screen setup A ran when it was shown: grid navigator, cursor placement, picks */
             LOG("dual8: B's setup ran (state %d)", At<s32>(b, 0x120));
             At<s32>(b, 0x120) = 4;
-            At<s32>(s_BPages[BCount - 2], 0x120) = 4;   /* the cursor page: A's is in state 4 (running) */
+            At<s32>(s_BPages[KCursor], 0x120) = 4;   /* the cursor page: A's is in state 4 (running) */
             for (s32 k = 0; k < 4; k++)
                 At<s32>(b, 0x904 + 8 * k) = 2;   /* joining: B's own calc finishes the join (SlotReady is answered true in B's context) */
             for (s32 k = 1; k < BCount; k++)
@@ -559,7 +578,7 @@ namespace mk8p::selscreen {
      * through the grid's own cursor function with the game's direction bits (Up 0x20, Down 0x40, Left 0x80, Right 0x100; checked on A's calls).
      */
     static void DriveB() {
-        u8* b = s_BPages[BCount - 1];
+        u8* b = s_BPages[KChara];
         u8* grid = At<u8*>(b, 0x1B0);
         if (grid == nullptr || At<s32>(b, 0x120) != 4)
             return;
@@ -616,7 +635,7 @@ namespace mk8p::selscreen {
                         LOG("dual8:  pane+%03x %08x %08x %08x %08x", w, At<u32>(p, w), At<u32>(p, w + 4), At<u32>(p, w + 8), At<u32>(p, w + 12));
                 }
                 {
-                    u8* ag = At<u8*>(s_ASaved[BCount - 1], 0x1B0);
+                    u8* ag = At<u8*>(s_ASaved[KChara], 0x1B0);
                     for (u32 ci : { 0u, 10u }) {
                         u8* acell = At<u8**>(ag, 0x18)[ci];
                         u8* bcell = At<u8**>(grid, 0x18)[ci];
@@ -642,7 +661,7 @@ namespace mk8p::selscreen {
             static bool once = false;
             if (!once) {
                 once = true;
-                u8* ag = At<u8*>(s_ASaved[BCount - 1], 0x1B0);
+                u8* ag = At<u8*>(s_ASaved[KChara], 0x1B0);
                 for (u32 ci : { 0u, 1u, 9u, 38u }) {
                     u8* ac = At<u8**>(ag, 0x18)[ci];
                     u8* bc = At<u8**>(grid, 0x18)[ci];
@@ -771,6 +790,35 @@ namespace mk8p::selscreen {
         }
     }
 
+
+    /* The kart-parts screen for players 5-8: once A's parts flow runs, B's parts flow gets the same start (its setup, vtable +0x258, in B's context, A's state, running flag),
+     * B's character cursors go away and B's parts cursor page is shown and activated. */
+    static void StartPartsB() {
+        u8* a = s_ASaved[KParts];
+        u8* b = s_BPages[KParts];
+        u8* mgr = Manager();
+        if (a == nullptr || b == nullptr || mgr == nullptr || At<s32>(a, 0x120) < 4)
+            return;
+        s_PartsStarted = true;
+        auto setup = *reinterpret_cast<void (**)(u8*)>(*reinterpret_cast<uintptr_t*>(b) + 0x258);
+        setup(b);
+        At<s32>(b, 0x120) = At<s32>(a, 0x120);
+        At<u8>(b, 0x158) = 1;
+        At<u32>(b, 0x1A8) = At<u32>(a, 0x1A8);
+        for (s32 k = 0; k < 4; k++) {
+            At<s32>(b, 0x460 + 8 * k) = At<s32>(a, 0x460 + 8 * k);
+            At<s32>(b, 0x464 + 8 * k) = 0;
+        }
+        Fn<void (*)(u8*, s32)>(game::PageHide)(s_BPages[KCursor], -4);
+        Fn<void (*)(u8*, s32)>(game::PageShow)(b, 3);
+        Fn<void (*)(u8*, s32)>(game::PageShow)(s_BPages[KPCursor], 3);
+        At<s32>(s_BPages[KPCursor], 0x120) = At<s32>(s_ASaved[KPCursor], 0x120);
+        At<u8>(s_BPages[KPCursor], 0x158) = 1;
+        s32 pk = static_cast<s32>(s_BSpare[KPCursor]);
+        Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &pk, 1);
+        LOG("dual8: B's parts flow started (A state %d, B state %d, panels %p, chara flow %p)", At<s32>(a, 0x120), At<s32>(b, 0x120), At<u8*>(b, 0x3A8), At<u8*>(b, 0x3B8));
+    }
+
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
      * after the first frames: do it here, once per scene update, in B's context. */
     void UpdateB(u8* scene) {
@@ -783,11 +831,11 @@ namespace mk8p::selscreen {
         if (scene != nullptr)
             for (s32 k = 0; k < 4; k++) {
                 focus[k] = At<u8*>(scene, 0xC68 + 8 * k);
-                At<u8*>(scene, 0xC68 + 8 * k) = s_BPages[BCount - 1];
+                At<u8*>(scene, 0xC68 + 8 * k) = s_BPages[KChara];
             }
         {
             /* once B's slots have all joined (state 3), ask its calc for the screen's cursor / picks initialisation (flag +0x8C5, like A's screen setup) */
-            u8* b = s_BPages[BCount - 1];
+            u8* b = s_BPages[KChara];
             static bool initDone = false;
             if (!s_BStarted)
                 initDone = false;
@@ -805,29 +853,43 @@ namespace mk8p::selscreen {
                     u8* p = s_BPages[k];
                     LOG("dual8: B page %u (%p): +158 %02x +18c %08x +190 %08x state %d", BIds[k], p, At<u8>(p, 0x158), At<u32>(p, 0x18C), At<u32>(p, 0x190), At<s32>(p, 0x120));
                 }
-                u8* a = s_ASaved[BCount - 1];
+                u8* a = s_ASaved[KChara];
                 LOG("dual8: A flow: +158 %02x +18c %08x +190 %08x", At<u8>(a, 0x158), At<u32>(a, 0x18C), At<u32>(a, 0x190));
             }
         }
         if (config::Get().drivemanual)
             DriveB();
+        if (s_Phase == 1 && !s_PartsStarted)
+            StartPartsB();
         for (s32 k = 0; k < BCount; k++) {   /* k = 0, B's panels page: below A's input-owning flow, the scene never ticks it (its cell parts' cooldowns) */
             u8* page = s_BPages[k];
-            if (k == BCount - 2)
-                continue;   /* the cursor page is in the active list */
-            if (k == BCount - 1 && scene != nullptr)   /* the CharaList copies took slots 1-3's focus: the flow (grid input) needs it */
+            if (k == KCursor || k == KPCursor)
+                continue;   /* the cursor pages are in the active list */
+            if ((k == KChara && s_Phase != 0) || (k == KParts && (s_Phase != 1 || !s_PartsStarted)))
+                continue;
+            if (k == KParts && scene != nullptr)
+                for (s32 s = 0; s < 4; s++)
+                    At<u8*>(scene, 0xC68 + 8 * s) = page;
+            if (k == KChara && scene != nullptr)   /* the CharaList copies took slots 1-3's focus: the flow (grid input) needs it */
                 for (s32 s = 0; s < 4; s++)
                     At<u8*>(scene, 0xC68 + 8 * s) = page;
             if (page != nullptr && At<u8>(page, 0x158) != 0)
                 Fn<void (*)(u8*)>(game::PageTick)(page);
-            if (k == BCount - 1 && page != nullptr)
+            if (k == KChara && page != nullptr)
                 DecideB(page);
+            if (k == KParts && page != nullptr && config::Get().selprobe) {
+                static u32 n = 0;
+                u8* a = s_ASaved[KParts];
+                if (n++ % 300 == 0)
+                    LOG("dual8: parts A st %d slots %d %d %d %d | B st %d slots %d %d %d %d", At<s32>(a, 0x120), At<s32>(a, 0x460), At<s32>(a, 0x468), At<s32>(a, 0x470), At<s32>(a, 0x478),
+                        At<s32>(page, 0x120), At<s32>(page, 0x460), At<s32>(page, 0x468), At<s32>(page, 0x470), At<s32>(page, 0x478));
+            }
         }
         /* the scene's layout pass places the cursors of active grid pages only (8BD990 -> 8B01EC): B's grid is placed here */
-        if (u8* grid = At<u8*>(s_BPages[BCount - 1], 0x1B0)) {
+        if (u8* grid = s_Phase == 0 ? At<u8*>(s_BPages[KChara], 0x1B0) : nullptr) {
             if (scene != nullptr)   /* the CharaList copies take slots 1-3's focus while they tick: give it back to B's flow for the placement */
                 for (s32 k = 0; k < 4; k++)
-                    At<u8*>(scene, 0xC68 + 8 * k) = s_BPages[BCount - 1];
+                    At<u8*>(scene, 0xC68 + 8 * k) = s_BPages[KChara];
             Fn<void (*)(u8*)>(game::GridPlaceCursors)(grid);
             static u32 n = 0;
             if (config::Get().selprobe && ++n % 600 == 300) {
@@ -836,7 +898,7 @@ namespace mk8p::selscreen {
                 for (s32 k = 0; k < 4; k++) {
                     u8* o = cp ? At<u8*>(cp, 0x1D0 + 8 * k) : nullptr;
                     LOG("dual8: slot %d focus(mgr) %p scene %p B %p | state %u cell %u | cursor obj %p +c0 %d", k, At<u8*>(um, 0xC68 + 8 * k), scene ? At<u8*>(scene, 0xC68 + 8 * k) : nullptr,
-                        s_BPages[BCount - 1], At<u32>(grid, 0x28 + 0x20 * k), At<u32>(grid, 0x30 + 0x20 * k), o, o ? o[0xC0] : -1);
+                        s_BPages[KChara], At<u32>(grid, 0x28 + 0x20 * k), At<u32>(grid, 0x30 + 0x20 * k), o, o ? o[0xC0] : -1);
                 }
             }
         }
@@ -989,9 +1051,9 @@ namespace mk8p::selscreen {
             LOG("sel8: panel copy added to the active pages; root panes %p / %p", RootPane(s_Orig), RootPane(s_Copy));
             if (s_BReady) {
                 /* B's cursor page draws only from the active list (like the panels copy); UpdateB skips it to avoid a double tick */
-                s32 ck = static_cast<s32>(s_BSpare[BCount - 2]);
+                s32 ck = static_cast<s32>(s_BSpare[KCursor]);
                 Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &ck, 1);
-                LOG("dual8: B's cursor page %u activated", s_BSpare[BCount - 2]);
+                LOG("dual8: B's cursor page %u activated", s_BSpare[KCursor]);
             }
         }
         /*
@@ -1023,7 +1085,7 @@ namespace mk8p::selscreen {
         if (config::Get().dual8) {
             ColourBanners58(s_Copy);
             if (s_BReady)
-                ColourCursors58(s_BPages[BCount - 2]);
+                ColourCursors58(s_BPages[KCursor]);
         }
         if (s_ColouredFor != (round2 ? 2 : 1)) {
             s_ColouredFor = round2 ? 2 : 1;
