@@ -24,6 +24,7 @@ namespace mk8p::selscreen {
     /* dual8: instance B of the select flow (page 46's copy) and its pages. */
     bool IsB(u8* flow);
     bool InB();
+    bool IsBPage(u8* page);   /* one of instance B's page copies (not the panels page) */
     void OnSceneClose(u8* scene);
     void ForgetPages();
     s32 Phase();

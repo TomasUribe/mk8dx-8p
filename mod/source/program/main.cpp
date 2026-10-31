@@ -901,6 +901,30 @@ namespace {
         }
     };
 
+    /* dual8: the scene updates B's active pages (its cursor pages) outside B's context; their lookups by page id must find B's pages */
+    HOOK_DEFINE_TRAMPOLINE(BPageCalc) {
+        static void Callback(u8* page, u32 flag) {
+            if (selscreen::IsBPage(page) && !selscreen::InB()) {
+                selscreen::EnterB();
+                Orig(page, flag);
+                selscreen::ExitB();
+                return;
+            }
+            Orig(page, flag);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(BPageTick) {
+        static void Callback(u8* page) {
+            if (selscreen::IsBPage(page) && !selscreen::InB()) {
+                selscreen::EnterB();
+                Orig(page);
+                selscreen::ExitB();
+                return;
+            }
+            Orig(page);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -1173,6 +1197,8 @@ namespace {
         if (f.sel8)
             SceneCloseHook::InstallAtOffset(game::SceneClose.offset);
         if (f.dual8) {
+            BPageCalc::InstallAtOffset(game::PageCalc.offset);
+            BPageTick::InstallAtOffset(game::PageTick.offset);
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
         }

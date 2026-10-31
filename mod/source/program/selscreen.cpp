@@ -477,6 +477,37 @@ namespace mk8p::selscreen {
         }
     }
 
+
+    /* Kart parts screen: the selected-part box of players 5-8 (each reel's N_Cursor_00 in B's L_KartSlot_0k, on the reel (body / tire / glider) under the slot's cursor). */
+    void EnterB();
+    void ExitB();
+
+    static void PartsBoxes58(u8* panels, u8* partsGrid, bool on) {
+        u8* root = RootPane(panels);
+        if (root == nullptr)
+            return;
+        static const char* const Reels[3] = { "L_Body_00", "L_Tire_00", "L_Glider_00" };
+        s32 need = config::g_RequestedPlayers - 4;
+        for (s32 k = 0; k < 4; k++) {
+            char nm[20];
+            std::snprintf(nm, sizeof(nm), "L_KartSlot_%02d", k);
+            s32 nth = 0;
+            u8* slot = FindDeep(root, nm, nth);
+            if (slot == nullptr)
+                continue;
+            s32 col = -1;
+            if (on && partsGrid != nullptr && k < need) {
+                u32 cell = At<u32>(partsGrid, 0x30 + 0x20 * k);
+                u32 st = At<u32>(partsGrid, 0x28 + 0x20 * k);
+                if (cell >= static_cast<u32>(3 * k) && cell < static_cast<u32>(3 * k + 3) && st >= 3 && st != 6 && st != 7)
+                    col = static_cast<s32>(cell) - 3 * k;
+            }
+            (void)Reels;
+            (void)slot;
+            (void)col;
+        }
+    }
+
     /*
      * The Switch 2 arrangement (TARGET-LAYOUT.md "Menus"): one character grid in the centre, four rows of half-size player panels on
      * each side, left P1 P3 P5 P7, right P2 P4 P6 P8. Page 22's panels are groups N_Player_00..03 (P1 top left, P2 top right, P3 bottom
@@ -625,6 +656,15 @@ namespace mk8p::selscreen {
     }
 
     bool InB() { return s_InB; }
+
+    bool IsBPage(u8* page) {
+        if (!s_BReady || page == nullptr)
+            return false;
+        for (s32 k = 1; k < BCount; k++)
+            if (s_BPages[k] == page)
+                return true;
+        return false;
+    }
 
     /* The menu scene closes its pages (8B3B3C): instance B's copies (and sel8's panels copy) sit at spare ids it doesn't own, so they are closed here first,
      * or they keep ids the race needs (hud58's extra RaceView pages, the race's own pages at 101..). */
@@ -1103,6 +1143,9 @@ namespace mk8p::selscreen {
         }
         Fn<void (*)(u8*, s32)>(game::PageShow)(b, 3);
         Fn<void (*)(u8*, s32)>(game::PageShow)(s_BPages[KPCursor], 3);
+        /* the selected-part boxes (cm_L_KPSlotCursor x4 of the parts cursor page): players 1-4's are shown by the menu flow; players 5-8's here */
+        for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++)
+            reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + 0x49AE1C)(s_BPages[KPCursor], static_cast<u32>(k), 1);
         At<s32>(s_BPages[KPCursor], 0x120) = At<s32>(s_ASaved[KPCursor], 0x120);
         At<u8>(s_BPages[KPCursor], 0x158) = 1;
         s32 pk = static_cast<s32>(s_BSpare[KPCursor]);
@@ -1210,6 +1253,41 @@ namespace mk8p::selscreen {
             if (k == KChara && page != nullptr)
                 DecideB(page);
             if (k == KParts && page != nullptr && config::Get().selprobe) {
+                static u32 cn = 0;
+                if (++cn == 380) {
+                    u8* ac = s_ASaved[KCursor];
+                    u8* bc = s_BPages[KCursor];
+                    u8* ag = At<u8*>(s_ASaved[KParts], 0x1B0);
+                    u8* bg = At<u8*>(page, 0x1B0);
+                    for (s32 k = 0; k < 2; k++) {
+                        u8* ao = At<u8*>(ac, 0x1D0 + 8 * k);
+                        u8* bo = At<u8*>(bc, 0x1D0 + 8 * k);
+                        LOG("pcur slot %d: A obj +c0 %d vis %d st %u cell %u | B obj +c0 %d vis %d st %u cell %u | A focus %p B flow %p", k, ao[0xC0], ao[0x30 + game::PaneFlags] , At<u32>(ag, 0x28 + 0x20 * k),
+                            At<u32>(ag, 0x30 + 0x20 * k), bo[0xC0], bo[0x30 + game::PaneFlags], At<u32>(bg, 0x28 + 0x20 * k), At<u32>(bg, 0x30 + 0x20 * k), At<u8*>(Manager(), 0xC68 + 8 * k), page);
+                    }
+                    LOG("pcur pages: A state %d +158 %d draw %02x | B state %d +158 %d draw %02x", At<s32>(ac, 0x120), ac[0x158], *DrawTable(Manager(), 13), At<s32>(bc, 0x120), bc[0x158],
+                        *DrawTable(Manager(), s_BSpare[KCursor]));
+                }
+                static u32 rn = 0;
+                if (++rn % 120 == 60 && rn < 800) {
+                    for (s32 which = 0; which < 2; which++) {
+                        s32 nth = 0;
+                        u8* slot = FindDeep(RootPane(which ? s_Copy : s_Orig), "L_KartSlot_00", nth);
+                        s32 n2 = 0;
+                        u8* body = slot ? FindDeep(slot, "L_Body_00", n2) : nullptr;
+                        s32 n3 = 0;
+                        u8* cur = body ? FindDeep(body, "N_Cursor_00", n3) : nullptr;
+                        u8* pc = which ? s_BPages[KPCursor] : s_ASaved[KPCursor];
+                        for (s32 k = 0; k < 2; k++) {
+                            u8* o = At<u8*>(pc, 0x1D0 + 8 * k);
+                            u8* pane = o ? At<u8*>(o, 0x40) : nullptr;
+                            LOG("boxprobe %s pc obj %d %p +a8 %d +b8 %p pane %p flags %02x t(%d,%d)", which ? "B" : "A", k, o, o ? o[0xA8] : -1, o ? At<u8*>(o, 0xB8) : nullptr, pane,
+                                pane ? pane[game::PaneFlags] : 0, pane ? (s32)At<f32>(pane, game::PaneTranslate) : 0, pane ? (s32)At<f32>(pane, game::PaneTranslate + 4) : 0);
+                        }
+                        LOG("boxprobe %s frame %u: N_Cursor_00 %p flags %02x alpha %u scale %d.%02d", which ? "B" : "A", rn, cur, cur ? cur[game::PaneFlags] : 0, cur ? cur[0x5A] : 0,
+                            cur ? (s32)At<f32>(cur, 0x48) : 0, cur ? (s32)(At<f32>(cur, 0x48) * 100) % 100 : 0);
+                    }
+                }
                 static u32 dn = 0;
                 if (dn == 399) {
                     u8* ac = s_ASaved[KPCursor];
@@ -1492,6 +1570,13 @@ namespace mk8p::selscreen {
             TintGroups58(s_Copy);
             if (s_BReady && s_BPages[KChara] != nullptr)
                 FacePodiums58(s_Copy, At<u8*>(s_BPages[KChara], 0x1B0), s_Phase <= 1);
+            if (s_BReady && s_Phase == 1 && s_BPages[KPCursor] != nullptr)
+                for (s32 k = 0; k < 4; k++)
+                    if (u8* o = At<u8*>(s_BPages[KPCursor], 0x1D0 + 8 * k))
+                        if (u8* lay = At<u8*>(o + 0x30, 0x10))
+                            TintTree(At<u8*>(lay, 0x18), Hue58[k], 0);   /* players 5-8's selected-part boxes in their colours */
+            if (false && s_BReady && s_BPages[KParts] != nullptr)
+                PartsBoxes58(s_Copy, At<u8*>(s_BPages[KParts], 0x1B0), s_Phase == 1 && s_PartsStarted);
             if (s_BReady)
                 ColourCursors58(s_BPages[KCursor]);
         }
