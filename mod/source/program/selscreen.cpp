@@ -1096,6 +1096,16 @@ namespace mk8p::selscreen {
                     for (s32 s = 0; s < 4; s++)
                         At<u8*>(scene, 0xC68 + 8 * s) = s_BPages[KParts];
                 Fn<void (*)(u8*)>(game::GridPlaceCursors)(pg);
+                static u32 n = 0;
+                if (config::Get().selprobe && ++n % 300 == 100) {
+                    u8* cp = Fn<u8* (*)()>(game::CursorPage)();
+                    u8* ag = At<u8*>(s_ASaved[KParts], 0x1B0);
+                    for (s32 k = 0; k < 4; k++) {
+                        u8* o = cp ? At<u8*>(cp, 0x1D0 + 8 * k) : nullptr;
+                        LOG("dual8: parts slot %d: B grid st %u cell %u focus %p owner %p | cursor obj %p +c0 %d | A grid st %u cell %u", k, At<u32>(pg, 0x28 + 0x20 * k), At<u32>(pg, 0x30 + 0x20 * k),
+                            scene ? At<u8*>(scene, 0xC68 + 8 * k) : nullptr, At<u8*>(pg, 8), o, o ? o[0xC0] : -1, ag ? At<u32>(ag, 0x28 + 0x20 * k) : 99, ag ? At<u32>(ag, 0x30 + 0x20 * k) : 99);
+                    }
+                }
             }
         if (u8* grid = s_Phase == 0 ? At<u8*>(s_BPages[KChara], 0x1B0) : nullptr) {
             if (scene != nullptr)   /* the CharaList copies take slots 1-3's focus while they tick: give it back to B's flow for the placement */

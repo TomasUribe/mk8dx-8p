@@ -28,7 +28,8 @@ frozen stretches). For a stock 4-player capture add `4`. See PROTOTYPE.md.
 4. In the race: do players 5-8 have the character and kart they picked?
 5. Bring back `sd:/mk8dx-8p/log.txt` whatever happens (lines `dual8:`).
 
-Known gaps: no 3D kart podium for players 5-8 (the four podiums belong to players 1-4); no highlight box on players 5-8's kart reels; B on pads 5-8 untested.
+Known gaps: no 3D kart podium for players 5-8 (the four podiums belong to players 1-4); no highlight box on players 5-8's kart reels. B on pads 5-8 un-confirms
+that player; B on pads 1-4 leaves the screen as usual (players 5-8 follow).
 
 ## Run 22 (0.9.11): the next run (a working-prototype attempt plus probes)
 

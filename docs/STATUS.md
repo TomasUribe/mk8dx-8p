@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-10-31 (no hardware): dual8 back / re-entry fixed; podiums and reel highlight analysed (not built)
+
+- Fixed: B's panels page copy is in the scene's active list, so its back-button part (owner = B's flow, 437358 -> Page::transition(owner, +0x220)) caught players 1-4's B
+  and the transition was blocked: the character screen could not be left. Transitions on B's flows outside B's context are now sent to A's flow (`HoldTransition`).
+  Verified: B leaves to the mode list, VS Race re-enters, players 5-8 move and decide again. B on pads 5-8 un-decides that player (game's own); B's pages never move the
+  menu. Players 1-4 backing out of the parts screen take 5-8 back un-confirmed (`BackToCharaB`), second pass to "Ready!" and the course verified.
+- Tried and reverted: copies of table 38 / 39 (CharaPresent / PartsPresent) for B: they are the unlock "present box" popup, not the reel highlight.
+- Reel highlight for players 5-8 (A's selected-item box on the body / tire / glider strips): not a grid cursor (A's parts grid slot states are 3, the placement 8B0238 needs
+  >= 4). Candidates: reel +0x324 (writers 4745EC / 474FA4 / 474FF8 / 47676C, set by the fill 474BF0 from the player's current part), the reel's own focus animation.
+- Podiums: the Switch 2 screen has eight small podiums (footage). Switch 1: four 3D layers (render slots 0-3, menu layout 3, rects 8-11), all four cameras identical
+  (re+0x958..), one menu driver model per local player (`MenuDriver_%s`, D88E0 from D641C, MenuDriver audio). Options: (a) four more 3D layers + driver models (needs
+  the model loader for menu drivers: large); (b) time-share layers 0-3 between player k and k+4 every other frame like views58 (needs the model swapped per frame and
+  pixel persistence, but the menu background is redrawn each frame -> flicker); (c) a 2D stand-in (the character's icon) at the podium spot. None built.
+
 ## 2026-10-30 (late night, no hardware): dual8 end to end: 8 players pick on one screen and race with their picks
 
 Emulator, `configs/emu-dual8.txt` (= `play-dual8.txt` + selprobe), 5, 6 and 8 players:
