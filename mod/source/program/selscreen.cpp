@@ -309,11 +309,16 @@ namespace mk8p::selscreen {
     }
 
     static void ColourCursors58(u8* cursorPage) {
+        s32 need = config::g_RequestedPlayers - 4;
         for (s32 k = 0; k < 4 && cursorPage != nullptr; k++) {
             u8* o = At<u8*>(cursorPage, 0x1D0 + 8 * k);
             u8* lay = o != nullptr ? At<u8*>(o + 0x30, 0x10) : nullptr;
-            if (lay != nullptr)
-                ColourCursorTree(At<u8*>(lay, 0x18), k, 0);
+            u8* root = lay != nullptr ? At<u8*>(lay, 0x18) : nullptr;
+            if (root == nullptr)
+                continue;
+            ColourCursorTree(root, k, 0);
+            if (k >= need)
+                root[game::PaneFlags] &= ~1;   /* a player 5-8 slot nobody plays: no cursor */
         }
     }
 
@@ -374,7 +379,10 @@ namespace mk8p::selscreen {
             char nm[16];
             std::snprintf(nm, sizeof(nm), "N_Player_%02d", k);
             s32 nth = 0;
-            TintTree(FindDeep(root, nm, nth), Hue58[k], 0);
+            u8* grp = FindDeep(root, nm, nth);
+            TintTree(grp, Hue58[k], 0);
+            if (grp != nullptr && k >= config::g_RequestedPlayers - 4)
+                grp[game::PaneFlags] &= ~1;   /* rows of players 5-8 nobody plays stay empty */
         }
     }
 
