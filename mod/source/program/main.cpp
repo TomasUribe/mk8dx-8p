@@ -675,7 +675,16 @@ namespace {
             }
             if (selscreen::IsB(self)) {
                 selscreen::EnterB();
+                static u32 nb = 0;
+                bool dbg = config::Get().selprobe && *reinterpret_cast<s32*>(self + 0x120) == 4 && nb < 6;
+                if (dbg) {
+                    nb++;
+                    LOG("Bcalc before: st %d 8c0 %d 8c4 %d 8c5 %d slot0 %d slot1 %d", *reinterpret_cast<s32*>(self + 0x120), *reinterpret_cast<s32*>(self + 0x8C0),
+                        self[0x8C4], self[0x8C5], *reinterpret_cast<s32*>(self + 0x904), *reinterpret_cast<s32*>(self + 0x90C));
+                }
                 Orig(self);
+                if (dbg)
+                    LOG("Bcalc after:  st %d slot0 %d slot1 %d", *reinterpret_cast<s32*>(self + 0x120), *reinterpret_cast<s32*>(self + 0x904), *reinterpret_cast<s32*>(self + 0x90C));
                 selscreen::ExitB();
                 return;
             }
@@ -689,6 +698,18 @@ namespace {
             Orig(scene);
             if (config::Get().dual8)
                 selscreen::UpdateB();
+        }
+    };
+
+    /* dual8: the slot-ready check reads shared per-slot records that A's join already advanced; in B's context it holds. */
+    HOOK_DEFINE_TRAMPOLINE(SlotReadyHook) {
+        static bool Callback(u32 slot) {
+            static u32 n = 0;
+            bool inb = selscreen::InB();
+            if (n < 12) { n++; LOG("slotReady(%u) inB=%d orig=%d", slot, inb, (int)Orig(slot)); }
+            if (inb)
+                return true;
+            return Orig(slot);
         }
     };
 
@@ -940,8 +961,10 @@ namespace {
         }
         if (f.selprobe || f.dual8)
             SelCalcProbe::InstallAtOffset(game::SelCalc.offset);
-        if (f.dual8)
+        if (f.dual8) {
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
+            SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
+        }
         if (f.hudtest)
             PageUpdateProbe::InstallAtOffset(game::PageCalc.offset);
         if (f.selprobe || f.sel8)

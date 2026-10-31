@@ -145,6 +145,24 @@ race)
     done
     echo "race requested; give it ~60 s to load (grep 'menu asked for' $LOG)"
     ;;
+menu)   # emu/eden.sh menu [players]   title -> Multiplayer N players -> VS Race -> character screen (applet closed). Stops before any A press that isn't safe.
+    N="${2:-8}"
+    W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
+    seen 'hide page 3 ' 150 || { echo "no title screen"; exit 1; }
+    for i in $(seq 1 12); do key q e; sleep 2; seen 'show page 35 ' 3 && break; [ "$i" = 12 ] && { echo "no main menu"; exit 1; }; done
+    sleep 14
+    key Down; sleep 3
+    [ "$(menu_row)" = multi ] || { echo "Multiplayer is not highlighted: stopping"; exit 1; }
+    for i in $(seq 3 "$N"); do key Right; sleep 0.8; done
+    sleep 2
+    key c; waitlog 'show page 36 ' 15 || { echo "mode list never opened: stopping"; exit 1; }
+    sleep 4
+    key Down; sleep 3; key c
+    sleep 5
+    "$0" applet 40
+    sleep 6
+    echo "character screen should be up"
+    ;;
 applet)   # emu/eden.sh applet [seconds]   wait for the game's Controller Applet window and click OK (the game waits on it, e.g. after VS Race)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
     for i in $(seq 1 "${2:-30}"); do

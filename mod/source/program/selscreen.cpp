@@ -305,6 +305,8 @@ namespace mk8p::selscreen {
         LOG("dual8: instance B ready: flow %p (panels field %p, A's %p)", s_BPages[5], At<u8*>(s_BPages[5], 0x728), At<u8*>(saved[5], 0x728));
     }
 
+    bool InB() { return s_InB; }
+
     bool IsB(u8* flow) { return s_BReady && flow == s_BPages[BCount - 1]; }
 
     void EnterB() {
@@ -340,6 +342,17 @@ namespace mk8p::selscreen {
                 LOG("dual8: A: +1a8 %08x +120 %d +124 %d | B: +1a8 %08x +120 %d +124 %d", At<u32>(a, 0x1A8), At<s32>(a, 0x120), At<s32>(a, 0x124), At<u32>(b, 0x1A8),
                     At<s32>(b, 0x120), At<s32>(b, 0x124));
             }
+            if (calls % 60 == 0) {
+                u8* bg = At<u8*>(s_BPages[BCount - 1], 0x1B0);
+                u8* ag = At<u8*>(s_ASaved[BCount - 1], 0x1B0);
+                static u32 last[8] = {};
+                u32 cur[8] = { At<u32>(bg, 0x30), At<u32>(bg, 0x50), At<u32>(bg, 0x70), At<u32>(bg, 0x90), At<u32>(ag, 0x30), At<u32>(ag, 0x50), At<u32>(ag, 0x70), At<u32>(ag, 0x90) };
+                if (std::memcmp(last, cur, sizeof(cur)) != 0) {
+                    std::memcpy(last, cur, sizeof(cur));
+                    LOG("dual8: cursor cells B: %u %u %u %u | A: %u %u %u %u (B slot states %u %u %u %u)", cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7],
+                        At<u32>(bg, 0x28), At<u32>(bg, 0x48), At<u32>(bg, 0x68), At<u32>(bg, 0x88));
+                }
+            }
             if (calls <= 5 || calls % 300 == 0)
                 LOG("dual8: B calc #%u: A flow state %d, B flow state %d", calls, At<s32>(s_ASaved[BCount - 1], 0x120), At<s32>(s_BPages[BCount - 1], 0x120));
         }
@@ -349,14 +362,12 @@ namespace mk8p::selscreen {
             s_BStarted = true;
             u8* b = s_BPages[BCount - 1];
             At<s32>(b, 0x120) = 4;
-            /* what the flow's calc does for a slot in state 2 (4B99C8 case 2): state 3, the slot's joined bit, its grid cursor on */
-            u8* grid = At<u8*>(b, 0x1B0);
-            for (s32 k = 0; k < 4; k++) {
-                At<s32>(b, 0x904 + 8 * k) = 3;
-                At<u32>(b, 0x1A8) |= 1u << k;
-                Fn<void (*)(u8*, s32, u32, u32, u32, u32)>(game::GridCursorOn)(grid, k, At<u32>(grid, k * 0x20 + 0x30), 0, 1, 0);
-            }
-            LOG("dual8: B's flow state set to 4, slot states to 3, cursors on (grid %p)", grid);
+            for (s32 k = 0; k < 4; k++)
+                At<s32>(b, 0x904 + 8 * k) = 2;   /* joining: B's own calc finishes the join (SlotReady is answered true in B's context) */
+            for (s32 k = 1; k < BCount; k++)
+                At<u8>(s_BPages[k], 0x158) = 1;   /* the 'running' flag the scene's tick checks (A's pages get it from the link entering the state) */
+            LOG("dual8: B's flow state set to 4, slot states to 2, pages ticking");
+            LOG("dual8: direct SlotReady(0) in B's context -> %d", (int)Fn<bool (*)(u32)>(game::SlotReady)(0));
         }
     }
 
@@ -367,6 +378,29 @@ namespace mk8p::selscreen {
         if (!s_BReady || !s_Shown)
             return;
         EnterB();
+        {
+            /* once B's slots have all joined (state 3), ask its calc for the screen's cursor / picks initialisation (flag +0x8C5, like A's screen setup) */
+            u8* b = s_BPages[BCount - 1];
+            static bool initDone = false;
+            if (!s_BStarted)
+                initDone = false;
+            else if (!initDone && At<s32>(b, 0x904) == 3 && At<s32>(b, 0x90C) == 3 && At<s32>(b, 0x914) == 3 && At<s32>(b, 0x91C) == 3) {
+                initDone = true;
+                b[0x8C5] = 1;
+                LOG("dual8: B's cursor init requested (+8C5)");
+            }
+        }
+        {
+            static u32 n = 0;
+            if (++n % 600 == 1) {
+                for (s32 k = 0; k < BCount; k++) {
+                    u8* p = s_BPages[k];
+                    LOG("dual8: B page %u (%p): +158 %02x +18c %08x +190 %08x state %d", BIds[k], p, At<u8>(p, 0x158), At<u32>(p, 0x18C), At<u32>(p, 0x190), At<s32>(p, 0x120));
+                }
+                u8* a = s_ASaved[BCount - 1];
+                LOG("dual8: A flow: +158 %02x +18c %08x +190 %08x", At<u8>(a, 0x158), At<u32>(a, 0x18C), At<u32>(a, 0x190));
+            }
+        }
         for (s32 k = 1; k < BCount; k++) {
             u8* page = s_BPages[k];
             if (page != nullptr && At<u8>(page, 0x158) != 0)
