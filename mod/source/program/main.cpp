@@ -1137,6 +1137,25 @@ namespace {
         }
     };
 
+    /*
+     * Race audio keeps human karts in a 4-slot array (game::AudioHumanReg). Once 4 are in, the store sequence is pointed
+     * at a stand-in manager (same +0x28, which the game's next call reads), so humans 5-8 leave the real one alone.
+     */
+    HOOK_DEFINE_INLINE(AudioHumanReg) {
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            alignas(16) static u8 s_Spare[0x110];
+            u8* mgr = reinterpret_cast<u8*>(ctx->X[20]);
+            if (mgr == s_Spare || *reinterpret_cast<s32*>(mgr + 0x104) < 4)
+                return;
+            *reinterpret_cast<u64*>(s_Spare + 0x28) = *reinterpret_cast<u64*>(mgr + 0x28);
+            *reinterpret_cast<s32*>(s_Spare + 0x104) = 4;
+            ctx->X[20] = reinterpret_cast<u64>(s_Spare);
+            static s32 s_Logged = 0;
+            if (s_Logged++ < 8)
+                LOG("human58: race audio already has 4 human karts; kart audio %p kept out of its list", reinterpret_cast<void*>(ctx->X[19]));
+        }
+    };
+
     /* ---- items for players 5-8 ---- */
 
     HOOK_DEFINE_TRAMPOLINE(ItemOwnerInput) {
@@ -1312,6 +1331,8 @@ namespace {
         /* Also with items58 alone: kart 0's unit ctor is where a new race drops the last race's units. */
         if (f.human58 || f.items58)
             DriverUnitCtor::InstallAtOffset(game::DriverUnitCtor.offset);
+        if (f.human58)
+            AudioHumanReg::InstallAtOffset(game::AudioHumanReg.offset);
         if (f.items58)
             ItemOwnerInput::InstallAtOffset(game::ItemOwnerInput.offset);
         if (f.camprobe)

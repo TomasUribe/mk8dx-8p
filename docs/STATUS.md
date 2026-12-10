@@ -1,5 +1,24 @@
 # Status log (newest first)
 
+## 2026-12-09 (no hardware, emulator-verified): the 8th human kart crash found and fixed (`MaxHuman` 3 -> 4)
+
+- Cause (static, Ghidra + disassembly): race audio's per-kart setup registers every kart whose unit is human into
+  `mgr+0xA0[mgr+0x104]` (main+AC348..AC3A4) with no bound. The array has 4 slots (+0xA0..+0xBF); +0xC0 / +0xC8 / +0xD0 hold
+  other kart-audio pointers, so humans 5-7 silently overwrote those (why 7 worked), and an 8th writes +0xD8, which the
+  per-frame loop AA16C (`mgr+0xA0[k]+0x258` -> vcall +0xA0) then calls: the run-23 crash.
+- Fix (`game::AudioHumanReg`, inline hook at AC35C, with `human58`): once 4 humans are in, the store sequence runs on a
+  stand-in manager (the real one's +0x28 copied, which the game's next call `8E414` reads), so humans 5-8 leave the real
+  manager alone. `drive::MaxHuman` = 4: player 8 drives kart 8 with controller No8. This also stops 5-7 player races from
+  overwriting the +0xC0.. fields.
+- **Verified in Eden** (8 players, dual8 select screen, emu-dual8 + vpad58 + probe): all four extra karts built human, the guard
+  logged 4 kart-audio objects kept out, the race started (`12 karts (menu asked for 8 players)`), eight cells and HUDs at 60 fps,
+  no crash. Holding A on pads 5-8: `drive58: player 5..8 ... input 001`, and karts 4-7 moved to 5th-8th ahead of the idle
+  players 1-4 (9th-12th). Player 8 drives kart 8.
+- Eden ran with NVIDIA's 595.99.02 user-space libraries (extracted from the .run, `emu/nvidia-595.99/`, chosen by `emu/env.sh`
+  only while the loaded kernel module is 595.99.02) because the system libraries were upgraded to 595.112 without a reboot.
+- Seen again in the same run (old, emulator timing): at one instant each shared cell pair (1/5, 2/6, 3/7, 4/8) showed the same picture.
+- Unknown: whether race music intensity / lead-player audio now ignores players 5-8; console untested.
+
 ## 2026-10-31 (no hardware): selected-part boxes for players 5-8; what 3D podiums for 5-8 need
 
 - Kart parts screen: players 5-8 now get the selected-part box (with the arrows) on their strips, in their own colours, and it follows their cursor

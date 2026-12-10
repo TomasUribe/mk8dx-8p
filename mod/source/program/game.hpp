@@ -341,6 +341,14 @@ namespace mk8p::game {
      * +0x14C bit 2, +0x164) and returns when it has none, which is the case for karts 4..7 (run 10).
      * The direction is a stick-Y float (162F0: throw back when < -0.5, or < 0.5 for item kind 2).
      */
+    /*
+     * Race audio's human-kart registration (in the per-kart audio setup): every kart whose unit says "human" is stored
+     * at mgr+0xA0[mgr+0x104] and the count raised, with no bound. The array has 4 slots (+0xA0..+0xBF); +0xC0.. are other
+     * kart pointers (leader etc.), so humans 5-7 overwrite those and an 8th writes +0xD8, which the per-frame loop
+     * (AA16C: mgr+0xA0[k]+0x258 -> vcall +0xA0) then calls into: the 8-human crash at race start. At this instruction
+     * (ldrsw x8, [x20, #0x104]) x20 = mgr, x19 = the kart's audio object.
+     */
+    constexpr Site AudioHumanReg        { "RaceAudio::registerHuman",  0xAC35C,  0xB9810688 };
     constexpr Site ItemOwnerInput       { "ItemOwner::calcInput",     0x3FC70,  0xD102C3FF };
     constexpr ptrdiff_t ItemOwnerUse      = 0x38;   /* u8 item button held (CPU path) */
     constexpr ptrdiff_t ItemOwnerDir      = 0x3C;   /* f32 throw direction (CPU path) */
@@ -353,7 +361,7 @@ namespace mk8p::game {
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
-        KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, CamMgrCalc,
+        KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,

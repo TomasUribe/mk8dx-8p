@@ -14,12 +14,10 @@ namespace mk8p::drive {
     constexpr s32 FirstKart = 4;
     constexpr s32 MaxExtra = 4;
     /*
-     * At most 3 extra players get a human-style unit (7 human-style karts in all). Run 23 (emulator): an 8th one (kart 7, or
-     * kart 8 when the fourth extra player is moved there) crashes the game when the race starts: a loop over the karts
-     * calls a method on a bad object at its 8th iteration. Player 8 therefore follows kart 7 as an ordinary AI kart (its
-     * camera made active by `cam58`, its HUD page bound to kart 7), not a controllable one.
+     * Every extra player gets a human-style unit. Up to 0.9.x an 8th human-style kart crashed the race start (run 23): race
+     * audio keeps human karts in a 4-slot array without a bound (game::AudioHumanReg); the mod now keeps humans 5-8 out of it.
      */
-    constexpr s32 MaxHuman = 3;
+    constexpr s32 MaxHuman = 4;
     constexpr s32 ExtraKart(s32 slot) { return FirstKart + slot; }
     constexpr u32 FirstPad = 4; /* No5 */
 
