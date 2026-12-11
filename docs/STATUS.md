@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): podium8chars with the stage heap: racers 5-8 load, the reloaded karts crash (null animation)
+
+- The menu stage's 100 MB "HeapResident" heap (398898()+0x270 -> +0x50, 425C70) had 0xAD0600 free on the character screen. Giving
+  racers 4-7's records resource holders from it (891984(rec, heap, 0), from a wrapped filter functor on the racer manager's loader
+  thread) works: the load step then loads them like players 1-4's (spare record, RacerSetInfoSwap / RacerSetInfoLoad), the wrapped
+  load functor (+0x4F08) reports them, and 16F08C reloads karts 4-7 from them. The 8 holders leave 0x9D840 (630 KB) free.
+- The reloaded karts crash: kart animation calc ED7C0 (at F37AC) calls vtable +0x78 of an animation object taken from model +0x38
+  [index +0x89A..] that has no vtable (pc 4). Without the settle skip the same calc runs inside 16DC0C, which is where the earlier
+  "hang in 16DC0C" came from. So the new set's animation objects were never built: next suspects are the holders (made by hand, one
+  per record, sizes fixed by 891984) or resources the scene loads per racer besides the record (menu animations).
+- Code of this attempt: docs/wip/podium8chars-stageheap.patch (on top of a51e16c; plus main.cpp: racers::AfterLoadPhase after the
+  load step's Orig, RacerLoadPhase hook installed for podium8chars).
+- New tool: tools/gdbdump.py, a minimal GDB remote client for Eden's GDB stub (qt-config use_gdbstub=true, port 6543): start it
+  before Eden, touch the trigger file when the game hangs, it prints the stopped thread's pc / sp / lr (the stop reply; main's base
+  changes every boot, see the log's "main loaded at"). Turn the stub off again afterwards (Eden waits for a client at boot).
+
 ## 2026-12-12 (emulator): why players 5-8's podium karts can't change character yet (menu racer resources)
 
 - The `podium8chars` hang (Eden at 0 fps a few seconds after a kart 4-7 reload) only happens when the reloaded character differs from
