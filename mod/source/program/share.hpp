@@ -17,6 +17,9 @@ namespace mk8p::share {
     bool LayersMode();
     /* layers58: one of the four extra 3D layers. */
     bool IsExtraLayer(u8* layer);
+    void InstallPodiumHooks();   /* podium8: the menu presenter's per-player calls drop players 5-8 */
+    /* podium8: Kart::playerInfo for menu kart 4-7: player k-4's record with player k+1's character and parts */
+    u8* PodiumPlayerInfo(s32 kart, u8* base);
     u8* ExtraLayer(s32 k);   /* layers58: extra 3D layer k (scene view 4 + k) while it is shown, else nullptr */
 
     /* layers58: an extra layer is visible (placed on a player 5-8 cell). */

@@ -35,4 +35,6 @@ namespace mk8p::selscreen {
     void UpdateB(u8* scene);   /* after each scene page update: B's pages tick in B's context */
     /* sel58 round 2 starts or ends: live and frozen panel pages trade places. */
     void Swap();
+    /* dual8: player 5+k's current character / body / tire (B's copy of the race settings' pick tables), false when unknown */
+    bool BPick(s32 k, u32& chara, u32& body, u32& tire);
 }

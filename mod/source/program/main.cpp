@@ -1252,7 +1252,10 @@ namespace {
     /* kart k asks for local player k's info while it is built; the menu has 4 players, so podium karts 5-8 borrow players 1-4's */
     HOOK_DEFINE_TRAMPOLINE(KartPlayerInfoHook) {
         static u64 Callback(s32 kart) {
-            if (s_KartHeapDiv > 1 && kart >= 4 && kart < 8)
+            uintptr_t from = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - exl::util::modules::GetTargetStart();
+            if (s_Podium8 && s_KartHeapDiv <= 1 && config::Get().podium8 && kart >= 4 && kart < 8 && from >= 0x16EDDC && from < 0x16EEF0)
+                return reinterpret_cast<u64>(share::PodiumPlayerInfo(kart, reinterpret_cast<u8*>(Orig(kart - 4))));   /* the character load (16EDDC) only */
+            if ((s_KartHeapDiv > 1 || (s_Podium8 && config::Get().podium8)) && kart >= 4 && kart < 8)
                 kart -= 4;
             return Orig(kart);
         }
@@ -1578,6 +1581,8 @@ namespace {
             RenderBindScene::InstallAtOffset(game::RenderBindScene.offset);
             SceneInitHook::InstallAtOffset(game::SceneInit.offset);
             Layer3DPriority::InstallAtOffset(game::Layer3DPriority.offset);
+            if (f.podium8)
+                share::InstallPodiumHooks();
             /* models keep 4 view slots (widening them hits 4-bit per-view masks, STATUS 2026-12-09); views 4-7 borrow slots 0-3 */
             if (!f.wide58) {
                 ModelDrawListsHook::InstallAtOffset(game::ModelDrawLists.offset);

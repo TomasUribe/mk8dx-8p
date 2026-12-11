@@ -1,5 +1,24 @@
 # Status log (newest first)
 
+## 2026-12-11 (emulator): `podium8`: players 5-8's karts drawn on the character screen
+
+- Karts 4-7 of `podium58`'s 8-kart menu director load at build (borrowing players 1-4's info) but stay where the menu parked them
+  (-120, 5.9, -120), and their drawn models don't follow a new pose (16D82C, the entry matrices +0x80.., the unit pose all tried).
+  Like the race's extra views, each extra podium view now gets its own camera (s_XCam) around kart 4+v: the podium shot turned half
+  way round (the parked karts face +z), 0.55 of the distance. Their character models are shown per view with 113C88(model, on, view)
+  over the kart's current set (entry +0x248 + set * 0x78, models at node +0x10); 16E184 (the game's version) only knows players 1-5.
+  Result (Eden, 8 players): rows 3-4 show a 3D kart and driver each, 47 shown frames/s, stable. Not yet: platforms under them (the
+  presenter's platforms stand at the origin), the turntable, and players 5-8's own characters.
+- Characters (`podium8chars`, experimental): a menu kart loads driver and parts from Kart::playerInfo(kart) in 16EDDC -> 16DEF4
+  (+0xD40 body, +0xD44 tire, +0xD48 glider, +0xD4C character). For karts 4-7, called from 16EDDC, the hook returns a copy of
+  player k-4's record with player k+1's picks (selscreen s_BPicks), and 16F08C(entry) reloads the kart when the pick changes. The
+  reload works (the right character appears) but Eden hangs a few seconds later, even for a single kart and with a valid UI player
+  index; cause unknown (the reload's double-buffered set swap, states 5..10 in 16E8D4, is the next suspect).
+- The menu presenter (4 player entries) is reached from the karts' menu controllers (kart+0x30, player index +0xC0, -1 for karts 4-7)
+  through 8-byte thunks (427648..427698); hooks there overlap (a far hook rewrites 4-5 instructions), so the presenter functions
+  430D5C / 430E58 are guarded instead (players outside 0-3 dropped). The earlier "freezes" on entering the screen were a leftover
+  per-frame log loop (fixed in 44e8c79).
+
 ## 2026-12-11 (emulator): `podium8`: 3D podium views for players 5-8 on the character screen (platforms; karts not yet)
 
 - With `layers58` + `wide58` the menu's model scene has 8 views and the four extra 3D layers are bound to views 4-7. `podium8`: on the

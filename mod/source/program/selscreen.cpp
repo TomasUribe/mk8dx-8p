@@ -373,6 +373,16 @@ namespace mk8p::selscreen {
         }
     }
 
+    bool BPick(s32 k, u32& chara, u32& body, u32& tire) {
+        if (k < 0 || k >= 4)
+            return false;
+        /* s_BPicks mirrors settings +0x1FB4: the characters under the cursors (+0x00), characters (+0x10), bodies (+0x20), tires (+0x30) */
+        chara = At<u32>(s_BPicks, 4 * k);
+        body = At<u32>(s_BPicks, 0x20 + 4 * k);
+        tire = At<u32>(s_BPicks, 0x30 + 4 * k);
+        return chara < 0x40;
+    }
+
     static void TintGroups58(u8* page) {
         u8* root = RootPane(page);
         for (s32 k = 0; k < 4 && root != nullptr; k++) {
