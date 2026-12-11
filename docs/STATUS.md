@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): why players 5-8's podium karts can't change character yet (menu racer resources)
+
+- The `podium8chars` hang (Eden at 0 fps a few seconds after a kart 4-7 reload) only happens when the reloaded character differs from
+  the record's owner's: with the record of player k-4 and the same character it runs (47 fps). The driver/kart models come from the
+  racer manager's per-racer resource records (sys+0x808: +k * 0x20 + 0x160, two records, current at +0x170; +0xD38 = the record's
+  resource heap, made by 891984 "DriverModelResource%d" / "BodyModelResource%d" / ...; +0xD40 body, +0xD44 tire, +0xD48 glider,
+  +0xD4C character). A new character is loaded by the racer manager thread (sead::Thread; messages = load steps, 618DD0 = sendMessage;
+  step 5 runs when the character screen opens) into the spare record of each racer whose id (+0x2D8) is set and which the scene's
+  filter functor (+0x4EE8) accepts; then the swap functor (+0x4EF8) / the step flips the index.
+- Tried (reverted): racers 4-7 given players 5-8's picks and ids before steps 3 / 5, the three functors wrapped for ids 4-7, step 5
+  requested with 618DD0(mgr, 5, 0) on a pick change, RacerSetInfoLoad (8920EC) called for racer k's record from the filter (loader
+  thread). The record takes the character, but racers 4-7 have no resource heap in the menu (+0xD38 null) and 891984(rec, 0, 0)
+  fails to make one: the menu scene only sets up resources for 4 racers. So the menu needs memory for 4 more racers' resources
+  (the 8-kart director's halved KartWork heaps are the only memory freed so far) before karts 4-7 can show players 5-8's characters.
+- Pads for tests: pads 5-8 are A = H (72), d-pad right = U (85) in Eden's config; `emu/eden.sh keys 1 u` moves players 5-8's cursors.
+
 ## 2026-12-11 (emulator): podium8 shots oriented like players 1-4's; character reload hang narrowed down
 
 - Players 5-8's podium cameras are the podium camera moved with kart v's pose onto kart 4+v's (director entry +0x80, 3 x 4 column-major,
