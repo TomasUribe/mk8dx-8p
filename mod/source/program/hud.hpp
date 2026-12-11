@@ -36,6 +36,18 @@ namespace mk8p::hud {
     bool PerFrame(s32 v, u32 half, bool draw, bool active);
 
     /*
+     * layers58 (8 real views): player v+5's HUD page drawn every frame next to player v+1's: moved to the full-screen race HUD
+     * layer (its draw table entry) with its root pane scaled / moved into player v+5's cell (xf = scale x, y relative to the
+     * pane's own, translate x, y in layout units). Returns false (and gives the page its own layer back) when not racing.
+     */
+    bool Split(s32 v, bool active, const f32 (&extra)[4]);
+
+    /* layers58: the UI page layer player v+5's HUD page is opened on (the race HUD page's, drawn by the full-screen race HUD 2D layer),
+     * and the race HUD page's layer; -1 if there is no race page. */
+    s32 ExtraLayerId(s32 v);
+    s32 RaceLayerId();
+
+    /*
      * grid58 (5-7 players): the 4-way vertical divider (P_Partition_y; _x is the horizontal one) runs down the
      * screen centre, through a view in every centred layout except 8 players, so it is hidden. Every frame of
      * a live race.

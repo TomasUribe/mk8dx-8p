@@ -1,5 +1,102 @@
 # Status log (newest first)
 
+## 2026-12-11 (no hardware, emulator-verified): `wide58`: 8 real model view slots, all 8 cells correct, HUD for players 5-8
+
+- Correction to 2026-12-09: model +0x159 is not two per-view masks. Its nibbles are per-**GPU-buffer** dirty flags (buffer index = model
+  +0xC0 & 3, count +0x15A from create args +0xC: -1 = resource default, races use 2). The view count is create args **+8** -> model +0xE0
+  (getter vtable +0x1F8, `6A02D4`). The shape uniform fill is views (+0xE0) x buffers (+0x15A), `62D8CC(shape, view, buf)`. The old
+  widening attempt changed args +0xC (buffers), the wrong field.
+- `wide58` (with `layers58`): `ModelCreateProbe` (69BB0C) turns args +8 = 4 into 8 for the call, so every model gets 8 view slots;
+  the slot-sharing hooks (6E131C, 62D8CC, 62D91C, 6A0A40) are not installed; `Model::viewCalc` (6E2430) keeps the scene's mask 0x1F,
+  count 8 (bits for views 4-7 added). Result (Eden, 8 players): every cell shows the full course with its own camera,
+  tools/flicker.py 28.3 updates/s per cell, 0 blips, 0 wrong pictures (= time sharing's per-player rate, without sharing). ~6 min at
+  the start without a hang. Not checked: memory on the console, other courses, a full race with driving players.
+- Bottom row painted over the HUD (GO!, minimap cut at the row boundary; `xhide58` showed them). Cause: calcCommand (667358) sorts
+  the layers' draw nodes into job lists by priority (+0x88; > 10, 1..10, <= 0; higher first) and each worker records its jobs into
+  its own command buffer. The HUD's 2D layers (10) follow the game's 3D layer (592, `Layer3D::updatePriority` 68D474) on its worker;
+  the extra layers (5: their render setup entry has +0x408 == 1) ran on other workers whose buffers reach the GPU later. Raising
+  their priority to 592 alone did not help (still other workers). Fix (`Layer3DPassHook`, 68D1D8): the extra layers' own jobs only
+  note their pass-0 render target and return; after the game layer's pass 10, each shown extra layer runs passes 0, 2-10 as one block
+  on that worker. Running the extras' early passes first deadlocked in pass 7 of view 4 (views take transient GPU memory early and give
+  it back in pass 9 via `6F98D0`; the pool waits when full), hence one view at a time.
+- Players 5-8's HUD: their pages (one per view object) go on the race page's full-screen 2D layer (`PageLayer` +0xDC, 10) with the
+  root pane scaled into the cell (`hud::Split`: base scale x cell / screen, translate to the cell centre, 1280 x 720, y up). Writing
+  pane scale / translate directly needs the pane's global-matrix dirty bit (`PaneFlags` bit 4, 0x10), else nothing moves.
+- Minimap stays at the screen centre (the 4-player layout), now drawn whole.
+
+## 2026-12-09 (late, no hardware): why `layers58` (8 real views) hangs: the model class packs per-view flags into 4-bit nibbles
+
+- Measured first, Eden, 8 players driving, `play-dual8-60` (block=1): every cell ~29 new pictures a second (tools/flicker.py updates/s 28.6-28.7,
+  0 wrong pictures), 57-58 shown frames/s (rateprobe). block=3 (what `play-dual8` uses) is ~10.
+- Model create `69BB0C`: the view count comes from args +0xC (or resource +0x60 -> +0x3E0) into model +0x15A; per shape (model+0x108, entries
+  0x68) a GPU uniform buffer array (+0x20, 0x48 each, index `sub + stride(+0xF) * view`) is filled in a views x +0x15A loop (`69C490` is the
+  same loop for later updates; `62D8CC` map / `63593C` write / `62D91C` flush).
+- The blocker: model +0x159 holds two per-view masks in one byte: low nibble `(1 << views) - 1`, high nibble `(0x10 << views) - 0x10` (end of
+  69BB0C). With 8 views they overlap. 30 ldrb / 37 strb of +0x159 in main, 28 of the reads in the model code (695D64..6A0190). Widening that
+  means patching every reader and writer, plus the other 4-wide per-view fields (scene units made by 722110 with +0xE0 = 4, kart model masks
+  of 4 bits per set at 141590) and twice the per-model view memory.
+- Decided (user: "whatever you think is better"): no widening; players 5-8 get real views that reuse the 4 model view slots.
+- Draw path (static, 2026-12-09): Layer3D draw `68D1D8(layer, passInfo)` switches on the pass (0 opaque `6AD7CC`, 1 view calc `6AD91C`, 2 `6ADA00`,
+  4 / 5 / 7 / 9) and passes only the scene (`layer+0x1020`) and the layer's scene view index (`layer+0x1088`, s8; -1 = none). Binding:
+  `68D4F4(layer, scene)` -> `6AB220(scene, layer)` puts the layer into the first free scene view (`scene+0xF8`, 0x3E0 each, count `scene+0xF0`,
+  owner layer at view `+0x390`). Every pass works on the view struct: flags `+0x388`, own index (or parent view) byte `+8`, sub-cameras
+  `+0x10` count / `+0x18` blocks of 0x370 (matrices at +0, +0x30, +0x90), GPU camera uniforms written by `6FDFAC(view+0x310, i, ...)` in the
+  view calc `6A20EC`. Model draw lists per view are filled by `6E131C` (per model, per view: items of 0x48 appended to the view's queues).
+- So two layers sharing one scene view share its camera uniforms. Plan: keep the scene's views 4-7 (SceneInitHook already makes 8) for the
+  extra layers' cameras, but have them draw view 0-3's model draw lists (models keep 4 slots); check whether view `+8` is the slot index
+  the model draw uses, and give the shared views a culling volume that covers both cameras.
+- Experiment (layers58 reworked, Eden, 8 players): models keep 4 slots; `ModelDrawListsHook` (6E131C) remaps queue slots 4-7 -> 0-3 for the
+  call. Boot and the 8-view scene now work (extra layers bound to views 4-7); the race hangs at 0 fps on the first frame an extra layer is
+  shown. Trace (`l58trace`, flushed per line): every layer calc incl. Sub58_0..3 returns, 684EF0 returns, job lists +FA8 and +70 run on
+  cores 0-2 and return, job list +138 core 0 returns; the hang is in a later job-list run (+138 core 1/2 or +200), i.e. in a scene job
+  for views 4-7 on a worker. Next: log the job entries those lists hold (which scene / view) and look for other per-view arrays indexed
+  by view 4-7 (scene units from 722110 sized by +0xE0 = 4, the 0x360 object made with view count at +0x238).
+- 2026-12-10, emulator iterations (`emu/test.sh <config> 8 <regex> [shot]`, ~200 s per run, refuses to start with < 9 GB free):
+  1. `ModelDrawListsHook` must keep queues 4-7 remapped to slots 0-3 permanently (the culling after 6E131C reads them again).
+  2. `Model::viewCalc` (6E2430) in the race gets view mask 0x1F and count 8: both capped to the 4 slots (mask bits 5-8 cleared,
+     count 4), else culling writes views 4-7 into 4-slot models (hang in the job, frame 1).
+  3. Pass 4 (`6ADB80`, deferred G-buffer) of view 4 hung in `6B40DC` ("Model(GBuffer/Opa+AlphaMask)") -> `6A1D98` (queue draw):
+     the model draw reads the scene view's index byte `+8` for per-model / per-shape view data. Setting views 4-7's `+8` to 0-3
+     (share.cpp BindExtraLayers) fixed it: **frames 0-1 render; first picture of 3D in players 5-8's cells.**
+  4. With `+8` shared, partner views (v, v+4) share slot v's CPU state (the per-view G-buffer object `scene+0x4218`, 8 exist, all
+     with the same render-target textures) and deadlock when their passes run on two workers (frame 2). A per-pair lock around
+     `Layer3D::pass` gets to **frame 6**; frame 7 deadlocks (passes of views 0 / 5 / 6 open inside the game: a pass waits on its
+     partner while the partner's thread waits for the lock).
+  5. Tried: `+8` kept at 4-7 (own G-buffer objects) and only the shape accessors `62D8CC` / `62D91C` mapped -> hangs at frame 1
+     (other model-side reads of the view index).
+  6. The frame-7 deadlock with the per-pass lock: view 0's pass 7 waits inside the game for view 4's pass 0 (passes sync across
+     views), whose thread waits for the pair lock. Locking only passes 4 and 9 runs past frame 9 at ~47-60 shown frames/s and then
+     freezes; the picture shows view pieces at the wrong size / place: partners overwrite each other's per-view G-buffer state.
+     **Conclusion: sharing the index byte `+8` between partners is a dead end.** Views 4-7 must keep `+8` = 4-7 (own G-buffer state;
+     8 G-buffer objects exist) and only the model-side per-view data must map to slots 0-3: find every model / shape read of the
+     view index on the draw path (`6A1D98` -> draw context `6A09F4` -> per-item draw) and remap those, beyond 62D8CC / 62D91C.
+  7. **Stable 8-view race (2026-12-10/11, Eden):** views 4-7 keep `+8` = 4-7 (own G-buffer objects), the model side is mapped to slots
+     0-3 by: draw lists (6E131C queue slot, permanent), culling (6E2430 mask & 0x1F, count <= 4), the draw context's index copy
+     (inline hook at 6A0A40, `ctx+0x20`), shape per-view accessors (62D8CC / 62D91C). No lock. exlaunch's trampoline pool had to grow
+     (JitSize 0x4000 -> 0x8000: 81 hooks max before). Result: the race runs, all 8 cells draw 3D + HUD every frame (flicker.py:
+     ~25 updates/s per cell = the game's rate; no time sharing), 25-41 shown frames/s in Eden (time sharing: 57-60), each extra camera
+     on its own kart (camera log).
+  8. Remaining defect: in each pair (v, v+4) one view at a time draws without the course (dark background, karts and lights only;
+     which one changes between runs / moments). Sharing the item view masks of partners (entry +8 bits) did not change it. Most
+     likely cause: per-view model GPU uniforms written at draw / record time into the shared slot v, so the GPU draws one partner with
+     the other's values. Fix needs separate per-view GPU uniform blocks for views 4-7 in every model / shape (shape +0x20 arrays,
+     0x48 descriptors, index sub + stride * view): GPU memory per model, i.e. the memory part of the widening.
+  9. Missing-course analysis (2026-12-11): extra layers hidden (`xhide58`) -> base views always keep the course, so drawing views
+     4-7 breaks their partners. Per-pass skip (`skip58=N`) bisection: no single pass fixes it; skipping pass 0 hangs the race load.
+     Per-view arrays checked and not the cause: G-buffer objects (scene+0x4218, 8), pass-0 render setup (scene+0x3FD0+0x260, 8),
+     scene view rects (distinct). Queue probe (view+0x3A0 queue 0, count +0x3C): with the culling count capped at 4, views 6-7 had
+     **empty** opaque queues; the cap is no longer needed (`cap58` keeps it as an option) and now all 8 views have 200-290 items.
+     The dark cells still happen: a dark cell shows effects (lights, confetti, item boxes) in the right places but no models at all,
+     and it is always one view per pair (v, v+4): the base loses in pair 0, the extra in pairs 1-3. Reading: per-model GPU data
+     written at command-recording time into the shared slot v; the GPU runs later, so the first-recorded partner draws its models with
+     the other's data (off screen). Sharing the models' 4 slots cannot be completed: models need 8 real view slots (the widening:
+     +0x159 4-bit masks, per-view arrays, 2x per-view model memory).
+  Next: find what pass 4-7 of a view waits on from its partner (or the model-side reads of `+8` on the draw path from `6A09F4`'s
+  draw context), so partners can run in parallel without the lock. Trace tooling in main.cpp: `l58trace` (frame stages, job lists
+  with callers), `l58job` (per worker: model view calc, draw lists, Layer3D passes, pass-4 callees), all under `layers58`.
+- Cheaper alternative to look at next: two passes per frame over the existing 4 view slots (calc + draw players 1-4, then calc + draw players
+  5-8 into the extra layers), which needs the per-view uniform buffers not to be overwritten before the GPU has drawn the first pass.
+
 ## 2026-12-09 (no hardware, emulator-verified): the 8th human kart crash found and fixed (`MaxHuman` 3 -> 4)
 
 - Cause (static, Ghidra + disassembly): race audio's per-kart setup registers every kart whose unit is human into

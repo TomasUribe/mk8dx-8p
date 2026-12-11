@@ -520,11 +520,153 @@ namespace {
     };
 
     /* Once per shown frame (60/s like the race logic; run 11: views redraw every shown frame). */
+    /* layers58 trace: the frame stages of the first frames with an extra layer shown, one flushed line each (a hang stops after the last). */
+    s32 s_L58Frames = -1;
+    s32 L58Frame() { return s_L58Frames; }
+    void L58Job(const char* what, void* model, u32 tag);
+    void L58Stage(const char* what) {
+        if (s_L58Frames < 0 && share::LayersMode() && share::ExtraShown())
+            s_L58Frames = 0;
+        static s32 s_Lines = 0;
+        if (s_L58Frames >= 0 && s_L58Frames < 10 && s_Lines < 2000) {
+            s_Lines++;
+            LOG("l58trace: frame %d %s", s_L58Frames, what);
+        }
+    }
+
+    HOOK_DEFINE_TRAMPOLINE(LayerCalcTrace) {
+        static void Callback(u8* layer, u8* a2, s32 a3, u32 a4) {
+            char buf[80];
+            const char* name = layer != nullptr ? *reinterpret_cast<const char**>(layer + 0xD8) : nullptr;
+            snprintf(buf, sizeof(buf), "layer calc %s begin", name != nullptr ? name : "?");
+            L58Stage(buf);
+            Orig(layer, a2, a3, a4);
+            buf[std::strlen(buf) - 5] = 0;
+            std::strcat(buf, "end");
+            L58Stage(buf);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RendererCalcTrace) {
+        static void Callback(u8* r) {
+            L58Stage("renderer calc begin");
+            Orig(r);
+            L58Stage("renderer calc end");
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(Layer3DPassHook) {
+        static void Callback(u8* layer, u32* info) {
+            u32 pass = info != nullptr ? *info : 99;
+            s8 view = layer != nullptr ? static_cast<s8>(layer[0x1088]) : -9;
+            L58Job("pass begin", layer, pass << 8 | static_cast<u8>(view));
+            /*
+             * The extra layers' 3D draw passes run right after the game's 3D layer (view 0) on its worker and command buffer: each
+             * job-list worker records into its own command buffer and the HUD's 2D layers follow the game's 3D layer on its worker,
+             * so extra layers drawn on another worker painted over the bottom row's HUD. Their own jobs only note the render target
+             * (pass 0) and that they are shown. Pass 1 (CPU view calc) keeps its own job.
+             */
+            static u32 s_XLive[4] = {}, s_Tick = 0;
+            static u64 s_XTarget[4] = {};
+            bool extra = view >= 4 && view < 8 && share::IsExtraLayer(layer);
+            if (extra && pass != 1) {
+                if (pass == 0)
+                    s_XTarget[view - 4] = info != nullptr ? At<u64>(reinterpret_cast<u8*>(info), 0x10) : 0;
+                s_XLive[view - 4] = s_Tick;
+            } else {
+                Orig(layer, info);
+                if (view == 0 && pass != 1 && info != nullptr && !share::IsExtraLayer(layer)) {
+                    if (pass == 0)
+                        s_Tick++;
+                    /*
+                     * After the game layer's last pass (10), each extra view runs all its passes as one block: views take transient GPU memory
+                     * in their early passes and give it back in pass 9, and the pool waits when full (with every view's early passes run
+                     * first, pass 7 of view 4 waited forever).
+                     */
+                    if (pass == 10)
+                        for (s32 k = 0; k < 4; k++) {
+                            u8* xl = share::ExtraLayer(k);
+                            if (xl == nullptr || s_Tick - s_XLive[k] > 2)
+                                continue;
+                            alignas(16) u8 copy[0x80];
+                            __builtin_memcpy(copy, info, sizeof(copy));
+                            for (u32 q = 0; q <= 10; q++) {
+                                if (q == 1)
+                                    continue;
+                                *reinterpret_cast<u32*>(copy) = q;
+                                At<u64>(copy, 0x10) = q == 0 && s_XTarget[k] != 0 ? s_XTarget[k] : At<u64>(reinterpret_cast<u8*>(info), 0x10);
+                                Orig(xl, reinterpret_cast<u32*>(copy));
+                            }
+                        }
+                }
+            }
+            L58Job("pass end", layer, pass << 8 | static_cast<u8>(view));
+        }
+    };
+
+    /* layers58 trace (temporary): pass 4's callees, begin / end with their 2nd and 3rd args (cmdbuf / view) in frame 1 */
+#define L58_PASS4_TRACE(addr) \
+    HOOK_DEFINE_TRAMPOLINE(P4_##addr) { \
+        static u64 Callback(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) { \
+            L58Job(#addr " begin", reinterpret_cast<void*>(c), static_cast<u32>(b)); \
+            u64 r = Orig(a, b, c, d, e, f, g, h); \
+            L58Job(#addr " end", reinterpret_cast<void*>(c), static_cast<u32>(b)); \
+            return r; \
+        } \
+    };
+    L58_PASS4_TRACE(6B5334)
+    L58_PASS4_TRACE(6A2160)
+    L58_PASS4_TRACE(6B4CA4)
+    L58_PASS4_TRACE(6D7524)
+    L58_PASS4_TRACE(6D092C)
+    L58_PASS4_TRACE(6B3BE8)
+    L58_PASS4_TRACE(6B50E8)
+    L58_PASS4_TRACE(6B4F0C)
+    L58_PASS4_TRACE(6B3D14)
+    L58_PASS4_TRACE(6B3E08)
+    L58_PASS4_TRACE(6B4A70)
+    L58_PASS4_TRACE(6B40DC)
+    L58_PASS4_TRACE(6B41B4)
+    L58_PASS4_TRACE(6B4298)
+    L58_PASS4_TRACE(6B4968)
+
+    HOOK_DEFINE_TRAMPOLINE(FrameStepTrace) {
+        static void Callback(u8* a, u32 b) {
+            L58Stage("684EF0 begin");
+            Orig(a, b);
+            L58Stage("684EF0 end");
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(JobPrepareTrace) {
+        static void Callback(u8* list) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "job list %p prepare from main+%lx", list, Off(__builtin_return_address(0)));
+            L58Stage(buf);
+            Orig(list);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(JobRunTrace) {
+        static void Callback(u8* list, s32* core, u32 flag) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "job list %p run core %d begin", list, core != nullptr ? *core : -1);
+            L58Stage(buf);
+            Orig(list, core, flag);
+            snprintf(buf, sizeof(buf), "job list %p run core %d end", list, core != nullptr ? *core : -1);
+            L58Stage(buf);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(InvokeDrawTV) {
         static u64 Callback(u8* task, u8* ctx) {
             share::OnDrawTV();
             ftrace::Record(ftrace::DrawBegin, share::LastCameraHalf() | share::LastRectHalf() << 1);
+            L58Stage("drawTV begin");
             u64 r = Orig(task, ctx);
+            L58Stage("drawTV end");
+            if (s_L58Frames >= 0)
+                s_L58Frames++;
             ftrace::Record(ftrace::DrawEnd, r != 0 ? 1 : 0);
             return r;
         }
@@ -534,7 +676,9 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(CalcFrame) {
         static void Callback(u8* task) {
             ftrace::OnCalcFrame(true);
+            L58Stage("calcFrame begin");
             Orig(task);
+            L58Stage("calcFrame end");
             ftrace::OnCalcFrame(false);
         }
     };
@@ -542,6 +686,7 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(FrameCalc) {
         static void Callback(u8* sys, u32 flag) {
             Orig(sys, flag);
+            L58Stage("frame manager calc end");
             ftrace::OnFrameCalc(sys);
         }
     };
@@ -549,13 +694,17 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(CalcCommand) {
         static void Callback(u8* sys, u32 a, u32 b) {
             ftrace::OnCalcCommand();
+            L58Stage("calcCommand begin");
             Orig(sys, a, b);
+            L58Stage("calcCommand end");
         }
     };
 
     HOOK_DEFINE_TRAMPOLINE(DrawGate) {
         static u64 Callback(u8* sys, u8* ctx, u32 index) {
+            L58Stage("drawGate begin");
             u64 r = Orig(sys, ctx, index);
+            L58Stage("drawGate end");
             ftrace::OnDrawGate((r & 1) != 0);
             return r;
         }
@@ -833,6 +982,21 @@ namespace {
         }
     };
 
+    /*
+     * layers58: Layer3D::updatePriority (68D474, vtable) sets the layer's draw order (+0x88): scene +0x55B0 + 100 (592 in a race) for the
+     * game's 3D layer, but 5 when its scene view's render setup entry (scene +0x4230, 0x410 each) has +0x408 == 1, as views 4-7 do.
+     * calcCommand (667358) sorts the layers' draw nodes into job lists by priority (> 10, 1..10, <= 0; higher first), so at 5 the
+     * extra 3D layers drew after the HUD's 2D layers (10) and painted over the bottom row's HUD. They draw with the game's 3D layer.
+     */
+    HOOK_DEFINE_TRAMPOLINE(Layer3DPriority) {
+        static void Callback(u8* layer) {
+            Orig(layer);
+            u8* scene = At<u8*>(layer, 0x1020);
+            if (share::IsExtraLayer(layer) && scene != nullptr)
+                At<s32>(layer, game::LayerPriority) = At<s32>(scene, 0x55B0) + 100;
+        }
+    };
+
     /* layers58: a model scene made for 4 views (one per split-screen player) gets 8, so the extra layers can bind to views 4-7. */
     HOOK_DEFINE_TRAMPOLINE(SceneInitHook) {
         static void Callback(u8* scene, s32* args, void* heap, void* a4) {
@@ -857,6 +1021,30 @@ namespace {
                 LOG("modelviews: model %p vt main+%lx vf1f8 main+%lx -> %d", model, vt - Base(), *reinterpret_cast<uintptr_t*>(vt + 0x1F8) - Base(), views(model));
             }
             return Orig(model, heap, a3);
+        }
+    };
+
+    /* wide58: models made for the 4 split-screen views get 8 real view slots (views 4-7 are the extra layers'); logs what a model's two counts are (args +8 / +0xC -> g3d model +0xE0 / gsys +0x15A). */
+    HOOK_DEFINE_TRAMPOLINE(ModelCreateProbe) {
+        static u64 Callback(u8* model, u8* args, void* heap) {
+            s32 a8 = args != nullptr ? *reinterpret_cast<s32*>(args + 8) : -9;
+            s32 ac = args != nullptr ? *reinterpret_cast<s32*>(args + 0xC) : -9;
+            /* args +8 is the view count (-> g3d model +0xE0, per-shape uniform blocks, per-view draw entries); +0xC is the GPU
+             * buffering count (+0x15A, the +0x159 nibbles are per buffer): only the view count is widened */
+            if (a8 == 4)
+                *reinterpret_cast<s32*>(args + 8) = 8;
+            u64 r = Orig(model, args, heap);
+            if (a8 == 4)
+                *reinterpret_cast<s32*>(args + 8) = a8;
+            static u32 n = 0;
+            if (n < 80) {
+                n++;
+                uintptr_t vt = *reinterpret_cast<uintptr_t*>(model);
+                auto views = reinterpret_cast<s32 (*)(u8*)>(*reinterpret_cast<uintptr_t*>(vt + 0x1F8));
+                LOG("wide58: model %p args8 %d argsC %d -> e0 %d 15a %d c0 %x 159 %x vf1f8 %d from main+%lx", model, a8, ac, model[0xE0], model[0x15A],
+                    model[0xC0], model[0x159], views(model), Off(__builtin_return_address(0)));
+            }
+            return r;
         }
     };
 
@@ -889,6 +1077,75 @@ namespace {
         }
     };
 
+    /* layers58: shapes keep 4 per-view uniform blocks (index sub + stride * view); scene views 4-7 use views 0-3's (62D8CC map / 62D91C flush). */
+    HOOK_DEFINE_TRAMPOLINE(ShapeViewMap) {
+        static u64 Callback(u8* shape, s32 view, s32 sub) { return Orig(shape, view >= 4 && view < 8 ? view - 4 : view, sub); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(ShapeViewFlush) {
+        static void Callback(u8* shape, s32 view, s32 sub) { Orig(shape, view >= 4 && view < 8 ? view - 4 : view, sub); }
+    };
+
+    /* layers58: a draw context (6A09F4) keeps a copy of its scene view's index at +0x20, which the model draws use for their per-view
+     * slots (4): views 4-7 draw with slots 0-3. */
+    HOOK_DEFINE_INLINE(DrawCtxHook) {
+        /* at 6A0A40 (strb w8, [x19, #0x20]): w8 = the view's index, about to be stored into the context */
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            u32 v = ctx->W[8] & 0xFF;
+            if (v >= 4 && v < 8)
+                ctx->W[8] = v - 4;
+        }
+    };
+
+    /* layers58 trace: per-model job steps in frames 1-2 (begin / end pairs; a hang leaves one begin open). */
+    s32 L58Frame();
+    void L58Job(const char* what, void* model, u32 tag) {
+        static s32 s_N = 0;
+        s32 fr = L58Frame();
+        if (fr < 4 || fr > 9 || s_N >= 8000)
+            return;
+        s_N++;
+        u64 tid;
+        asm volatile("mrs %0, tpidrro_el0" : "=r"(tid));
+        LOG("l58job: f%d t%lx %s %p %x", fr, tid & 0xFFFFF, what, model, tag);
+    }
+
+    /* layers58: scene views 4-7 (the extra layers) draw with models' view slots 0-3, so models keep the game's 4 slots (game::ModelDrawLists). */
+    HOOK_DEFINE_TRAMPOLINE(ModelDrawListsHook) {
+        static void Callback(u8* model, u8* entries) {
+            L58Job("lists begin", model, 0);
+            u16* moved[16];
+            u32* masks[16];
+            u32 saved[16];
+            s32 n = 0, nm = 0;
+            for (u8* e = entries; e != nullptr && nm < 16; e += 0x30) {
+                u16* q = *reinterpret_cast<u16**>(e + 0x20);
+                if (q == nullptr)
+                    break;
+                if (*q >= 4 && *q < 8 && n < 16) {
+                    *q -= 4;
+                    moved[n++] = q;
+                }
+                /* the entry's view mask (+8; bit v+1 = scene view v): partners v / v+4 write the same items (slot v), and an item
+                 * keeps the mask of whichever view wrote it last; with both bits it draws in both views (else one loses the course) */
+                u32* m = reinterpret_cast<u32*>(e + 8);
+                masks[nm] = m;
+                saved[nm++] = *m;
+                *m |= ((*m >> 1) & 0xF) << 5 | ((*m >> 5) & 0xF) << 1;
+            }
+            /* kept remapped: the caller's culling reads the queue slots again after this returns (a restored 4-7 hung it) */
+            Orig(model, entries);
+            (void)moved;
+            for (s32 i = 0; i < nm; i++)
+                *masks[i] = saved[i];
+            L58Job("lists end", model, n);
+            static bool s_Logged = false;
+            if (n > 0 && !s_Logged) {
+                s_Logged = true;
+                LOG("layers58: model %p: %d draw queues of views 4-7 filled from view slots 0-3", model, n);
+            }
+        }
+    };
+
     /* rateprobe: how often the scene's job calc and the per-model view calc run, per type argument, logged every ~5 s */
     u32 s_JobCalls[4] = {}, s_ViewCalls = 0;
     u64 s_RateT0 = 0;
@@ -914,10 +1171,37 @@ namespace {
             Orig(scene, type, a3, a4, a5);
         }
     };
+    /*
+     * Model::viewCalc(model, scene+0x140, scene+0x128 views, (u16) scene+0x148, scene, ...) (6E2430, the scene's job calc per model):
+     * culls the model for the scene's views (mask arg: bit v+1 = view v) into its per-view slots. layers58: views 4-7 are masked out,
+     * so culling stays in the model's 4 slots (views 4-7 reuse slots 0-3's results through ModelDrawListsHook).
+     */
     HOOK_DEFINE_TRAMPOLINE(ModelViewCalcProbe) {
         static void Callback(u8* a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {
             __atomic_add_fetch(&s_ViewCalls, 1, __ATOMIC_RELAXED);
+            if (config::Get().layers58) {
+                static u64 s_Seen[4] = {};
+                static s32 s_NSeen = 0;
+                bool seen = false;
+                for (s32 i = 0; i < s_NSeen; i++)
+                    seen |= s_Seen[i] == b;
+                if (!seen && s_NSeen < 4) {
+                    s_Seen[s_NSeen++] = b;
+                    LOG("layers58: model view calc: view mask %lx (views %p, %lu, scene %p)", b, reinterpret_cast<void*>(c), d & 0xFFFF, reinterpret_cast<void*>(e));
+                }
+                L58Job("viewcalc begin", a, static_cast<u32>(b));
+                if (config::Get().wide58) {
+                    if ((d & 0xFFFF) == 8 && (b & 0x1E) == 0x1E)
+                        b |= 0x1E0;   /* wide58: models have 8 slots; the scene's mask only names views 0-3, cull for 4-7 too */
+                } else
+                b &= config::Get().occl58 ? 0x1Eu : 0x1Fu;   /* bit v+1 = scene view v: views 4-7 are not culled into the models' 4 slots;
+                                                         occl58 clears bit 0 (race only; tried: all extra views lost the course) */
+                if (config::Get().cap58 && (d & 0xFFFF) > 4)
+                    d = (d & ~0xFFFFull) | 4;   /* cap58: nor counted (needed before the draw list / context remaps; left views 6-7 empty) */
+            }
             Orig(a, b, c, d, e, f, g, h);
+            if (config::Get().layers58)
+                L58Job("viewcalc end", a, 0);
         }
     };
 
@@ -1281,17 +1565,27 @@ namespace {
             TriggerSlotProbe::InstallAtOffset(game::TriggerSlot.offset);
             CellDecideProbe::InstallAtOffset(game::CellDecide.offset);
         }
-        if (f.rateprobe) {
+        if (f.rateprobe)
             SceneJobProbe::InstallAtOffset(game::SceneJobCalc.offset);
+        if (f.rateprobe || f.layers58) {
             ModelViewCalcProbe::InstallAtOffset(game::ModelViewCalc.offset);
         }
+        if (f.wide58)
+            ModelCreateProbe::InstallAtOffset(game::ModelCreate.offset);
         if (f.layers58)
             RenderMakeLayers::InstallAtOffset(game::RenderMakeLayers.offset);
         if (f.layers58) {
             RenderBindScene::InstallAtOffset(game::RenderBindScene.offset);
             SceneInitHook::InstallAtOffset(game::SceneInit.offset);
-            ModelCreateHook::InstallAtOffset(game::ModelCreate.offset);
-            ModelViewBlockHook::InstallAtOffset(game::ModelViewBlock.offset);
+            Layer3DPriority::InstallAtOffset(game::Layer3DPriority.offset);
+            /* models keep 4 view slots (widening them hits 4-bit per-view masks, STATUS 2026-12-09); views 4-7 borrow slots 0-3 */
+            if (!f.wide58) {
+                ModelDrawListsHook::InstallAtOffset(game::ModelDrawLists.offset);
+                ShapeViewMap::InstallAtOffset(0x62D8CC);
+                ShapeViewFlush::InstallAtOffset(0x62D91C);
+                DrawCtxHook::InstallAtOffset(0x6A0A40);
+            }
+
             if (f.selprobe)
                 ModelViewAllocProbe::InstallAtOffset(game::ModelViewAlloc.offset);
         }
@@ -1315,7 +1609,15 @@ namespace {
             PanelsCreateHook::InstallAtOffset(game::PanelsCreate.offset);
             UiCreatePageProbe::InstallAtOffset(game::UiCreatePage.offset);
         }
-        if (f.frametrace) {
+        if (f.layers58) {
+            LayerCalcTrace::InstallAtOffset(game::LayerCalc.offset);
+            RendererCalcTrace::InstallAtOffset(game::RendererCalc.offset);
+            FrameStepTrace::InstallAtOffset(game::FrameStep684EF0.offset);
+            Layer3DPassHook::InstallAtOffset(game::Layer3DPass.offset);
+            JobPrepareTrace::InstallAtOffset(game::JobListPrepare.offset);
+            JobRunTrace::InstallAtOffset(game::JobListRun.offset);
+        }
+        if (f.frametrace || f.layers58) {
             CalcFrame::InstallAtOffset(game::CalcFrame.offset);
             FrameCalc::InstallAtOffset(game::FrameCalc.offset);
             CalcCommand::InstallAtOffset(game::CalcCommand.offset);

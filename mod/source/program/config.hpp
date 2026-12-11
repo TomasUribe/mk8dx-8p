@@ -47,6 +47,10 @@ namespace mk8p::config {
         bool applet8 = false;  /* the controller prompt of a 5-8 player start is called for up to 8 players (keeps pads 5-8 connected) */
         bool padstack = false; /* probe: call chains of the controller state reads (who reads the pads in menus) */
         bool layers58 = false; /* views58: players 5-8 drawn by four extra 3D layers every frame instead of sharing players 1-4's */
+        bool occl58 = false;   /* layers58 experiment: clear bit 0 of the model view calc mask */
+        bool xhide58 = false;
+        bool wide58 = false;   /* layers58: models get 8 real view slots */
+        bool cap58 = false;    /* layers58 experiment: cap the model view calc count at 4 */  /* layers58 experiment: extra layers placed but never made visible */
         bool rateprobe = false; /* probe: scene calc rates */
         bool podium58 = false; /* dual8: the menu builds 8 podium karts (players 5-8's 3D podiums) */
         bool showb = false;    /* dual8 debug: leave B's icon sprites visible */

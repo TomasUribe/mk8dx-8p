@@ -15,6 +15,12 @@ namespace mk8p::share {
     /* layers58: after the render layer manager made its layers (3CA44C): four more 3D layers for players 5-8. */
     void CreateExtraLayers(u8* re);
     bool LayersMode();
+    /* layers58: one of the four extra 3D layers. */
+    bool IsExtraLayer(u8* layer);
+    u8* ExtraLayer(s32 k);   /* layers58: extra 3D layer k (scene view 4 + k) while it is shown, else nullptr */
+
+    /* layers58: an extra layer is visible (placed on a player 5-8 cell). */
+    bool ExtraShown();
     void BindExtraLayers(u8* scene);
     u32 ShownFrames();
 

@@ -18,7 +18,7 @@ namespace exl::setting {
     /* How large the JIT area will be for hooks. One trampoline per trampoline/inline hook, 200 bytes
      * each: 0x1000 held 20 and run 9 (0.5.3, 23 hooks) aborted at boot; 0x2000 holds 40, 0x4000 81 (0.9.0:
      * 41 install sites with hud58). */
-    constexpr size_t JitSize = 0x4000;
+    constexpr size_t JitSize = 0x8000;
 
     /* How large the area will be inline hook pool. */
     constexpr size_t InlinePoolSize = 0x1000;

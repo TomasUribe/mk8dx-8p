@@ -9,6 +9,8 @@
   emu/xtest.py hold <window id> <key> <seconds>    -> hold one key down
   emu/xtest.py type <window id> <text>             -> types text (ASCII)
   emu/xtest.py click <window id> <x> <y> [button]  -> click at x, y relative to the window's top left
+  emu/xtest.py size <window id> <w> <h>            -> resize the window (Xlib XResizeWindow; the menu helpers in eden.sh
+                                                      read pixel positions, so tests run at one size)
 
 Every sending command first checks that <window id> is the ACTIVE window (_NET_ACTIVE_WINDOW) and refuses
 otherwise, so keystrokes can never land in another application.
@@ -102,6 +104,16 @@ def main():
                 return 0
         return 2
     win = int(sys.argv[2], 16)
+    if cmd == "size":
+        x11 = ctypes.CDLL("libX11.so.6")
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        dpy = x11.XOpenDisplay(None)
+        if not dpy:
+            return 1
+        x11.XResizeWindow(ctypes.c_void_p(dpy), ctypes.c_ulong(win), ctypes.c_uint(int(sys.argv[3])), ctypes.c_uint(int(sys.argv[4])))
+        x11.XFlush(ctypes.c_void_p(dpy))
+        x11.XCloseDisplay(ctypes.c_void_p(dpy))
+        return 0
     if cmd == "shot":
         subprocess.run(["import", "-window", sys.argv[2], sys.argv[3]], check=True)
         return 0

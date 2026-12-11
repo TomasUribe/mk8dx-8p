@@ -33,10 +33,15 @@ menu_row() {
     python3 -I - "$f" <<'PY'
 import sys
 from PIL import Image
-im = Image.open(sys.argv[1]).convert("RGB"); w, h = im.size
+im = Image.open(sys.argv[1]).convert("RGB"); W, h = im.size
+# the game image may have black bars at the sides (window wider than 16:9): measure inside it
+mid = int(h * .5)
+xs = [x for x in range(0, W, 2) if sum(im.getpixel((x, mid))) > 30]
+x0, x1 = (xs[0], xs[-1]) if xs else (0, W)
+w = x1 - x0
 def yellow(y):   # fraction of yellow pixels on the row at height y (fractions of the window height)
     n = t = 0
-    for x in range(int(w * .06), int(w * .30), 3):
+    for x in range(x0 + int(w * .06), x0 + int(w * .30), 3):
         for dy in range(-6, 7, 3):
             r, g, b = im.getpixel((x, int(h * y) + dy)); t += 1; n += (r > 200 and g > 160 and b < 110)
     return n / t
@@ -67,8 +72,14 @@ start)
     sed -i "s/^use_speed_limit\\\\default=.*/use_speed_limit\\\\default=$V/; s/^use_speed_limit=.*/use_speed_limit=$V/" "$EMU/xdg/config/eden/qt-config.ini"
     ( source "$EMU/env.sh"; cd "$EMU"; nohup "$APP" "$EMU/games/mk8dx-base.nsp" > "$EMU/xdg/eden-stdout.log" 2>&1 & )
     for i in $(seq 1 60); do sleep 2; [ -n "$(win)" ] && break; done
-    # the title demo is a race: wait for the mod to log it (first boots after a change compile shaders and take longer)
-    for i in $(seq 1 90); do sleep 2; grep -q "race: KartDirector" "$LOG" 2>/dev/null && break; done
+    $X size "$(win)" "${WINW:-1280}" "${WINH:-800}" >/dev/null 2>&1 || true   # menu_row and the screenshot tools assume this size
+    # wait for the "Press L+R" title (DebugViewer hides), not the title demo race (~90 s more); WAITDEMO=1 waits for the demo as before
+    if [ "${WAITDEMO:-0}" = 1 ]; then
+        for i in $(seq 1 90); do sleep 2; grep -q "race: KartDirector" "$LOG" 2>/dev/null && break; done
+    else
+        for i in $(seq 1 90); do sleep 2; grep -q 'hide page 3 ' "$LOG" 2>/dev/null && break; done
+        sleep "${TITLEWAIT:-25}"   # the title ignores L+R while it animates in (0 s: the menus never opened)
+    fi
     sleep 2
     echo "Eden is up: window $(win), log $LOG"
     ;;
@@ -149,7 +160,8 @@ menu)   # emu/eden.sh menu [players]   title -> Multiplayer N players -> VS Race
     N="${2:-8}"
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
     seen 'hide page 3 ' 150 || { echo "no title screen"; exit 1; }
-    for i in $(seq 1 12); do key q e; sleep 2; seen 'show page 35 ' 3 && break; [ "$i" = 12 ] && { echo "no main menu"; exit 1; }; done
+    # the main menu is page 33 (TitleTop, mn_TopMenuNX) in this version; 35 kept for older logs (waiting for 35 alone cost ~60 s)
+    for i in $(seq 1 12); do key q e; sleep 2; seen 'show page 33 (TitleTop)\|show page 35 ' 3 && break; [ "$i" = 12 ] && { echo "no main menu"; exit 1; }; done
     sleep 14
     key Down; sleep 3
     [ "$(menu_row)" = multi ] || { echo "Multiplayer is not highlighted: stopping"; exit 1; }
@@ -194,9 +206,9 @@ dualrace)   # emu/eden.sh dualrace [players]   (dual8 configs) menu -> everyone 
         grep -q "menu asked for $N players" "$LOG" 2>/dev/null && break
         key c; sleep 3
     done
-    for i in $(seq 1 40); do grep -q "HUD shown" "$LOG" 2>/dev/null && break; sleep 3; done
-    sleep 8
-    echo "race should be running"
+    # the race loads in ~20 s; a load that hangs never shows the HUD, so give up after 45 s (HUDWAIT=<s> to change)
+    for i in $(seq 1 $(( ${HUDWAIT:-45} / 3 ))); do grep -q "HUD shown" "$LOG" 2>/dev/null && break; sleep 3; done
+    grep -q "HUD shown" "$LOG" 2>/dev/null && { sleep 8; echo "race should be running"; } || echo "no HUD after ${HUDWAIT:-45} s (race load hung?)"
     ;;
 applet)   # emu/eden.sh applet [seconds]   wait for the game's Controller Applet window and click OK (the game waits on it, e.g. after VS Race)
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }

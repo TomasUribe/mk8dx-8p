@@ -189,6 +189,19 @@ namespace mk8p::share {
     }
 
 
+    static u8* s_Scene58 = nullptr;   /* the scene the extra layers were bound to */
+
+    u8* ExtraLayer(s32 k) {
+        return k >= 0 && k < 4 && s_XLayer[k] != nullptr && LayerVisible(s_XLayer[k]) ? s_XLayer[k] : nullptr;
+    }
+
+    bool IsExtraLayer(u8* layer) {
+        for (s32 v = 0; v < 4; v++)
+            if (layer != nullptr && layer == s_XLayer[v])
+                return true;
+        return false;
+    }
+
     void CreateExtraLayers(u8* re) {
         if (!config::Get().layers58 || s_XReady || re == nullptr)
             return;
@@ -230,11 +243,28 @@ namespace mk8p::share {
     void BindExtraLayers(u8* scene) {
         if (!s_XReady)
             return;
+        s_Scene58 = scene;
         auto bind = reinterpret_cast<s32 (*)(u8*, u8*)>(Base() + 0x68D4F4);
         s32 got[4];
         for (s32 v = 0; v < 4; v++)
             got[v] = s_XLayer[v] != nullptr ? bind(s_XLayer[v], scene) : -9;
         LOG("layers58: scene %p (%u views): extra layers bound to views %d %d %d %d", scene, scene ? At<u32>(scene, 0xF0) : 0, got[0], got[1], got[2], got[3]);
+        u32 n = scene != nullptr ? At<u32>(scene, 0xF0) : 0;
+        if (scene != nullptr && At<u8*>(scene, 0x4218) != nullptr)
+            LOG("layers58: scene per-view G-buffer objects: %u (0x3D68 each at %p)", At<u32>(At<u8*>(scene, 0x4218), 8), At<u8*>(At<u8*>(scene, 0x4218), 0x10));
+        if (scene != nullptr)
+            LOG("layers58: scene+0x3FD0 per-view array (0x410 each): count %u at %p", At<u32>(scene, 0x3FD0 + 0x258), At<u8*>(scene, 0x3FD0 + 0x260));
+        if (scene != nullptr && At<u8*>(scene, 0x4218) != nullptr) {
+            u8* g = At<u8*>(At<u8*>(scene, 0x4218), 0x10);
+            for (u32 v = 0; v < 8 && v < At<u32>(At<u8*>(scene, 0x4218), 8); v++) {
+                u8* e = g + v * 0x3D68;
+                LOG("layers58:   G-buffer %u: flags %02x target %p +5b8 %016lx +14b0 %016lx +d78 %016lx +2664 %08x %08x", v, e[0], At<void*>(e, 0x3CE0),
+                    At<u64>(e, 0x5B8), At<u64>(e, 0x14B0), At<u64>(e, 0xD78), At<u32>(e, 0x2664), At<u32>(e, 0x2668));
+            }
+        }
+        /* Each scene view's index byte (+8) also picks per-view model / shape data (4 slots): views 4-7 use slots 0-3's, like their draw
+         * queues. (Keeping 4-7 here and mapping only the shape accessors 62D8CC / 62D91C hung at frame 1: other model-side reads.) */
+        (void)n;   /* views 4-7 keep +8 = 4-7 (own G-buffer state); model-side reads are mapped to slots 0-3 (DrawCtxHook, ShapeView*) */
     }
 
     /* Hides the extra layers (outside 5-8 player races). */
@@ -268,6 +298,11 @@ namespace mk8p::share {
             }
             auto update = reinterpret_cast<void (*)(u8*, u8*)>(At<uintptr_t*>(x, 0)[0x20 / 8]);
             update(x, x + 8);
+            static u32 s_N[4] = {};
+            if (++s_N[v & 3] % 300 == 1)
+                LOG("layers58: extra camera %d (kart %d, %s): eye %d %d %d at %d %d %d", v, drive::ExtraKart(v), cam != nullptr && active ? "kart cam" : "view cam",
+                    static_cast<s32>(At<f32>(x, 0x38)), static_cast<s32>(At<f32>(x, 0x3C)), static_cast<s32>(At<f32>(x, 0x40)),
+                    static_cast<s32>(At<f32>(x, 0x44)), static_cast<s32>(At<f32>(x, 0x48)), static_cast<s32>(At<f32>(x, 0x4C)));
         }
     }
 
@@ -367,7 +402,7 @@ namespace mk8p::share {
             At<u8*>(xl, game::LayerViewBlock) = s_XVb[v];
             /* course intro / goal: the view's own camera (both cells show it); on the kart camera: kart v+4's */
             At<u8*>(xl, 0x68) = onKart ? s_XCam[v] : At<u8*>(l3, 0x68);
-            if (!LayerVisible(xl)) {
+            if (!LayerVisible(xl) && !config::Get().xhide58) {
                 SetLayerVisible(xl, true);
                 static u32 m = 0;
                 if (++m % 600 == 1)
@@ -376,7 +411,27 @@ namespace mk8p::share {
             s_XShown[v] = true;
             shown[v] = true;
             s_Placed = true;
-            hud::PerFrame(v, 0, true, onKart);
+            {
+                static u32 s_N = 0;
+                if (v == 0 && s_Scene58 != nullptr && ++s_N % 400 == 2)
+                    for (u32 k = 0; k < 8 && k < At<u32>(s_Scene58, 0xF0); k++) {
+                        u8* sv = At<u8*>(s_Scene58, 0xF8) + k * 0x3E0;
+                        u8* ol = At<u8*>(sv, 0x390);
+                        LOG("layers58: scene view %u idx %u owner %p rect %d %d %d %d  owner rect %d %d %d %d", k, sv[8], ol,
+                            (int)At<f32>(sv, 0x3C8), (int)At<f32>(sv, 0x3CC), (int)At<f32>(sv, 0x3D0), (int)At<f32>(sv, 0x3D4),
+                            ol ? (int)At<f32>(ol, 0x50) : 0, ol ? (int)At<f32>(ol, 0x54) : 0, ol ? (int)At<f32>(ol, 0x58) : 0, ol ? (int)At<f32>(ol, 0x5C) : 0);
+                    }
+            }
+            /* HUDs: player v+1's stays on view v's 2D layer (its cell); player v+5's is drawn by the full-screen race HUD layer,
+             * scaled into its cell (layout space 1280 x 720, origin in the centre, y up like the rects) */
+            {
+                const f32 (&full)[4] = *reinterpret_cast<const f32 (*)[4]>(Rect(re, 1));
+                f32 fw = full[2] - full[0], fh = full[3] - full[1];
+                f32 xe[4] = { (rx[2] - rx[0]) / fw, (rx[3] - rx[1]) / fh,
+                              ((rx[0] + rx[2]) - (full[0] + full[2])) * 0.5f / fw * 1280.0f,
+                              ((rx[1] + rx[3]) - (full[1] + full[3])) * 0.5f / fh * 720.0f };
+                hud::Split(v, onKart, xe);
+            }
         }
         if (!s_Placed)
             return;   /* another render engine (no race layout): leave the extra layers as the race engine set them */
@@ -388,6 +443,12 @@ namespace mk8p::share {
     }
 
     void OnDrawTV() { s_Draws = s_Draws + 1; }
+
+    bool ExtraShown() {
+        for (bool b : s_XShown)
+            if (b) return true;
+        return false;
+    }
 
     void TogglePhase(s32 player) {
         s_PhaseToggle ^= 1;

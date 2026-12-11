@@ -201,7 +201,10 @@ namespace mk8p::hud {
             At<u64>(reg, 0x448 + sid * 8) = At<u64>(reg, 0x448 + rid * 8);
             s_ExtraId[v] = sid;   /* BeforeCreate matches the new page by it */
             s32 id = static_cast<s32>(sid);
-            open(scene, &id, real[game::PageLayer]);
+            /* layers58: drawn by the full-screen race HUD layer (Split places it in its cell), not player v+1's cell layer */
+            s32 xl = config::Get().layers58 ? ExtraLayerId(v) : -1;
+            u8 layer = xl >= 0 ? static_cast<u8>(xl) : real[game::PageLayer];
+            open(scene, &id, layer);
             u8* extra = PageById(mgr, sid);
             s_ExtraPage[v] = extra;
             if (extra == nullptr) {
@@ -212,8 +215,8 @@ namespace mk8p::hud {
             /* Out of the UI's active-page set until the game shows player v+1's page (OnShow mirrors it). Run 20
              * left it in: the race never finished loading (the load waits for active pages to be ready). */
             *DrawTable(mgr, sid) = 0xFF;
-            LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, shown %d; %u ids skipped)",
-                v + 5, extra, sid, real[game::PageLayer], v + 1, real, s_RealShown[v], taken);
+            LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, layer %d, shown %d; %u ids skipped)",
+                v + 5, extra, sid, layer, v + 1, real, real[game::PageLayer], s_RealShown[v], taken);
             if (s_RealShown[v])
                 Fn<void (*)(u8*, s32)>(game::PageShow)(extra, s_ShowArg[v]);
         }
@@ -385,6 +388,52 @@ namespace mk8p::hud {
         SetPaneVisible(extraRoot, extraOn);
         s_LastReal[v] = realRoot[game::PaneFlags];
         s_LastExtra[v] = extraRoot[game::PaneFlags];
+        return true;
+    }
+
+    namespace {
+        bool s_Split[MaxViews] = {};
+        f32 s_BaseScale[MaxViews][2] = {};   /* the root pane's own scale (2: a 640 x 360 page on the 1280 x 720 layout) */
+        u8* s_BaseOf[MaxViews] = {};          /* the root pane s_BaseScale was read from */
+    }
+
+    s32 RaceLayerId() {
+        u8* mgr = Manager();
+        u8* race = PageById(mgr, game::RacePageId);
+        if (race == nullptr)
+            race = PageById(mgr, game::RacePageIdAlt);
+        return race != nullptr ? race[game::PageLayer] : -1;
+    }
+
+    s32 ExtraLayerId(s32 v) { (void)v; return RaceLayerId(); }
+
+    bool Split(s32 v, bool active, const f32 (&extra)[4]) {
+        if (v < 0 || v >= MaxViews)
+            return false;
+        bool on = PerFrame(v, 0, true, active);
+        u8* extraRoot = RootPane(s_ViewObj[v]);
+        if (!on || extraRoot == nullptr) {
+            s_Split[v] = false;
+            return false;
+        }
+        f32* t = reinterpret_cast<f32*>(extraRoot + game::PaneTranslate);
+        f32* sc = reinterpret_cast<f32*>(extraRoot + game::PaneScale);
+        if (s_BaseOf[v] != extraRoot) {
+            s_BaseOf[v] = extraRoot;
+            s_BaseScale[v][0] = sc[0];
+            s_BaseScale[v][1] = sc[1];
+        }
+        if (!s_Split[v]) {
+            if (s_Logged++ < 24)
+                LOG("hud58: view %d: player %d's HUD scale %.2f x %.2f at %.0f %.0f", v, v + 5, extra[0], extra[1], extra[2], extra[3]);
+        }
+        SetPaneVisible(extraRoot, true);
+        sc[0] = s_BaseScale[v][0] * extra[0];
+        sc[1] = s_BaseScale[v][1] * extra[1];
+        t[0] = extra[2];
+        t[1] = extra[3];
+        extraRoot[game::PaneFlags] |= game::PaneMtxDirty;   /* the pane's setters set it; without it the global matrix keeps the old values */
+        s_Split[v] = true;
         return true;
     }
 

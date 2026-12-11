@@ -63,6 +63,10 @@ namespace mk8p::config {
             else if (tok == "podium58") s_Flags.podium58 = true;
             else if (tok == "rateprobe") s_Flags.rateprobe = true;
             else if (tok == "layers58") s_Flags.layers58 = true;
+            else if (tok == "occl58") s_Flags.occl58 = true;
+            else if (tok == "xhide58") s_Flags.xhide58 = true;
+            else if (tok == "wide58") s_Flags.wide58 = true;
+            else if (tok == "cap58") s_Flags.cap58 = true;
             else if (tok == "drivemanual") s_Flags.drivemanual = true;
             else if (tok == "padstack") s_Flags.padstack = true;
             else if (tok == "applet8") s_Flags.applet8 = true;

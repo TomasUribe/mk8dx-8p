@@ -133,6 +133,7 @@ namespace mk8p::game {
     constexpr ptrdiff_t ReLayers2D        = 0xB8;   /* PtrArray of the 2D (HUD) layers; slot +0x08 indexes it */
     constexpr ptrdiff_t LayerRect         = 0x30;   /* gsys layer: f32 {x0,y0,x1,y1}, copied to its context each frame */
     constexpr ptrdiff_t LayerViewBlock    = 0x70;   /* gsys 3D layer: view block (aspect f32 at +0xB0, dirty u8 at +0x8) */
+    constexpr ptrdiff_t LayerPriority     = 0x88;   /* gsys layer: s32 draw order of its nodes (calcCommand 667358 sorts them into job lists) */
 
     /*
      * Racer manager (sys+0x808): 12 racer configs of 0x1C B at +0x4D1C {body, tire, glider,
@@ -276,11 +277,25 @@ namespace mk8p::game {
     constexpr Site ModelViewAlloc       { "Model::allocViews",         0x6DB72C, 0xFC190FE8 };
     constexpr Site ModelCreate          { "Model::create",             0x69BB0C, 0xA9BA6FFC };
     constexpr Site ModelViewBlock       { "Model::makeViewBlock",      0x6DB638, 0xD10143FF };
+    /*
+     * Model::buildDrawLists(model, entries) (virtual, vtables DDB118 / 12B9BD0): per entry (0x30 B, list ends at a null queue) the queue
+     * pointer is at +0x20 and the queue's first u16 is the model view slot the model indexes (items at model[0xC] + slot * 0x58). layers58
+     * keeps models at 4 slots: scene views 4-7 (the extra layers') borrow slots 0-3 here.
+     */
+    constexpr Site ModelDrawLists       { "Model::buildDrawLists",     0x6E131C, 0xD10303FF };
+    constexpr Site LayerCalc            { "gsys::Layer::calc",         0x665258, 0x6DBA2BEB };   /* (layer, ?, s32, bool), from FrameCalc */
+    constexpr Site RendererCalc         { "gsys::Renderer::calc",      0x683174, 0xF81E0FF3 };   /* (renderer), from FrameCalc */
+    constexpr Site FrameStep684EF0      { "gsys frame step 684EF0",    0x684EF0, 0xB9409809 };
+    constexpr Site JobListPrepare       { "JobList::prepare",          0x6217F4, 0xD10043FF };
+    constexpr Site JobListRun           { "JobList::run(core)",        0x6216EC, 0xB9800029 };
+    constexpr Site Layer3DPriority      { "Layer3D::updatePriority",   0x68D474, 0x39779008 };
+    constexpr Site Layer3DPass          { "gsys::Layer3D::pass",       0x68D1D8, 0xA9BE4FF4 };   /* (layer, passInfo: u32 pass at +0) */
     constexpr Site SceneJobCalc         { "ModelScene::jobCalc",       0x7210F0, 0xD101C3FF };
     constexpr Site ModelViewCalc        { "Model::viewCalc",           0x6E2430, 0xFC190FE8 };
     constexpr Site DirectorInit         { "KartDirector::init",        0x13D778, 0xD10303FF };
     constexpr Site HeapCreate           { "sead::ExpHeap::create",     0x605128, 0x120000A5 };
     constexpr Site KartPlayerInfo       { "Kart::playerInfo",          0x89FC4C, 0xF81E0FF3 };
+    constexpr Site KartViewVis          { "Kart::setModelViewVisible", 0x173448, 0x6DBB2BEB };
     constexpr Site KartUiNotify         { "MenuUi::kartNotify",        0x427648, 0xF9403800 };
     constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
     constexpr Site UiActivate           { "UiMgr::activatePage",      0x8BD18C, 0xD10103FF };
@@ -313,8 +328,10 @@ namespace mk8p::game {
     constexpr ptrdiff_t RacePageRoot      = 0x320;
     constexpr uintptr_t SafeStringVtableGot = 0x12F9E28;   /* GOT slot; vtable = *slot + 0x10 */
     constexpr ptrdiff_t PaneTranslate     = 0x30;   /* f32 x, y, z (inferred from nn::ui2d::Pane) */
+    constexpr ptrdiff_t PaneScale         = 0x48;   /* f32 x, y (nn::ui2d::Pane) */
     constexpr ptrdiff_t PaneSize          = 0x50;   /* f32 w, h (7302BC) */
     constexpr ptrdiff_t PaneFlags         = 0x58;   /* bit 0 visible (8ADE74) */
+    constexpr u8 PaneMtxDirty             = 0x10;   /* PaneFlags bit 4: global matrix dirty (nn::ui2d::Pane; set by the setters) */
     constexpr ptrdiff_t PageId            = 0xA0;
     constexpr ptrdiff_t PageLayer         = 0xDC;
     constexpr ptrdiff_t PageKind          = 0xE8;
@@ -363,7 +380,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewVis,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
     };
 
