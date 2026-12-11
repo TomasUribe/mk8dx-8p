@@ -554,13 +554,6 @@ namespace mk8p::share {
             return;
         s32 n = At<s32>(dir, game::DirectorKartCount);
         for (s32 k = 0; k < n && k < 8; k++) {
-                u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
-                u8* k30 = kart != nullptr ? At<u8*>(kart, 0x30) : nullptr;
-                u8* un = kart != nullptr ? At<u8*>(kart, 8) : nullptr;
-                LOG("podium8 kart %d: load %d slot %d body %p +1cc %x", k, k30 ? k30[0x191] : -1, un ? At<s32>(un, 0xAC) : -9,
-                    un && At<u8*>(un, 0x50) ? At<u8*>(At<u8*>(un, 0x50), 0x10) : nullptr, un ? At<u32>(un, 0x1CC) : 0);
-            }
-        for (s32 k = 0; k < n && k < 8; k++) {
             u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
             if (kart == nullptr || At<u8*>(kart, 8) == nullptr)
                 continue;
