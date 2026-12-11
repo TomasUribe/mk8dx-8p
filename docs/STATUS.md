@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-12-11 (emulator): podium8 shots oriented like players 1-4's; character reload hang narrowed down
+
+- Players 5-8's podium cameras are the podium camera moved with kart v's pose onto kart 4+v's (director entry +0x80, 3 x 4 column-major,
+  translation +0xA4; kart v stands turned ~220 degrees), zoomed to 0.75 toward the kart: same angle and size as rows 1-2.
+- `podium8chars` (still off): the loader 16EDDC now reads player k-4's real record with player k+1's picks written in for the call only
+  (KartLoadHook); karts 4-7 get their menu controller detached (+0x30 = null: it was never set up, player -1); 16DC0C (30 settle physics
+  steps) is skipped for karts 4-7. Load state machine (16E8D4, stepped by the director for all 8 karts): 16F08C -> state 5 -> 16EB20.
+  16EB20 for kart 4: 16EEC8 and 16EF8C (-> 16CF70) return, then Eden stops before 16DC0C is reached (the set lists are well formed).
+  Next: trace the rest of 16EB20 / the job lists the director submits after it (KartDirector::CalcPosition / CalcMove).
+
 ## 2026-12-11 (emulator): `podium8`: players 5-8's karts drawn on the character screen
 
 - Karts 4-7 of `podium58`'s 8-kart menu director load at build (borrowing players 1-4's info) but stay where the menu parked them

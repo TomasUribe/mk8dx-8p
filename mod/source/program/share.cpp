@@ -565,7 +565,11 @@ namespace mk8p::share {
     PODIUM_UI_GUARD(430D5C)   /* 148444 -> 427654: the platform's settings for the kart's player */
 #undef PODIUM_UI_GUARD
 
+    static void InstallKartLoadHook();
+    static u8* MenuKartEntry(s32 k);
+
     void InstallPodiumHooks() {
+        InstallKartLoadHook();
         UiGuard_430E58::InstallAtOffset(0x430E58);
         UiGuard_430D5C::InstallAtOffset(0x430D5C);
     }
@@ -574,32 +578,64 @@ namespace mk8p::share {
      * A menu kart loads its driver and parts from Kart::playerInfo(kart) (16EDDC -> 16DEF4: +0xD40 body, +0xD44 tire, +0xD48 glider,
      * +0xD4C character), which only has players 1-4. Karts 4-7 get a copy of player k-4's record with player k+1's picks.
      */
-    alignas(16) static u8 s_PodiumInfo[4][0xD60];   /* up to the parts and character (+0xD40..+0xD51) */
+    /*
+     * The loader reads the record during 16EDDC only (16DEF4 copies +0xD40 / +0xD4C into the new set), so for that call player k-4's
+     * real record carries player k+1's picks and gets its own back afterwards (a copy of the record hung Eden a few seconds later).
+     */
     static u32 s_PodiumChara[4] = { ~0u, ~0u, ~0u, ~0u };
+    static s32 s_Loading = -1;   /* kart 4-7 inside 16EDDC */
+    static u8* s_Patched = nullptr;
+    static u32 s_Saved[4];
 
     u8* PodiumPlayerInfo(s32 kart, u8* base) {
-        s32 k = kart - 4;
         u32 chara, body, tire;
-        if (base == nullptr || k < 0 || k >= 4 || !selscreen::BPick(k, chara, body, tire))
+        if (base == nullptr || kart != s_Loading || s_Patched != nullptr || !selscreen::BPick(kart - 4, chara, body, tire))
             return base;
-        u8* info = s_PodiumInfo[k];
-        std::memcpy(info, base, sizeof(s_PodiumInfo[k]));
-        At<u32>(info, 0xD4C) = chara;
-        if (body < 0x100) At<u32>(info, 0xD40) = body;
-        if (tire < 0x100) At<u32>(info, 0xD44) = tire;
-        return info;
+        std::memcpy(s_Saved, base + 0xD40, sizeof(s_Saved));
+        s_Patched = base;
+        At<u32>(base, 0xD4C) = chara;
+        if (body < 0x100) At<u32>(base, 0xD40) = body;
+        if (tire < 0x100) At<u32>(base, 0xD44) = tire;
+        return base;
     }
 
-    constexpr f32 PodiumZoom = 0.55f;   /* camera distance of players 5-8's podium shots, relative to the game's */
+    HOOK_DEFINE_TRAMPOLINE(KartLoadHook) {
+        static void Callback(u8* entry) {
+            s32 k = entry != nullptr ? At<s32>(entry, 0x40) : -1;
+            s_Loading = k >= 4 && k < 8 ? k : -1;
+            Orig(entry);
+            if (s_Patched != nullptr)
+                std::memcpy(s_Patched + 0xD40, s_Saved, sizeof(s_Saved));
+            s_Patched = nullptr;
+            s_Loading = -1;
+        }
+    };
 
-    static u8* MenuKartUnit(s32 k) {
+    /*
+     * 16DC0C(entry, 30): 30 physics steps so a reloaded kart settles on its platform. For karts 4-7 (parked, no ground under them)
+     * it never returns (Eden at 0 fps); they only stand in their podium view, so it is skipped.
+     */
+    HOOK_DEFINE_TRAMPOLINE(KartSettleHook) {
+        static void Callback(u8* entry, s32 steps) {
+            s32 k = entry != nullptr ? At<s32>(entry, 0x40) : -1;
+            if (k >= 4 && k < 8 && config::Get().podium8chars)
+                return;
+            Orig(entry, steps);
+        }
+    };
+
+    static void InstallKartLoadHook() {
+        KartLoadHook::InstallAtOffset(0x16EDDC);
+        KartSettleHook::InstallAtOffset(0x16DC0C);
+    }
+
+    constexpr f32 PodiumZoom = 0.75f;   /* camera distance of players 5-8's podium shots, relative to the game's */
+
+    static u8* MenuKartEntry(s32 k) {
         u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
         u8* a = sc != nullptr ? At<u8*>(sc, 0x1B0) : nullptr;
         u8* dir = a != nullptr ? At<u8*>(a, 0x238) : nullptr;
-        if (dir == nullptr || k >= At<s32>(dir, game::DirectorKartCount))
-            return nullptr;
-        u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
-        return kart != nullptr ? At<u8*>(kart, 8) : nullptr;
+        return dir != nullptr && k < At<s32>(dir, game::DirectorKartCount) ? At<u8**>(dir, game::DirectorKarts)[k] : nullptr;
     }
 
     static void MenuKartViews() {
@@ -614,6 +650,12 @@ namespace mk8p::share {
             if (kart == nullptr || At<u8*>(kart, 8) == nullptr)
                 continue;
             if (k >= 4) {
+                /*
+                 * Karts 4-7's menu controllers (+0x30: player UI, camera, turntable) were never set up (player -1) and reach the presenter
+                 * with that index; the game skips all of it for a kart without one (16EF8C, 16E8D4), and these views have their own camera.
+                 */
+                if (config::Get().podium8chars)
+                    At<u8*>(kart, 0x30) = nullptr;
                 /* (re)load its character when player k+1's changes: 16F08C, what the director does for a player's kart */
                 u32 chara, body, tire;
                 if (config::Get().podium8chars && selscreen::BPick(k - 4, chara, body, tire) && chara != s_PodiumChara[k - 4] && At<s32>(kart, 0x358) == 3) {
@@ -670,29 +712,40 @@ namespace mk8p::share {
             At<u8*>(xl, game::LayerViewBlock) = s_XVb[v];
             /*
              * Like the race's extra views: the camera follows its own kart. Karts 4-7 stay where the menu parked them (their drawn models
-             * don't follow a new pose), facing +z, so the view gets the podium shot (eye (0, 20, -79) on a kart at the origin facing -z)
-             * turned half way round, around kart 4+v's position.
+             * don't follow a new pose), so view 4+v gets the podium camera moved with kart v's pose onto kart 4+v's: the shot keeps
+             * the podium's angle and turns with kart v's turntable. Poses: director entry +0x80, 3 x 4 column-major (translation +0xA4).
              */
             if (u8* src = At<u8*>(l3, 0x68)) {
                 u8* x = s_XCam[v];
                 std::memcpy(x, src, 0x60);
-                u8* un = MenuKartUnit(4 + v);
-                if (un != nullptr) {
-                    const f32* p = &At<f32>(un, 0x2A8);
-                    const f32 dy = p[1] - 9.6f;   /* kart 0 stands at y 9.6 on its platform */
-                    f32* eye = &At<f32>(x, 0x38);
-                    f32* at = &At<f32>(x, 0x44);
-                    for (s32 i = 0; i < 3; i += 2) {   /* x, z: mirrored round the kart */
-                        eye[i] = p[i] - At<f32>(src, 0x38 + 4 * i);
-                        at[i] = p[i] - At<f32>(src, 0x44 + 4 * i);
-                    }
-                    eye[1] = At<f32>(src, 0x3C) + dy;
-                    at[1] = At<f32>(src, 0x48) + dy;
-                    /* the platform karts are drawn larger than parked ones: move in along the line of sight */
-                    const f32 aim[3] = { p[0], p[1] + 4.0f, p[2] };
+                u8* e0 = MenuKartEntry(v);
+                u8* ep = MenuKartEntry(4 + v);
+                if (e0 != nullptr && ep != nullptr) {
+                    const f32* m0 = &At<f32>(e0, 0x80);
+                    const f32* mp = &At<f32>(ep, 0x80);
+                    /* world point w around kart v -> the same point around kart 4+v: mp.R * m0.R^T * (w - m0.t) + mp.t */
+                    auto move = [&](const f32* w, f32* out, bool dir) {
+                        f32 d[3], l[3];
+                        for (s32 i = 0; i < 3; i++)
+                            d[i] = w[i] - (dir ? 0.0f : m0[9 + i]);
+                        for (s32 c = 0; c < 3; c++)
+                            l[c] = m0[3 * c] * d[0] + m0[3 * c + 1] * d[1] + m0[3 * c + 2] * d[2];
+                        for (s32 i = 0; i < 3; i++)
+                            out[i] = mp[i] * l[0] + mp[3 + i] * l[1] + mp[6 + i] * l[2] + (dir ? 0.0f : mp[9 + i]);
+                    };
+                    f32 eye[3], at[3], up[3];
+                    move(&At<f32>(src, 0x38), eye, false);
+                    move(&At<f32>(src, 0x44), at, false);
+                    move(&At<f32>(src, 0x50), up, true);
+                    /* the platform karts are drawn larger than parked ones: move in toward the kart (not the look-at point, 70 beyond it) */
+                    const f32 mid0[3] = { m0[9], m0[10] + 4.0f, m0[11] };
+                    f32 mid[3];
+                    move(mid0, mid, false);
                     for (s32 i = 0; i < 3; i++)
-                        eye[i] = aim[i] + (eye[i] - aim[i]) * PodiumZoom;
-                    At<f32>(x, 0x58) = -At<f32>(src, 0x58);   /* up z */
+                        eye[i] = mid[i] + (eye[i] - mid[i]) * PodiumZoom;
+                    std::memcpy(&At<f32>(x, 0x38), eye, sizeof(eye));
+                    std::memcpy(&At<f32>(x, 0x44), at, sizeof(at));
+                    std::memcpy(&At<f32>(x, 0x50), up, sizeof(up));
                 }
                 reinterpret_cast<void (*)(u8*, u8*)>(At<uintptr_t*>(x, 0)[0x20 / 8])(x, x + 8);
                 At<u8*>(xl, 0x68) = x;
