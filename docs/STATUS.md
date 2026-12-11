@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-12-11 (emulator): HUD colours for players 5-8, HUD elements unsquished
+
+- Place number colour: the rank part's colour animation (513B20, anim 1) picks per-player textures by mode +0x1DC (player 1-4; frame
+  mode - 1 + 8, or + 12 below 3rd); materials (+0xE0) and vertex colours are the same for every player. Players 5-8's parts start
+  from the nearest of players 1-4's textures (coral, cyan, coral, yellow) and their five pictures (+0x1A8..+0x1C8) multiply it with
+  vertex colours (+0xE8) into red, blue, purple, orange. Writing material +8 breaks the picture (it isn't a colour).
+- The 4 x 2 cells are half a quadrant's width at the same height: pages fitted into them drew every element at half width. Each
+  positioned element under the root (containers at the origin are walked through) gets the inverse squeeze on its own scale, so
+  positions still fill the cell and elements keep their shape (size: the smaller axis fit x 1.2). Both rows.
+
 ## 2026-12-11 (no hardware, emulator-verified): `wide58`: 8 real model view slots, all 8 cells correct, HUD for players 5-8
 
 - Correction to 2026-12-09: model +0x159 is not two per-view masks. Its nibbles are per-**GPU-buffer** dirty flags (buffer index = model

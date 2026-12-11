@@ -99,7 +99,10 @@ namespace mk8p::hud {
         }
     }
 
+    void ForgetUnsquish();
+
     void AfterViewList(u8* racePage) {
+        ForgetUnsquish();
         for (s32 v = 0; v < MaxViews; v++) {
             s_ViewObj[v] = nullptr;
             s_ListIndex[v] = -1;
@@ -328,6 +331,26 @@ namespace mk8p::hud {
                 LOG("hud58: player %d's rank part initialised (racer %p, rank %d)", v + 5, At<u8*>(re, 0x198), At<s16>(re, 0x1D4));
             }
         }
+        /*
+         * Place number colours: the rank part's colour animation picks per-player textures (frame mode - 1 + 8 / 12, 513B20; mode
+         * +0x1DC = player 1-4), so player v+5's part starts from the closest of players 1-4's textures and its five pictures
+         * (+0x1A8..+0x1C8) multiply it into the Switch 2 colour with their vertex colours (+0xE8, 4 corners RGBA).
+         */
+        {
+            static const u8 Mode[4] = { 3, 2, 3, 1 };   /* coral -> red, cyan -> blue, coral -> purple, yellow -> orange */
+            static const u32 Mul[4] = { 0xFF7378EEu, 0xFFFF8CFFu, 0xFFFF4D8Cu, 0xFFFF9FF5u };   /* RGBA bytes, little-endian */
+            u8* rp = At<u8*>(extra, 0x1F8);
+            if (rp != nullptr) {
+                if (rp[0x1DC] != Mode[v] && rp[0x1DC] != 0) {
+                    rp[0x1DC] = Mode[v];
+                    At<s16>(rp, 0x1D6) = -1;   /* last shown rank: makes the part redraw its number with the new mode */
+                }
+                for (ptrdiff_t po = 0x1A8; po <= 0x1C8; po += 8)
+                    if (u8* pic = At<u8*>(rp, po))
+                        for (s32 c = 0; c < 4; c++)
+                            At<u32>(pic, 0xE8 + c * 4) = Mul[v];
+            }
+        }
         {
             static u32 s_Seen = 0;
             if (v == 0 && (s_Seen++ % 240) == 0 && s_Seen < 1500) {
@@ -407,6 +430,51 @@ namespace mk8p::hud {
 
     s32 ExtraLayerId(s32 v) { (void)v; return RaceLayerId(); }
 
+    namespace {
+        /*
+         * A cell of the 4 x 2 grid is half as wide as a 4-player quadrant but as tall, so a page fitted into it squeezes every
+         * element to half width. The root keeps the fit (positions spread over the cell); each child of the root gets the
+         * inverse squeeze (cx, cy) on top of its own scale so elements keep their shape. Base scales are remembered per pane.
+         */
+        struct Kept { u8* pane; f32 sx, sy; };
+        Kept s_Kept[160];
+        s32 s_NKept = 0;
+
+        void Unsquish(u8* parent, f32 cx, f32 cy, s32 depth = 0) {
+            if (parent == nullptr || depth > 5)
+                return;
+            u8* head = parent + 0x20;
+            u8* node = At<u8*>(head, 0);
+            s32 guard = 0;
+            while (node != nullptr && node != head && guard++ < 64) {
+                u8* p = node - 0x08;
+                node = At<u8*>(node, 0);
+                /* a container at the parent's origin (the page's full-size groups): go to the elements it places */
+                const f32* t = reinterpret_cast<const f32*>(p + game::PaneTranslate);
+                u8* first = At<u8*>(p + 0x20, 0);
+                if (t[0] > -1.0f && t[0] < 1.0f && t[1] > -1.0f && t[1] < 1.0f && first != nullptr && first != p + 0x20) {
+                    Unsquish(p, cx, cy, depth + 1);
+                    continue;
+                }
+                Kept* k = nullptr;
+                for (s32 i = 0; i < s_NKept && k == nullptr; i++)
+                    if (s_Kept[i].pane == p) k = &s_Kept[i];
+                f32* sc = reinterpret_cast<f32*>(p + game::PaneScale);
+                if (k == nullptr) {
+                    if (s_NKept >= 160)
+                        continue;
+                    k = &s_Kept[s_NKept++];
+                    *k = { p, sc[0], sc[1] };
+                }
+                sc[0] = k->sx * cx;
+                sc[1] = k->sy * cy;
+                p[game::PaneFlags] |= game::PaneMtxDirty;
+            }
+        }
+    }
+
+    void ForgetUnsquish() { s_NKept = 0; }
+
     bool Split(s32 v, bool active, const f32 (&extra)[4]) {
         if (v < 0 || v >= MaxViews)
             return false;
@@ -433,6 +501,13 @@ namespace mk8p::hud {
         t[0] = extra[2];
         t[1] = extra[3];
         extraRoot[game::PaneFlags] |= game::PaneMtxDirty;   /* the pane's setters set it; without it the global matrix keeps the old values */
+        /* element size: the smaller of the two axis fits, 1.2x (the cells' HUD stays readable) */
+        f32 nx = extra[0] * 2.0f, ny = extra[1] * 2.0f;
+        f32 f = (nx < ny ? nx : ny) * 1.2f;
+        if (nx > 0.0f && ny > 0.0f) {
+            Unsquish(extraRoot, f / nx, f / ny);
+            Unsquish(RootPane(s_RealObj[v]), f / nx, f / ny);
+        }
         s_Split[v] = true;
         return true;
     }
