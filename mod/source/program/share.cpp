@@ -6,6 +6,7 @@
 #include "ftrace.hpp"
 #include "hud.hpp"
 #include "layout.hpp"
+#include "select.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -400,6 +401,7 @@ namespace mk8p::share {
                 s_XVb[v][0x8] = 1;
             }
             At<u8*>(xl, game::LayerViewBlock) = s_XVb[v];
+            At<u32>(xl, game::Layer3DFlags) = At<u32>(l3, game::Layer3DFlags);
             /* course intro / goal: the view's own camera (both cells show it); on the kart camera: kart v+4's */
             At<u8*>(xl, 0x68) = onKart ? s_XCam[v] : At<u8*>(l3, 0x68);
             if (!LayerVisible(xl) && !config::Get().xhide58) {
@@ -535,9 +537,106 @@ namespace mk8p::share {
      * halves of a quadrant live. The 3D layer takes the half of this frame; the HUD (2D layer) stays in
      * the left half (player v+1's), except with `hudalt`.
      */
+    /*
+     * Character screen (menu layout 3, 5-8 players): extra layer v is player v+5's podium view, two banner rows below player v+1's
+     * (selscreen RowY: 150 layout units a row), with the same camera and projection (the four podium shots are one static shot).
+     */
+    /*
+     * The menu karts' per-view visibility (16D07C's menu branch, per kart per frame: 173448 mode 1 / E0CA0 / 173588, a fade per view,
+     * on where the view's camera targets the kart) only covers views 0-3; views 4-7 keep whatever they had. The same calls for views
+     * 4-7: kart k is shown in view k only (karts 4-7 exist with podium58).
+     */
+    static void MenuKartViews() {
+        u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
+        u8* a = sc != nullptr ? At<u8*>(sc, 0x1B0) : nullptr;
+        u8* dir = a != nullptr ? At<u8*>(a, 0x238) : nullptr;
+        if (dir == nullptr)
+            return;
+        s32 n = At<s32>(dir, game::DirectorKartCount);
+        for (s32 k = 0; k < n && k < 8; k++) {
+                u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
+                u8* k30 = kart != nullptr ? At<u8*>(kart, 0x30) : nullptr;
+                u8* un = kart != nullptr ? At<u8*>(kart, 8) : nullptr;
+                LOG("podium8 kart %d: load %d slot %d body %p +1cc %x", k, k30 ? k30[0x191] : -1, un ? At<s32>(un, 0xAC) : -9,
+                    un && At<u8*>(un, 0x50) ? At<u8*>(At<u8*>(un, 0x50), 0x10) : nullptr, un ? At<u32>(un, 0x1CC) : 0);
+            }
+        for (s32 k = 0; k < n && k < 8; k++) {
+            u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
+            if (kart == nullptr || At<u8*>(kart, 8) == nullptr)
+                continue;
+            /* karts 4-7 stand where karts 0-3 stand (the menu parks karts without a player at -120, -120): kart 0's pose, 16D82C */
+            if (k >= 4) {
+                u8* k0 = At<u8**>(dir, game::DirectorKarts)[0];
+                u8* u0 = k0 != nullptr ? At<u8*>(k0, 8) : nullptr;
+                if (u0 != nullptr && At<u8*>(u0, 0x28) != nullptr) {
+                    alignas(16) f32 pose[12];
+                    std::memcpy(pose, At<u8*>(u0, 0x28) + 8, sizeof(pose));
+                    reinterpret_cast<void (*)(f32, u8*, f32*)>(Base() + 0x16D82C)(0.0f, kart, pose);
+                }
+            }
+            for (s32 v = 4; v < 8; v++) {
+                bool on = k == v;
+                /* what 16D07C's menu branch does per view: mode 1 keeps the models in the view and sets their per-view fade */
+                /* 16D07C's per-view switches (173020: body unit+0x50, drivers unit+0x60, effects unit+0x70; E0C14: kart model +
+                 * shadow; mask +0x48). Without them views 4-7 show karts 0-3 overlapping (their view bits 4-7 stay at the default). */
+                reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + 0x173020)(At<u8*>(kart, 8), on, v);
+                reinterpret_cast<void (*)(u8*, u32, u32, u32)>(Base() + 0xE0C14)(At<u8*>(kart, 0x10), on, on, v);
+                At<u32>(kart, 0x48) = on ? At<u32>(kart, 0x48) | (1u << v) : At<u32>(kart, 0x48) & ~(1u << v);
+            }
+        }
+    }
+
+    static void PlaceMenuPodiums(u8* re) {
+        MenuKartViews();
+        f32 sc = At<f32>(re, game::ReScale);
+        s32 need = config::g_RequestedPlayers - 4;
+        for (s32 v = 0; v < 4; v++) {
+            u8* slot = Slot(re, v);
+            s32 r = At<s32>(slot, 0x14);
+            u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
+            u8* xl = s_XLayer[v];
+            if (xl == nullptr)
+                continue;
+            if (v >= need || r < 8 || r > 11 || l3 == nullptr || !LayerVisible(l3)) {
+                if (s_XShown[v]) {
+                    SetLayerVisible(xl, false);
+                    s_XShown[v] = false;
+                }
+                continue;
+            }
+            for (s32 i = 0; i < 4; i++)
+                At<f32>(xl, game::LayerRect + 4 * i) = At<f32>(l3, game::LayerRect + 4 * i) - (i % 2 == 1 ? 300.0f * sc : 0.0f);
+            if (u8* vb = At<u8*>(l3, game::LayerViewBlock)) {
+                std::memcpy(s_XVb[v], vb, 0xC0);
+                s_XVb[v][0x8] = 1;
+            }
+            At<u8*>(xl, game::LayerViewBlock) = s_XVb[v];
+            At<u8*>(xl, 0x68) = At<u8*>(l3, 0x68);
+            At<u32>(xl, game::Layer3DFlags) = At<u32>(l3, game::Layer3DFlags);   /* the podium layers' bit 2: drawn over the 2D background */
+            if (!LayerVisible(xl))
+                SetLayerVisible(xl, true);
+            s_XShown[v] = true;
+            /* the platform: the menu presenter's entry v (398898()+0x270 -> +0x70, entries 0x138 apart at +0x568, model +8) in view 4+v too */
+            u8* scn = reinterpret_cast<u8* (*)()>(Base() + 0x398898)();
+            u8* ux = scn != nullptr ? At<u8*>(scn, 0x270) : nullptr;
+            u8* pr = ux != nullptr ? At<u8*>(ux, 0x70) : nullptr;
+            u8* model = pr != nullptr ? At<u8*>(pr, 0x568 + v * 0x138 + 8) : nullptr;
+            if (model != nullptr)
+                reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + 0x68FA38)(model, 1, 4 + v);
+            static u32 s_N = 0;
+            if (++s_N % 600 == 1)
+                LOG("podium8: view %d rect %.0f %.0f %.0f %.0f cam %p platform %p", 4 + v, At<f32>(xl, game::LayerRect), At<f32>(xl, game::LayerRect + 4),
+                    At<f32>(xl, game::LayerRect + 8), At<f32>(xl, game::LayerRect + 12), At<u8*>(xl, 0x68), model);
+        }
+    }
+
     void BeforeSyncCameras(u8* re) {
         if (LayersMode()) {
             s_Placed = false;
+            if (config::Get().podium8 && re != nullptr && sel::SelectUp() && At<s32>(re, game::ReLayout) == 3 && config::g_RequestedPlayers > 4) {
+                PlaceMenuPodiums(re);
+                return;
+            }
             if (On() && re != nullptr && Extra() > 0 && s_RaceLive)
                 PlaceLayers(re);
             else

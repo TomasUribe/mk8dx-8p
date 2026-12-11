@@ -1569,7 +1569,7 @@ namespace mk8p::selscreen {
             ColourBanners58(s_Copy);
             TintGroups58(s_Copy);
             if (s_BReady && s_BPages[KChara] != nullptr)
-                FacePodiums58(s_Copy, At<u8*>(s_BPages[KChara], 0x1B0), s_Phase <= 1);
+                FacePodiums58(s_Copy, At<u8*>(s_BPages[KChara], 0x1B0), s_Phase <= 1 && !config::Get().podium8);   /* podium8: real 3D podiums instead */
             if (s_BReady && s_Phase == 1 && s_BPages[KPCursor] != nullptr)
                 for (s32 k = 0; k < 4; k++)
                     if (u8* o = At<u8*>(s_BPages[KPCursor], 0x1D0 + 8 * k))

@@ -1,5 +1,22 @@
 # Status log (newest first)
 
+## 2026-12-11 (emulator): `podium8`: 3D podium views for players 5-8 on the character screen (platforms; karts not yet)
+
+- With `layers58` + `wide58` the menu's model scene has 8 views and the four extra 3D layers are bound to views 4-7. `podium8`: on the
+  8-player character screen (layout 3) extra layer v takes podium v's rect moved two banner rows down (300 layout units), its camera
+  (`+0x68`), projection (view block) and layer flags (`+0xDE4`: the podium layers' bit 2 makes the view's background see-through; without
+  it the cells were black). The face stand-ins are off with `podium8`.
+- Platforms: presenter entry v's model (`398898()+0x270 -> +0x70`, +0x568 + v * 0x138, model +8) shown in view 4+v (`68FA38(model, 1, view)`).
+- Menu karts: 16D07C sets each kart's visibility for views 0-3 only; views 4-7 kept the default and showed karts 0-3 on top of each
+  other. Fixed with 16D07C's own per-view switches for views 4-7 (`173020(unit, on, view)`: body unit+0x50 via 121B0C, which is per view
+  (the decompiler drops its view argument), drivers unit+0x60 141330, effects unit+0x70 116D68; `E0C14(kart+0x10, on, on, view)`; mask
+  kart+0x48). The menu branch's fade calls (173448 mode 1 / E0CA0 / 173588) alone don't hide anything.
+- Karts 5-8 (`podium58`'s 8-kart director) exist but never load a character in the menu (kart+0x30 +0x191 stays 0, parked at -120, -120;
+  moved onto the platform with `16D82C(0, kart, kart 0's pose)`). `13D424(dir, 4.., 0)` (what the select flow calls per player) froze the
+  game. The uncommitted podium.cpp experiment (two karts per view, telephoto cameras) must stay off with `podium8`.
+- Next: what loads a menu kart's character (the select flow's 13D4AC -> 148038 only notifies the UI; 430E24 indexes the presenter's
+  4 entries, so calling it for players 5-8 would read past them), then the coin the presenter shows in views 5-7.
+
 ## 2026-12-11 (emulator): HUD colours for players 5-8, HUD elements unsquished
 
 - Place number colour: the rank part's colour animation (513B20, anim 1) picks per-player textures by mode +0x1DC (player 1-4; frame

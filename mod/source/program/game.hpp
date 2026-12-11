@@ -133,6 +133,7 @@ namespace mk8p::game {
     constexpr ptrdiff_t ReLayers2D        = 0xB8;   /* PtrArray of the 2D (HUD) layers; slot +0x08 indexes it */
     constexpr ptrdiff_t LayerRect         = 0x30;   /* gsys layer: f32 {x0,y0,x1,y1}, copied to its context each frame */
     constexpr ptrdiff_t LayerViewBlock    = 0x70;   /* gsys 3D layer: view block (aspect f32 at +0xB0, dirty u8 at +0x8) */
+    constexpr ptrdiff_t Layer3DFlags      = 0xDE4;  /* gsys 3D layer: u32 flags (bit 5 checked by the pass dispatch 68D1D8; podium layers have bit 2) */
     constexpr ptrdiff_t LayerPriority     = 0x88;   /* gsys layer: s32 draw order of its nodes (calcCommand 667358 sorts them into job lists) */
 
     /*
