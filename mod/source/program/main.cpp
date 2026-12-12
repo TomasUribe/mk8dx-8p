@@ -740,6 +740,15 @@ namespace {
         }
     };
 
+    /* hudcol58: the colour index the RaceView builder (547F78) takes for a page's player; an extra page for player 5 / 6 takes a team colour. */
+    HOOK_DEFINE_TRAMPOLINE(HudColourIndex) {
+        static s32 Callback(u32 player) {
+            s32 c = Orig(player);
+            s32 o = hud::ColourOverride();
+            return (o > 0 && c >= 1 && c <= 4) ? o : c;   /* c > 4: a team race already uses the team frames */
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(ViewSlot) {
         static u32 Callback(u32 view) {
             s32 o = hud::SlotOverride();
@@ -1565,6 +1574,8 @@ namespace {
             RaceUiSetup::InstallAtOffset(game::RaceUiSetup.offset);
             RaceViewCreate::InstallAtOffset(game::RaceViewCreate.offset);
             ViewSlot::InstallAtOffset(game::ViewSlot.offset);
+            if (f.hudcol58)
+                HudColourIndex::InstallAtOffset(game::HudColourIndex.offset);
         }
         if ((f.hud58 && f.views58) || f.selprobe || f.sel58 || f.sel8) {
             PageShow::InstallAtOffset(game::PageShow.offset);

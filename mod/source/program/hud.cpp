@@ -252,6 +252,12 @@ namespace mk8p::hud {
 
     s32 SlotOverride() { return s_Creating >= 0 ? s_ListIndex[s_Creating] : -1; }
 
+    s32 ColourOverride() {
+        /* The game's own colours for players 1-4 are yellow, cyan, coral, green; the team frames are red (5) and blue (6): exactly Switch 2's
+         * players 5 and 6. Players 7 and 8 (purple, orange) have no frame to borrow and keep their partner's. */
+        return (s_Creating >= 0 && s_Creating < 2 && config::Get().hudcol58) ? 5 + s_Creating : 0;
+    }
+
     void OnShow(u8* page, s32 arg) {
         s32 v = RealView(page);
         if (v < 0 || v >= MaxViews || s_ViewObj[v] == nullptr || !On())

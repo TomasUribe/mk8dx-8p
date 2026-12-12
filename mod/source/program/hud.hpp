@@ -24,6 +24,9 @@ namespace mk8p::hud {
     void AfterCreate(u8* page, s32 view);
     /* View -> view object index (86EB84) while an extra page is created, else -1. */
     s32 SlotOverride();
+    /* hudcol58: while an extra page is created, the HUD colour index (420D18) it should get instead of its partner's: 5 / 6 (red / blue team
+     * frames) for players 5 and 6, else 0 (keep the game's). */
+    s32 ColourOverride();
     /* UI page show / hide (724464 / 724484): mirrored onto the extra page of a RaceView page. */
     void OnShow(u8* page, s32 arg);
     void OnHide(u8* page, s32 arg);

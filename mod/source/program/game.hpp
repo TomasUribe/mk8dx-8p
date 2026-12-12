@@ -398,6 +398,13 @@ namespace mk8p::game {
      */
     /* Controller::setSmartSteering(ctrl, on) (7CE99C: ctrl+0x394), what the pause menu's switch (51CD34) calls along with Player+0x208. */
     constexpr Site CtrlSetSmartSteer    { "Controller::setSmartSteer", 0x7CE99C, 0x12000028 };
+    /*
+     * HUD colour index of a player (hudcol58): 0 with one local player, player colour + 1 (1-4) otherwise, 5 / 6 = the team (+0x27 of the
+     * race settings set). The RaceView builder (547F78, from onCreate 547D20) calls it once per page with the view object's player and
+     * applies the index as an animation frame to the item box (512720), the rank part (+0x1DC), the lap / coin part (512FA4), 514ECC and
+     * the two alarm parts (526048), so frames 5 / 6 (red / blue team rings) exist on all of them.
+     */
+    constexpr Site HudColourIndex       { "HudColour::index",         0x420D18, 0xF81E0FF3 };
     constexpr Site RacePause            { "RacePage::requestPause",   0x53529C, 0xD100C3FF };
     constexpr ptrdiff_t RacePageState     = 0x124;
     constexpr ptrdiff_t RacePageInfo      = 0x2E8;  /* the race info object: +0x38 = race state (6 racing, 7 finished) */
@@ -417,7 +424,7 @@ namespace mk8p::game {
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewVis,
-        UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetSmartSteer,
+        UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetSmartSteer, HudColourIndex,
     };
 
     constexpr u32 InstNop = 0xD503201F;

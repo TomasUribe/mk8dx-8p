@@ -71,6 +71,7 @@ namespace mk8p::config {
         bool vmirror58 = false; /* ... or by a copy of player 1's pad */
         bool randpicks58 = false; /* players 5-8 get random characters and kart parts every race (config p5=..p8= fields win) */
         bool selprobe = false; /* probe: log every UI page opened / shown / hidden (names), to map the character / kart select flow */
+        bool hudcol58 = false; /* hud58: players 5 and 6 get the red / blue team colours on their item box, lap and coin parts (Switch 2: red, blue) */
         bool pause58 = false;  /* players 5-8 can pause the race (Plus / Minus on their controller); that controller then runs the pause menu */
         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
