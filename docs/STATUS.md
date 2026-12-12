@@ -1,5 +1,23 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): podium8chars round 7: the crash is in the karts' effect user setup during the reload
+
+- Round 6 rebuilt on f57a2d8 (docs/wip/podium8chars-round7.patch: round 6 + an ExpHeap::tryAlloc probe). On this base the boot-time
+  null reads and the 2.8 MB write to address 0 are gone (1 unmapped read, 0 writes), and no sead::ExpHeap allocation of 64 KB or more
+  fails (hook on ExpHeap::tryAlloc, main+605BD4 = vtable 12AF078 slot 6; getSize / getFreeSize slots 14 / 15). Still 0 fps as the
+  character screen opens: Eden's crash report (dynarmic "Cannot execute instruction at unmapped address 0" + backtrace) gives the path:
+  record load step on the racer manager's thread (RacerLoadPhase) -> 8830D8 -> swap callback 16F100 -> KartLoadHook -> 16EE3C ->
+  16DFE4 -> the driver unit ctor -> 17050C -> 122A8C -> 122CB8: the kart's Piranha Plant item object (0x218 B, 13461C, TS_PolicePackun
+  model) -> 8CAB08(obj +0x190, 0, model): its xlink2 (effect) user -> 78C564 -> 78033C -> 780574, where an event object's vtable is
+  garbage (0x80000000000). So the effect system is already corrupt when kart 4 rebuilds its parts.
+- Ruled out: memory (no failed ExpHeap allocations), human58's unit hook (passes through in the menu), the sound loads (skipped).
+  85E744 (end of the record's model load) only builds the record's audio paths (Audio/Driver/Driver_%s.bars,
+  Audio/DriverMenu/MenuDriver_%s.bars). No calls from the record loader (85A000-89A000) into xlink2 (770000-7A0000).
+- Still consistent with every round: reloading kart 4-7 with a character that one of players 1-4's records already holds works;
+  a character loaded only into racers 4-7's records corrupts the effect system. Next: what the effect users of a kart's driver /
+  kart models look up per character (xlink2 user resources by name) and where those come from for racers 4-7's records; or find
+  the corrupted event list's owner with a GDB write watch on it (the crash gives x19's object: watch its vtable word from boot).
+
 ## 2026-12-12 (emulator): config files over 2 KB were cut off; pause58 in the everyday config
 
 - config.cpp read at most 0x800 bytes of the SD config: play-dual8.txt had grown to 2139 bytes, so its last flags were silently
