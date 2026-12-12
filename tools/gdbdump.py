@@ -24,7 +24,7 @@ def checksum(data):
 
 class Rsp:
     def __init__(self, port):
-        for _ in range(120):
+        for _ in range(int(os.environ.get("GDB_WAIT", "120"))):
             try:
                 self.s = socket.create_connection(("127.0.0.1", port), timeout=5)
                 break

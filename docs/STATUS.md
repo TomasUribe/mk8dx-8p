@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator, overnight): players 5-8's assists; podium8chars round 4 (animation calc skipped: still freezes)
+
+- Assists: players 5-8's smart steering / auto-accelerate (pause58 L / R, or `assist58` for a test start with both on) now also go to
+  their Player objects 4-7 (+0x208 / +0x209, where the game keeps players 1-4's), every race frame. Emulator, `assist58`, no input:
+  players 5-8's karts drive off the grid by themselves (auto-accelerate), players 1-4's stay. Smart steering not judged (it only keeps
+  a kart from falling off; nothing seen yet).
+- podium8chars round 4 (docs/wip/podium8chars-round4.patch, on top of the round-3 code): the karts' animation objects are class
+  D4918 (base ctor, from the set builder 16E0BC; D173C derives from it) whose update is ED7C0 (vtable slot); objects made while kart
+  4-7 runs its load state step (16E8D4) are recorded and their ED7C0 skipped. Still freezes (0 fps) after the 2nd / 3rd round of
+  reloads, and immediately when kart 4 reloads. A GDB snapshot at the freeze (fixed tools/gdbdump.py: GDB_WAIT, needs
+  use_gdbstub=true AND use_gdbstub\default=false) caught the game thread running normal code (16F060, from 148540), so the
+  freeze is likely on the GPU side (drawing the reloaded models), not a CPU hang. With wide58 added the same freeze, and players
+  6-8's cells showed the menu's gold coin.
+
 ## 2026-12-12 (emulator): Balloon Battle with 8 players; wide mode needed there
 
 - MODE=battle (emu/eden.sh menu: Battle, Balloon Battle, first arena). 8 players, no CPUs: the battle runs, players 5-8 have their

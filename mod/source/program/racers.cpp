@@ -5,6 +5,7 @@
 #include "config.hpp"
 #include "game.hpp"
 #include "picks.hpp"
+#include "pause.hpp"
 #include "select.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
@@ -180,6 +181,10 @@ namespace mk8p::racers {
             u8* e = At<u8**>(list, 0x58)[slot];
             if (e == nullptr || At<u32>(e, game::EntryKart) != slot)
                 continue;
+            /* players 5-8's assists (pause58 menu / L R, assist58) on their Player objects, where the game keeps players 1-4's (+0x208 smart
+             * steering, +0x209 auto-accelerate; 1728A0 reads +0x209 for the driver unit) */
+            e[0x208] = pause::SmartSteering(s) ? 1 : 0;
+            e[0x209] = pause::AutoAccelerate(s) ? 1 : 0;
             if (At<u32>(e, game::EntryCharacter) == pick.character && At<u16>(e, game::EntryVariant) == pick.variant)
                 continue;
             static s32 s_Logged = 0;

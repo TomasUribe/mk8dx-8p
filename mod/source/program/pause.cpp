@@ -136,7 +136,16 @@ namespace mk8p::pause {
 
     bool Paused() { return s_Paused; }
 
-    bool AutoAccelerate(s32 slot) { return slot >= 0 && slot < 4 && s_Assist[slot].accel != 0; }
+    static void Defaults() {   /* assist58 (testing): players 5-8 start with smart steering and auto-accelerate on */
+        static bool s_Done = false;
+        if (s_Done || !config::Get().assist58)
+            return;
+        s_Done = true;
+        for (auto& a : s_Assist) { a.smart = 1; a.accel = 1; }
+    }
+
+    bool AutoAccelerate(s32 slot) { Defaults(); return slot >= 0 && slot < 4 && s_Assist[slot].accel != 0; }
+    bool SmartSteering(s32 slot) { Defaults(); return slot >= 0 && slot < 4 && s_Assist[slot].smart != 0; }
 
     u32 PadFor(u32 id) {
         /* Only the first slot's reads are handed over: the pause owner is always slot 0 (its cursor and input run the menu). */

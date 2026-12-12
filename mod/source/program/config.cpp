@@ -68,6 +68,7 @@ namespace mk8p::config {
             else if (tok == "wide58") s_Flags.wide58 = true;
             else if (tok == "podium8") s_Flags.podium8 = true;
             else if (tok == "pause58") s_Flags.pause58 = true;
+            else if (tok == "assist58") s_Flags.assist58 = true;
             else if (tok == "hudcol58") s_Flags.hudcol58 = true;
             else if (tok == "autodrive58") s_Flags.autodrive58 = true;
             else if (tok == "podium8chars") s_Flags.podium8chars = true;

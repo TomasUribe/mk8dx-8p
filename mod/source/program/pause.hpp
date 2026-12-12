@@ -23,4 +23,6 @@ namespace mk8p::pause {
     bool Paused();
     /* Player 5 + slot turned auto-accelerate on in their pause menu (the drive58 input then holds Accelerate). */
     bool AutoAccelerate(s32 slot);
+    /* ... smart steering (given to the game through Player 4 + slot's +0x208, racers.cpp) */
+    bool SmartSteering(s32 slot);
 }

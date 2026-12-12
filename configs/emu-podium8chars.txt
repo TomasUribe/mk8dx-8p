@@ -37,3 +37,4 @@ podium58
 podium8
 podium8chars
 layers58
+wide58
