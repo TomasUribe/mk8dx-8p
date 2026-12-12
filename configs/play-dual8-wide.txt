@@ -44,3 +44,6 @@ hudcol58
 rumble58
 # the race waits for players 5-8 to finish too (they were cut off once players 1-4 were done); emulator-proven
 wait58
+# players 5-8 pause the race with Plus / Minus and run the pause menu from their controller (their assists: the menu owner uses
+# the usual switches; the others L = smart steering, R = auto-accelerate while paused); emulator-proven
+pause58

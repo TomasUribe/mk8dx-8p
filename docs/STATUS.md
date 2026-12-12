@@ -1,5 +1,14 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): config files over 2 KB were cut off; pause58 in the everyday config
+
+- config.cpp read at most 0x800 bytes of the SD config: play-dual8.txt had grown to 2139 bytes, so its last flags were silently
+  ignored (seen when selprobe / pause58 appended at the end parsed as 0 and the menu script never saw the title). Buffer now 0x4000.
+  Configs over 2 KB before this fix: listed in the commit; on a console with an older build, keep configs under 2 KB.
+- pause58 added to play-dual8.txt / play-dual8-wide.txt. Emulator (wide): pad 5's Plus pauses, pad 5 runs the menu, its A resumes,
+  and player 1's assists come back ("controller No1 is player 1's again"). The pause menu still shows players 1-4's four assist
+  panels only (in the 4 x 2 grid they sit in the corner cells); the owner's switches act through player 1's panel.
+
 ## 2026-12-12 (emulator): CPU-driven players 5-8 use their items (battle scores); wide-mode battle regression
 
 - Balloon Battle with configs/emu-play.txt (wide, autodrive58): all 8 cells right through the battle and the results board. But

@@ -291,7 +291,7 @@ namespace mk8p::config {
     bool LoadBase() {
         if (LoadBisect())
             return true;
-        static char buf[0x800];
+        static char buf[0x4000];   /* was 0x800: play-dual8.txt grew past 2 KB and its last flags were silently dropped (2026-12-12) */
         nn::fs::FileHandle h {};
         if (nn::fs::OpenFile(&h, Path, nn::fs::OpenMode_Read) != 0) {
             Parse(DefaultText, sizeof(DefaultText) - 1);
