@@ -1,5 +1,26 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): podium8chars round 6: the "GPU freeze" is memory corruption from racers 5-8's record loads
+
+- Round 5 (own8) rebuilt on HEAD (docs/wip/podium8chars-round6.patch: round 5 + the test hooks below). Eden's own log
+  (xdg/data/eden/log/eden_log.txt) shows what the mod log never did: the own8 build does ~2500 null-pointer reads per second from
+  boot (Read64 @0x58, Read32 @0x9C, Read8 @0x41 / 0x610 / 0x42C, Read32 @0x48C / 0x108: a per-frame loop reaching through a null
+  object, likely racers 4-7 typed as humans without a player; a normal build has none). Eden logs them and returns 0; a console
+  would crash. Then, when the character screen opens and racers 4-7's records load (before any pick change), a write to 0x8 / 0x10
+  (an object built at address 0) followed by ~2.8 MB of data written from 0 up to 0x2C2000: a buffer whose allocation returned null.
+- With Eden's HW.Memory errors muted (log_filter "*:Info HW.Memory:Critical") it still stops: the game thread jumps to address 0
+  (dynarmic "Cannot execute instruction at unmapped address 0", 3 times) in xlink2's EventELink (main+780564: ldr x8,[x19];
+  ldr x8,[x8,#0x18]; blr x8, with a garbage vtable 0x80000000000), right after kart 4's reload steps (16EF8C). Same crash with the GDB
+  stub attached. So the "GPU freeze" of rounds 1-5 was the game crashing on memory that the records' load had corrupted.
+- Ruled out this round: the records' sound loads (Driver SE at record +0x2C0 via 89708C, Body SE +0x360 via 897FB4, both skipped
+  for menu racers 4-7: same corruption and crash); the record heaps' parent (all 8 racers' holders come from one heap, evenly spaced).
+  The holders (record +0xD38, vtable 12602B8; 891984 names them DriverModelResource%d / EmblemTexResource%d / TireModelResource%d /
+  BodyModelResource%d / WingModelResource%d / ArmModelResource%d / DriverSEResource%d / BodySEResource%d) differ in one word:
+  +0x18 = 6 for racer 4's, 0 for racer 0's.
+- Next: find the failing allocation (a hook on the heap allocator logging null results with the caller, or the null-read loop's
+  code first, since it starts at boot), then the ELink user for karts 4-7. tools/gdbdump.py fixed (Eden sends a second stop reply
+  after the interrupt, which shifted every answer by one); with the stub on, `emu/eden.sh menu` misses the title (too slow).
+
 ## 2026-12-12 (emulator): team races with 8 players; players 5-8's smart steering blocked
 
 - Battle with time-shared views (play-dual8 + `stateprobe` + `autodrive58`, configs/emu-battle.txt, MODE=battle): still wrong, now

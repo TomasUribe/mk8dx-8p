@@ -73,6 +73,8 @@ while not os.path.exists(trigger):
 r.s.sendall(b"\x03")
 print("interrupted:", r.recv()[:60], flush=True)
 cur = r.cmd("qC")
+while cur.startswith("T") or cur.startswith("S"):   # Eden can send a second stop reply after the interrupt: skip it
+    cur = r.recv()
 print("current thread:", cur, flush=True)
 threads = []
 reply = r.cmd("qfThreadInfo")
