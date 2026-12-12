@@ -22,7 +22,10 @@
   pause menu. Players 5-8's assists: the menu's switches (51CD34) edit Player 1 while one of players 5-8 owns the menu (Player +0x208
   smart steering, also Controller::setSmartSteer 7CE99C -> ctrl+0x394; +0x209 auto-accelerate; +0x20C motion), so pause.cpp swaps that
   player's settings into Player 1 for the pause and back on resume; drive58 holds Accelerate for auto-accelerate. Smart steering and
-  motion steering for 5-8 are stored but not applied yet (their karts take input from drive58, not a controller). Not run in Eden yet.
+  motion steering for 5-8 are stored but not applied yet (their karts take input from drive58, not a controller). Emulator
+  (configs/emu-pause.txt, K = Plus of pads 5-8): player 6 paused, pad 6 ran the menu (pad 1's Down / A ignored), resume with pad 6's
+  A restored player 1's settings. Players 1-4 have an assist panel each in the pause menu (L smart steering, R auto-accelerate);
+  players 5-8 have none yet, so while paused each of them except the menu's owner switches their own with L / R (logged; no panel).
 - dual8 bug found: when the game shows a "new parts" present on entering the parts screen (mn_Page_Present_Parts, after coin unlocks),
   players 1-4's cursors start on the new part's column and players 5-8's flow, started from A's state, never accepts A (runs j, d).
   Open: moving B's cursors to A's column (tried, run m, reproducible with save-backup-2026-12-12/old-60coins) does not help; B's body

@@ -94,6 +94,30 @@ namespace mk8p::pause {
                 s_Assist[slot].accel, s_Assist[slot].tilt);
         }
 
+        /*
+         * Players 1-4 switch their own assists in the pause menu with L (smart steering) and R (auto-accelerate) on their panel. Players
+         * 5-8 have no panel yet: while paused, each of them (except the menu's owner, whose switches go through Player 1) switches theirs
+         * with L / R on their own controller.
+         */
+        u64 s_LastLR[4] = {};
+
+        void PollAssists(s32 owner) {
+            for (s32 k = 0; k < drive::MaxExtra && k < 4; k++) {
+                u32 style;
+                npad::StateRaw st;
+                u64 b = npad::Read(drive::FirstPad + static_cast<u32>(k), style, st) ? (st.buttons & (npad::L | npad::R)) : 0;
+                u64 down = b & ~s_LastLR[k];
+                s_LastLR[k] = b;
+                if (k == owner || down == 0)
+                    continue;
+                if (down & npad::L)
+                    s_Assist[k].smart ^= 1;
+                if (down & npad::R)
+                    s_Assist[k].accel ^= 1;
+                LOG("pause58: player %d switched assists: smart steering %d, auto-accelerate %d", k + 5, s_Assist[k].smart, s_Assist[k].accel);
+            }
+        }
+
         bool PauseButtonUp(s32 pad) {
             u32 style;
             npad::StateRaw st;
@@ -135,6 +159,7 @@ namespace mk8p::pause {
         bool paused = PausedNow(race);
         if (paused) {
             s_Paused = true;
+            PollAssists(s_Pad >= 0 ? s_Pad - static_cast<s32>(drive::FirstPad) : -1);
             /* Hand the menu over once the button that paused is released: its press edge would resume at once on slot 0. */
             if (s_Pad >= 0 && !s_Handover && PauseButtonUp(s_Pad)) {
                 s_Handover = true;
