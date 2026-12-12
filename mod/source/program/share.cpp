@@ -942,6 +942,8 @@ namespace mk8p::share {
         static u8* s_Dir[4] = {};
         static u32 s_Frames[4] = {};
         static s32 s_Count[4] = {};
+        static u8* s_Unit0[4] = {};
+        static bool s_Switched[4] = {};
         s32 i = 0;
         while (i < 4 && s_Dir[i] != dir) i++;
         if (i == 4) {
@@ -950,8 +952,16 @@ namespace mk8p::share {
             s_Dir[i] = dir;
             s_Frames[i] = 0;
         }
-        if (s_Count[i] != At<s32>(dir, game::DirectorKartCount)) {   /* the menu's director is reused for the race: count from the race */
+        /* the menu's director is reused for the race (kart count changes), and a Grand Prix's next race keeps director and count
+         * but builds new karts (kart 0's unit changes): count from the start of each race */
+        u8* k0now = At<s32>(dir, game::DirectorKartCount) > 0 ? At<u8**>(dir, game::DirectorKarts)[0] : nullptr;
+        u8* unit0 = k0now != nullptr ? At<u8*>(k0now, 8) : nullptr;
+        /* (or the same unit objects rebuilt: kart 0 was switched and is a player's again) */
+        bool rebuilt = s_Switched[i] && unit0 != nullptr && unit0[game::KartInfoIsCpu] == 0;
+        if (s_Count[i] != At<s32>(dir, game::DirectorKartCount) || s_Unit0[i] != unit0 || rebuilt) {
+            s_Switched[i] = false;
             s_Count[i] = At<s32>(dir, game::DirectorKartCount);
+            s_Unit0[i] = unit0;
             s_Frames[i] = 0;
         }
         u32 s_N = ++s_Frames[i];
@@ -976,6 +986,7 @@ namespace mk8p::share {
             reinterpret_cast<void (*)(u8*, bool)>(Base() + game::KartSetCpu.offset)(kart, false);
             /* +0xD2 stays set (a full CPU): run 5, with it cleared, kart 1 drove its laps but they never counted (stuck on 1/3) */
             LOG("autodrive58: kart %d driven by the AI", k);
+            s_Switched[i] = true;
         }
     }
 

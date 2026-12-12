@@ -26,6 +26,11 @@
   (configs/emu-pause.txt, K = Plus of pads 5-8): player 6 paused, pad 6 ran the menu (pad 1's Down / A ignored), resume with pad 6's
   A restored player 1's settings. Players 1-4 have an assist panel each in the pause menu (L smart steering, R auto-accelerate);
   players 5-8 have none yet, so while paused each of them except the menu's owner switches their own with L / R (logged; no panel).
+- Grand Prix with 8 players (emulator, MODE=gp emu/test.sh, 50cc Mushroom Cup, autodrive58 resetting per race): all 4 races,
+  the results and standings after each race, the final standings, the award ceremony and the "Congratulations" trophy page run
+  through without a crash or hang; players 5-8 are listed with their own characters and colours everywhere, and the game returns to
+  the menus. Players 7 / 8 share the red / blue team frames with 5 / 6 (no purple / orange frame; tinting the row would need its
+  pane, not looked at).
 - dual8 bug found: when the game shows a "new parts" present on entering the parts screen (mn_Page_Present_Parts, after coin unlocks),
   players 1-4's cursors start on the new part's column and players 5-8's flow, started from A's state, never accepts A (runs j, d).
   Open: moving B's cursors to A's column (tried, run m, reproducible with save-backup-2026-12-12/old-60coins) does not help; B's body

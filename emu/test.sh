@@ -15,7 +15,7 @@ T0=$(date +%s)
 "$ROOT/emu/eden.sh" start "$CFG" | tail -1
 "$ROOT/emu/eden.sh" dualrace "$N" | tail -1
 echo "run took $(( $(date +%s) - T0 )) s"
-grep -q "menu asked for $N players" "$LOG" 2>/dev/null || { echo "RACE DID NOT START (menus went wrong): results invalid"; [ "${KEEP:-0}" = 1 ] || "$ROOT/emu/eden.sh" stop >/dev/null 2>&1; exit 3; }
+grep -qE "menu asked for $N players|HUD shown" "$LOG" 2>/dev/null || { echo "RACE DID NOT START (menus went wrong): results invalid"; [ "${KEEP:-0}" = 1 ] || "$ROOT/emu/eden.sh" stop >/dev/null 2>&1; exit 3; }
 [ -n "$RE" ] && grep -E "$RE" "$LOG" | cut -c1-220
 [ -n "$SHOT" ] && "$ROOT/emu/eden.sh" shot "$SHOT" >/dev/null
 [ "${KEEP:-0}" = 1 ] || "$ROOT/emu/eden.sh" stop >/dev/null 2>&1

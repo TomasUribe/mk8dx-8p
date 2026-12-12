@@ -156,7 +156,7 @@ race)
     done
     echo "race requested; give it ~60 s to load (grep 'menu asked for' $LOG)"
     ;;
-menu)   # emu/eden.sh menu [players]   title -> Multiplayer N players -> VS Race -> character screen (applet closed). Stops before any A press that isn't safe.
+menu)   # emu/eden.sh menu [players]   title -> Multiplayer N players -> VS Race (MODE=gp: Grand Prix, 50cc) -> character screen (applet closed). Stops before any A press that isn't safe.
     N="${2:-8}"
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
     seen 'hide page 3 ' 150 || { echo "no title screen"; exit 1; }
@@ -169,7 +169,11 @@ menu)   # emu/eden.sh menu [players]   title -> Multiplayer N players -> VS Race
     sleep 2
     key c; waitlog 'show page 36 ' 15 || { echo "mode list never opened: stopping"; exit 1; }
     sleep 4
-    key Down; sleep 3; key c
+    if [ "${MODE:-vs}" = gp ]; then   # MODE=gp: Grand Prix (first row), then the engine class screen (A: the first, 50cc)
+        key c; sleep 5; key c
+    else
+        key Down; sleep 3; key c
+    fi
     sleep 5
     "$0" applet 40
     sleep 6
