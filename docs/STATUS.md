@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): wide mode: course intro and goal camera fixed; tests restore the save
+
+- Regression with the new everyday config (configs/emu-play.txt = play-dual8 + selprobe + autodrive58 + stateprobe): VS race to the
+  results, all 12 rows, players 5-8 in their colours, every cell its own player behind the board.
+- Bug found: in the next race's course intro the game draws view 0 full screen (slot rect 1) and hides views 1-3 (rect 0), so
+  PlaceLayers placed nothing and returned early ("another render engine"), leaving the four extra layers drawn over the intro
+  (four start-line pictures in the bottom half). Fixed: in a live race the extra layers are hidden when nothing is placed (log:
+  `layers58 intro: ... extra vis 0`).
+- The extra layers now always draw kart v+4's camera (UpdateExtraCameras already falls back to view v's own camera when that kart
+  camera isn't active): before, once player v+1 finished, view v's goal camera was copied into player v+5's cell too.
+- emu/eden.sh start restores the test save (save-backup-2026-12-12; KEEPSAVE=1 keeps the current one): finished races earn coins
+  and the unlock popups stopped the menu script.
+
 ## 2026-12-12 (emulator): smart steering for players 5-8 works (the assist fields were mislabelled)
 
 - The Player's assist fields were wrong in this mod: +0x208 (and its controller's +0x394, set by 7CE99C) is **motion steering**:

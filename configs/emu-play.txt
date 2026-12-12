@@ -27,9 +27,24 @@ cam58
 # p6=funkykong/prancer/roller/mktvparafoil
 block=3
 hide=2
-# 0.9.13 (emulator-proven, console untested): players 5-8 pick their character and kart in a second round of the select screens
-# (pads 5-8 move the panels); remove these two lines to go back to config / random picks
-sel58
+# dual8 (emulator-proven, console untested): all 8 players pick character and kart on one screen, like Switch 2
+# (players 5-8 in the lower rows, their own cursors and colours); replace the next line with "sel58 applet8" for the two-round version
+sel8
+dual8
 applet8
+
+# wide: 8 real 3D views instead of time sharing (every cell drawn every frame, no flicker by design; Eden ~27 fps) and players 5-8's
+# 3D podiums on the character screen. Emulator-proven: full 8-player Grand Prix, VS races and Balloon Battle (2026-12-12);
+# console memory untested. The time-shared setup is play-dual8-shared.txt.
+layers58
+wide58
+podium8
+# players 5 / 6: red / blue item box, coin and lap counter (the game's team colours = Switch 2's players 5 / 6); emulator-proven
+hudcol58
+# players 5-8's controllers rumble on hits, spins and boosts (emulator: no side effects; the feel is untested on a console)
+rumble58
+# the race waits for players 5-8 to finish too (they were cut off once players 1-4 were done); emulator-proven
+wait58
 selprobe
-trace
+autodrive58
+stateprobe

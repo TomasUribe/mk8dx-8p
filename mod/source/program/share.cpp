@@ -376,6 +376,20 @@ namespace mk8p::share {
         u8* mgr = CameraMgr();
         f32 sc = At<f32>(re, game::ReScale);
         bool shown[4] = {};
+        if (config::Get().stateprobe && mgr != nullptr && !OnKartCamera(mgr, 0)) {   /* intro / goal: what the views' layers do */
+            static u32 s_N = 0;
+            if (s_N++ % 60 == 0)
+                for (s32 v = 0; v < 4; v++) {
+                    u8* slot = Slot(re, v);
+                    u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
+                    u8* xl = s_XLayer[v];
+                    LOG("layers58 intro: v %d r %d base vis %d rect %d %d %d %d | extra vis %d rect %d %d %d %d", v, At<s32>(slot, 0x14),
+                        l3 ? (int)LayerVisible(l3) : -1, l3 ? (s32)At<f32>(l3, game::LayerRect) : 0, l3 ? (s32)At<f32>(l3, game::LayerRect + 4) : 0,
+                        l3 ? (s32)At<f32>(l3, game::LayerRect + 8) : 0, l3 ? (s32)At<f32>(l3, game::LayerRect + 12) : 0, xl ? (int)LayerVisible(xl) : -1,
+                        xl ? (s32)At<f32>(xl, game::LayerRect) : 0, xl ? (s32)At<f32>(xl, game::LayerRect + 4) : 0, xl ? (s32)At<f32>(xl, game::LayerRect + 8) : 0,
+                        xl ? (s32)At<f32>(xl, game::LayerRect + 12) : 0);
+                }
+        }
         for (s32 v = 0; v < Extra(); v++) {
             u8* slot = Slot(re, v);
             s32 r = At<s32>(slot, 0x14);
@@ -419,8 +433,9 @@ namespace mk8p::share {
             }
             At<u8*>(xl, game::LayerViewBlock) = s_XVb[v];
             At<u32>(xl, game::Layer3DFlags) = At<u32>(l3, game::Layer3DFlags);
-            /* course intro / goal: the view's own camera (both cells show it); on the kart camera: kart v+4's */
-            At<u8*>(xl, 0x68) = onKart ? s_XCam[v] : At<u8*>(l3, 0x68);
+            /* kart v+4's camera (UpdateExtraCameras falls back to view v's own camera while that kart camera isn't active): player v+5
+             * keeps their kart camera when player v+1 finishes and view v turns to the goal camera */
+            At<u8*>(xl, 0x68) = s_XCam[v];
             if (!LayerVisible(xl) && !config::Get().xhide58) {
                 SetLayerVisible(xl, true);
                 static u32 m = 0;
@@ -452,8 +467,9 @@ namespace mk8p::share {
                 hud::Split(v, onKart, xe);
             }
         }
-        if (!s_Placed)
+        if (!s_Placed && !s_RaceLive)
             return;   /* another render engine (no race layout): leave the extra layers as the race engine set them */
+        /* (in a race with nothing placed, e.g. the course intro: view 0 full screen, views 1-3 hidden, the extra layers are hidden too) */
         for (s32 v = 0; v < 4; v++)
             if (!shown[v] && s_XShown[v] && s_XLayer[v] != nullptr) {
                 SetLayerVisible(s_XLayer[v], false);

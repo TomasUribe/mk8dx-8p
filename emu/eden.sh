@@ -66,6 +66,11 @@ start)
     "$0" stop || true
     bash "$ROOT/emu/install-mod.sh" yuzu "$DATA" "$CFG" >/dev/null
     rm -f "$LOG"
+    # the test save (no pending coin unlocks / presents, whose popups block the menu script); KEEPSAVE=1 keeps the current one
+    SAVEB="${SAVE_BACKUP:-$EMU/save-backup-2026-12-12}"
+    if [ "${KEEPSAVE:-0}" != 1 ] && [ -d "$SAVEB/09CED1BF76C155CCCF5A1F97E6AC7CDC" ]; then
+        cp -r "$SAVEB/09CED1BF76C155CCCF5A1F97E6AC7CDC/." "$DATA/nand/user/save/0000000000000000/09CED1BF76C155CCCF5A1F97E6AC7CDC/"
+    fi
     # Eden's frame limiter: off = boot, menus and loading run as fast as the machine allows (REALTIME=1 keeps 60 fps for recordings;
     # `emu/eden.sh limit` toggles it live with Eden's own hotkey)
     if [ "${REALTIME:-1}" = 1 ]; then V=true; else V=false; fi   # real time by default: unlimited speed made menu key presses land erratically
