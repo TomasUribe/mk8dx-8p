@@ -40,3 +40,5 @@ wide58
 podium8
 # players 5 / 6: red / blue item box, coin and lap counter (the game's team colours = Switch 2's players 5 / 6); emulator-proven
 hudcol58
+# players 5-8's controllers rumble on hits, spins and boosts (emulator: no side effects; the feel is untested on a console)
+rumble58
