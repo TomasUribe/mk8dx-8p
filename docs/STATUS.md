@@ -34,7 +34,10 @@
 - dual8 bug found: when the game shows a "new parts" present on entering the parts screen (mn_Page_Present_Parts, after coin unlocks),
   players 1-4's cursors start on the new part's column and players 5-8's flow, started from A's state, never accepts A (runs j, d).
   Open: moving B's cursors to A's column (tried, run m, reproducible with save-backup-2026-12-12/old-60coins) does not help; B's body
-  reel stays empty, so B's reels after a present are the next thing to look at. Emulator save backups for tests:
+  reel stays empty, so B's reels after a present are the next thing to look at. Also ruled out (present runs pr, logs in the work
+  drive's scratch): B's parts cursor page state (both 4), clearing the low 4 bits of B's flow flags +0x1A8 (8000001F vs A's 80000010
+  only after a present), copying A's present-only words (+0x184, +0x228 / +0x22C = the new parts 0x31 / 0x27, +0x490..+0x498) into B
+  at its start, a second present for B (none is opened). Possible way round: keep the present from showing in 5-8 player sessions. Emulator save backups for tests:
   mk8dx-work/emu/save-backup-2026-12-12 on the work drive (the race tests earn coins, whose unlock popups block the menu script).
 
 ## 2026-12-12 (emulator): podium8chars, round 2: models-loaded flag found; reloads still crash after a while
