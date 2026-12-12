@@ -404,6 +404,9 @@ namespace mk8p::game {
      * applies the index as an animation frame to the item box (512720), the rank part (+0x1DC), the lap / coin part (512FA4), 514ECC and
      * the two alarm parts (526048), so frames 5 / 6 (red / blue team rings) exist on all of them.
      */
+    /* Battle score part init (RaceView page +0x208, class vtable 1284D90 slot +0x50): draws the score text "0" and resets its animation. */
+    constexpr uintptr_t BtScoreVtable     = 0x1284DA0;   /* the part's vtable (ref 1284D90 + 0x10) */
+    constexpr Site BtScoreInit          { "BtScorePart::init",        0x514694, 0xD10203FF };
     constexpr Site HudColourIndex       { "HudColour::index",         0x420D18, 0xF81E0FF3 };
     constexpr Site RacePause            { "RacePage::requestPause",   0x53529C, 0xD100C3FF };
     constexpr ptrdiff_t RacePageState     = 0x124;
@@ -424,7 +427,7 @@ namespace mk8p::game {
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewVis,
-        UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetSmartSteer, HudColourIndex,
+        UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetSmartSteer, HudColourIndex, BtScoreInit,
     };
 
     constexpr u32 InstNop = 0xD503201F;

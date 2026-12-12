@@ -368,6 +368,20 @@ namespace mk8p::hud {
                     At<s16>(re, 0x1D6), At<s32>(rr, 0x1D8), At<s32>(re, 0x1D8), rr[0x1E0], re[0x1E0], rr[0x1E1], re[0x1E1]);
             }
         }
+        /*
+         * Battle score part (RaceView page +0x208, update 514804): it redraws its number only when the score differs from the last one
+         * shown (+0xCC, 0 at creation), and its init (514694, vtable +0x50) that draws the first "0" isn't run for the extra page: players
+         * 5-8 showed the layout's "99" until they scored (emulator, Balloon Battle). Run the init once.
+         */
+        {
+            static u8* s_BtInit[MaxViews] = {};
+            u8* eb = At<u8*>(extra, 0x208);
+            if (eb != nullptr && s_BtInit[v] != eb && At<uintptr_t>(eb, 0) == Base() + game::BtScoreVtable && At<u8*>(eb, 0x70) != nullptr) {
+                s_BtInit[v] = eb;
+                Fn<void (*)(u8*)>(game::BtScoreInit)(eb);
+                LOG("hud58: player %d's battle score part initialised", v + 5);
+            }
+        }
         /* Run 23 (emulator): the extra page's show request (+0xDD) was never consumed, i.e. the game's per-frame
          * page update (724 5F4) doesn't reach it, so its layout never builds or draws. Run it from here. */
         if (config::Get().hudtest) {
