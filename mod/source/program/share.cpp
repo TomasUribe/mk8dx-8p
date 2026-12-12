@@ -813,6 +813,13 @@ namespace mk8p::share {
                     vb[0x8] = 1;
                 }
                 bool blankFrame = s_Blank && f.slow58 && onKart && ((draws + Phase()) % Block()) < f.hide58;
+                if (f.stateprobe && v == 0 && mgr != nullptr && (draws % 600) < 8) {
+                    u8* oc = At<u8**>(mgr, game::CamMgrViewCams)[0];
+                    u8* lc = At<u8*>(l3, 0x68);
+                    LOG("views58: draw %u half %u blank %d: view 0 cam %p pos (%d,%d,%d); its 3D layer's camera %p pos (%d,%d,%d)", draws, viewHalf,
+                        blankFrame, oc, oc ? (s32)At<f32>(oc, 0x38) : 0, oc ? (s32)At<f32>(oc, 0x3C) : 0, oc ? (s32)At<f32>(oc, 0x40) : 0, lc,
+                        lc ? (s32)At<f32>(lc, 0x38) : 0, lc ? (s32)At<f32>(lc, 0x3C) : 0, lc ? (s32)At<f32>(lc, 0x40) : 0);
+                }
                 if (v == 0) {
                     s_RectHalf = viewHalf | (blankFrame ? 2u : 0u);
                     s_TraceLayer = l3;
@@ -901,6 +908,18 @@ namespace mk8p::share {
          * anything that lags a frame behind the camera (run 12b: a piece of track hidden in player 5's half)
          * already sees it when the pair's state is taken. */
         s_CamHalf = HalfFor(s_DrawsAtCam + (f.ahead58 ? 1u : 0u)) ^ Flip();
+        if (f.stateprobe && s_CamCalcs % 600 == 1)
+            for (s32 v = 0; v < Extra(); v++) {
+                bool active = false;
+                u8* cam = KartCamera(mgr, drive::ExtraKart(v), active);
+                u8* own = KartCamera(mgr, v, active);
+                u8* kc = At<u8*>(CamEntry(mgr, drive::ExtraKart(v)), 0);
+                u8* kk = kc != nullptr ? At<u8*>(kc - 8, game::KartCamKart) : nullptr;
+                LOG("views58: kart %d's camera entry %p (use alternate %d) follows kart %d", drive::ExtraKart(v), kc,
+                    At<u8*>(CamEntry(mgr, drive::ExtraKart(v)), 0x18) ? *At<u8*>(CamEntry(mgr, drive::ExtraKart(v)), 0x18) : -1, kk ? At<s32>(kk, 0x40) : -1);
+                LOG("views58: calc %u half %u view %d on kart camera %d, view cam %p, kart %d's camera %p active %d (kart %d's %p)", s_CamCalcs,
+                    s_CamHalf, v, OnKartCamera(mgr, v), At<u8**>(mgr, game::CamMgrViewCams)[v], drive::ExtraKart(v), cam, active, v, own);
+            }
         if (s_CamHalf == 0)
             return;
         auto apply = reinterpret_cast<void (*)(u8*, u32, u8*)>(Base() + game::CamApplyView);

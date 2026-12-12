@@ -2,6 +2,15 @@
 
 ## 2026-12-12 (emulator): team races with 8 players; players 5-8's smart steering blocked
 
+- Battle with time-shared views (play-dual8 + `stateprobe` + `autodrive58`, configs/emu-battle.txt, MODE=battle): still wrong, now
+  pinned down further. With the karts driving, both rows of a column show the same 3D picture (players 1-4's) while the HUDs differ
+  (scores, item rings), so the cells and HUD halves do alternate. Not the cause: karts 4-7's cameras (built by cam58 at the battle's
+  start, active, each following its own kart), the camera / rect half pairing (camprobe: 0 mismatches), the phase (without `phase58`
+  the same), the camera data at draw time (view 0's output camera, which is also its 3D layer's camera +0x68, alternates between kart
+  0's and kart 4's positions in step with the half, logged per frame). So in battle the renderer takes the view matrix from somewhere
+  or at some time the race doesn't. Until that's found, battles need wide mode (play-dual8-wide: all 8 views correct); layers58 is set
+  up at boot, so a per-mode switch isn't a quick change.
+
 - Team VS race (VS Race, Teams: Team Game, configs/emu-wait58all.txt, menus by hand): the team page lists players 1-4 only, but the
   race splits all 12 racers 6 / 6 and players 5-8 get their team's colours (place number, coin / lap counter, kart flags; here 5 / 7
   blue, 6 / 8 red). The team score screen counts all 12 (red 37, blue 45 with players 5-8's points) and the game returns to course
