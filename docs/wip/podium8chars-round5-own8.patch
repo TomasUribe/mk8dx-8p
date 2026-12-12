@@ -1,0 +1,423 @@
+diff --git a/mod/source/program/config.cpp b/mod/source/program/config.cpp
+index 9061314..76e1459 100644
+--- a/mod/source/program/config.cpp
++++ b/mod/source/program/config.cpp
+@@ -69,6 +69,7 @@ namespace mk8p::config {
+             else if (tok == "podium8") s_Flags.podium8 = true;
+             else if (tok == "pause58") s_Flags.pause58 = true;
+             else if (tok == "assist58") s_Flags.assist58 = true;
++            else if (tok == "own8") s_Flags.own8 = true;
+             else if (tok == "hudcol58") s_Flags.hudcol58 = true;
+             else if (tok == "autodrive58") s_Flags.autodrive58 = true;
+             else if (tok == "podium8chars") s_Flags.podium8chars = true;
+diff --git a/mod/source/program/config.hpp b/mod/source/program/config.hpp
+index 06f2b9c..6ce0c8b 100644
+--- a/mod/source/program/config.hpp
++++ b/mod/source/program/config.hpp
+@@ -72,6 +72,7 @@ namespace mk8p::config {
+         bool randpicks58 = false; /* players 5-8 get random characters and kart parts every race (config p5=..p8= fields win) */
+         bool selprobe = false; /* probe: log every UI page opened / shown / hidden (names), to map the character / kart select flow */
+         bool hudcol58 = false; /* hud58: players 5 and 6 get the red / blue team colours on their item box, lap and coin parts (Switch 2: red, blue) */
++        bool own8 = false;     /* experiment: menu racers 4-7 get their own resource records (podium karts 5-8 independent of 1-4) */
+         bool assist58 = false; /* testing: players 5-8 start with smart steering and auto-accelerate on */
+         bool pause58 = false;  /* players 5-8 can pause the race (Plus / Minus on their controller); that controller then runs the pause menu */
+         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
+diff --git a/mod/source/program/racers.cpp b/mod/source/program/racers.cpp
+index 0fb07b2..7e4512f 100644
+--- a/mod/source/program/racers.cpp
++++ b/mod/source/program/racers.cpp
+@@ -3,6 +3,7 @@
+ #include <cstdio>
+ 
+ #include "config.hpp"
++#include "selscreen.hpp"
+ #include "game.hpp"
+ #include "picks.hpp"
+ #include "pause.hpp"
+@@ -55,8 +56,130 @@ namespace mk8p::racers {
+ 
+     }
+ 
++    namespace {
++        /*
++         * podium8chars. The load step's per-racer callbacks are scene functors (vtable[0] = operator()(self, racer id)): +0x4EE8 filters
++         * the racers the scene wants loaded (the menu: players 1-4), +0x4EF8 reports a swap, +0x4F08 a load. For the step they are wrapped:
++         * ids 4-7 are wanted and not reported to the scene (its tables have 4 entries), ids 0-3 go to the scene's.
++         */
++        constexpr ptrdiff_t FilterOff = 0x4EE8, SwapOff = 0x4EF8, LoadOff = 0x4F08;
++        struct Functor { const uintptr_t* vt; };
++        u8* s_OrigFn[3] = {};
++        u8* s_StepMgr = nullptr;
++        bool s_Wrapped = false;
++
++        u64 CallOrig(s32 i, s32 id) {
++            u8* f = s_OrigFn[i];
++            return f != nullptr ? reinterpret_cast<u64 (*)(u8*, s32)>(At<uintptr_t*>(f, 0)[0])(f, id) : 1;
++        }
++
++        /* The menu stage's 100 MB "HeapResident" heap (398898()+0x270 -> +0x50, made in 425C70). */
++        u8* StageHeap() {
++            u8* scn = reinterpret_cast<u8* (*)()>(exl::util::modules::GetTargetStart() + 0x398898)();
++            u8* ui = scn != nullptr ? At<u8*>(scn, 0x270) : nullptr;
++            return ui != nullptr ? At<u8*>(ui, 0x50) : nullptr;
++        }
++
++        /*
++         * Racers 4-7 have no resource holders in the menu (record +0xD38 null; the scene sets them up for 4 racers from its default heap,
++         * which has no room). The filter runs on the loader thread inside the step: give both records of the racer holders from the
++         * stage heap (891984); the step then loads the spare record from the config (RacerSetInfoSwap / RacerSetInfoLoad) as for 1-4.
++         */
++        u64 WrapFilter(void*, s32 id) {
++            if (id < 4 || id >= 8)
++                return CallOrig(0, id);
++            if (s_StepMgr == nullptr)
++                return 0;
++            u8* r = s_StepMgr + id * 0x20;
++            u8* heap = StageHeap();
++            for (s32 j = 0; j < 2; j++) {
++                u8* rj = At<u8*>(r, 0x160 + j * 8);
++                if (rj != nullptr && At<u8*>(rj, 0xD38) == nullptr && heap != nullptr)
++                    /* 891984 takes a float first (s0): the heaps' size factor, 1.5 in the menu's own call (884BD8) */
++                    reinterpret_cast<void (*)(f32, u8*, u8*, u32)>(exl::util::modules::GetTargetStart() + 0x891984)(1.5f, rj, heap, 0);
++            }
++            u8* rec = At<u8*>(r, 0x160 + (At<s32>(r, 0x170) == 1 ? 8 : 0));
++            if (rec == nullptr || At<u8*>(rec, 0xD38) == nullptr) {
++                LOG("podium8: racer %d has no resource holder (stage heap %p)", id, heap);
++                return 0;
++            }
++            return 1;
++        }
++
++        /* the kart's reload (16F08C) flips racer id's record pair itself, as for players 1-4's racers: nothing to do here */
++        /* own8: the director's own swap / load callbacks (13E2E8 -> 16F08C, 13E30C -> 16F12C) work for karts 4-7 too (the menu director has 8) */
++        u64 WrapSwap(void*, s32 id) { return id >= 4 && id < 8 && !config::Get().own8 ? 0 : CallOrig(1, id); }
++
++        /* the step reports a racer's record loaded (what the scene uses to reload the racer's menu kart): for 4-7, share.cpp does it */
++        volatile bool s_Ready[4] = {};
++        u64 WrapLoad(void*, s32 id) {
++            if (id < 4 || id >= 8)
++                return CallOrig(2, id);
++            s_Ready[id - 4] = true;
++            return config::Get().own8 ? CallOrig(2, id) : 0;
++        }
++
++        const uintptr_t s_VtFilter[1] = { reinterpret_cast<uintptr_t>(&WrapFilter) };
++        const uintptr_t s_VtSwap[1] = { reinterpret_cast<uintptr_t>(&WrapSwap) };
++        const uintptr_t s_VtLoad[1] = { reinterpret_cast<uintptr_t>(&WrapLoad) };
++        Functor s_Wrap[3] = { { s_VtFilter }, { s_VtSwap }, { s_VtLoad } };
++    }
++
++    bool TakeRacerLoaded(s32 id) {
++        if (id < 4 || id >= 8 || !s_Ready[id - 4])
++            return false;
++        s_Ready[id - 4] = false;
++        return true;
++    }
++
++    void AfterLoadPhase(u8* mgr, s32 phase) {
++        (void)phase;
++        if (!s_Wrapped)
++            return;
++        s_Wrapped = false;
++        const ptrdiff_t offs[3] = { FilterOff, SwapOff, LoadOff };
++        for (s32 i = 0; i < 3; i++)
++            At<u8*>(mgr, offs[i]) = s_OrigFn[i];
++    }
++
+     void BeforeLoadPhase(u8* mgr, s32 phase) {
+         s_Mgr = mgr;
++        /* podium8chars: on the 8-player character screen racers 4-7 get players 5-8's current picks and an id, so the step loads them too */
++        if (config::Get().podium8chars && AppliesConfigs(phase) && sel::SelectUp() && config::g_RequestedPlayers > 4) {
++            RacerConfig* cfg = Configs(mgr);
++            for (s32 s = 0; s < config::g_RequestedPlayers - 4 && s < 4; s++) {
++                u32 chara, body, tire;
++                if (!selscreen::BPick(s, chara, body, tire))
++                    continue;
++                RacerConfig& c = cfg[4 + s];
++                c.character = chara;
++                c.body = body < 0x100 ? body : cfg[0].body;
++                c.tire = tire < 0x100 ? tire : cfg[0].tire;
++                c.glider = cfg[0].glider < 0x100 ? cfg[0].glider : 0;
++                c.variant = 0;
++                c.type = 0;
++                c.extra = 0;
++                At<s32>(mgr, game::RacerIdMap + (4 + s) * 4) = 4 + s;
++            }
++            const ptrdiff_t offs[3] = { FilterOff, SwapOff, LoadOff };
++            for (s32 i = 0; i < 3; i++) {
++                s_OrigFn[i] = At<u8*>(mgr, offs[i]);
++                if (s_OrigFn[i] != nullptr || i == 0)
++                    At<u8*>(mgr, offs[i]) = reinterpret_cast<u8*>(&s_Wrap[i]);
++            }
++            s_StepMgr = mgr;
++            s_Wrapped = true;
++            static s32 s_FnLog = 0;
++            if (s_FnLog++ < 1)
++                for (s32 i = 0; i < 3; i++)
++                    if (s_OrigFn[i] != nullptr)
++                        LOG("podium8: load step functor %d %p fn main+%lx", i, s_OrigFn[i],
++                            At<uintptr_t*>(s_OrigFn[i], 0)[0] - exl::util::modules::GetTargetStart());
++            static s32 s_HeapLog = 0;
++            if (u8* h = StageHeap(); h != nullptr && s_HeapLog++ < 3)   /* sead::Heap: getSize vt +0x70, getFreeSize +0x78 */
++                LOG("podium8: stage heap %p size %lx free %lx", h, reinterpret_cast<u64 (*)(u8*)>(At<uintptr_t*>(h, 0)[0x70 / 8])(h),
++                    reinterpret_cast<u64 (*)(u8*)>(At<uintptr_t*>(h, 0)[0x78 / 8])(h));
++        }
+         if (!AppliesConfigs(phase) || !config::Get().racerprobe)
+             return;
+         static s32 s_Logged = 0;
+diff --git a/mod/source/program/racers.hpp b/mod/source/program/racers.hpp
+index 0dbc71c..2c0fbc3 100644
+--- a/mod/source/program/racers.hpp
++++ b/mod/source/program/racers.hpp
+@@ -6,6 +6,10 @@
+ namespace mk8p::racers {
+     /* Racer manager load step `phase` (1-12) is about to run (racerprobe; remembers the manager). */
+     void BeforeLoadPhase(u8* mgr, s32 phase);
++    /* ... and has run (podium8chars: the scene's callbacks are put back). */
++    void AfterLoadPhase(u8* mgr, s32 phase);
++    /* podium8chars: racer id (4-7)'s spare record was reported loaded since the last call */
++    bool TakeRacerLoaded(s32 id);
+     /*
+      * A racer info setter is about to apply `cfg` (copypicks): returns the config to pass on, which for
+      * the CPU slots of players 5-8 is a copy carrying players 1-4's character and kart parts.
+diff --git a/mod/source/program/share.cpp b/mod/source/program/share.cpp
+index 84cbf50..49c3c34 100644
+--- a/mod/source/program/share.cpp
++++ b/mod/source/program/share.cpp
+@@ -10,6 +10,7 @@
+ #include "layout.hpp"
+ #include "select.hpp"
+ #include "selscreen.hpp"
++#include "racers.hpp"
+ #include "sd_log.hpp"
+ #include "lib.hpp"
+ 
+@@ -581,24 +582,34 @@ namespace mk8p::share {
+      * +0xD4C character), which only has players 1-4. Karts 4-7 get a copy of player k-4's record with player k+1's picks.
+      */
+     /*
+-     * The loader reads the record during 16EDDC only (16DEF4 copies +0xD40 / +0xD4C into the new set), so for that call player k-4's
+-     * real record carries player k+1's picks and gets its own back afterwards (a copy of the record hung Eden a few seconds later).
++     * A menu kart loads driver and parts from Kart::playerInfo (16EDDC -> 16DEF4), whose models live in the racer manager's per-racer
++     * resource records (8ACE44(): +k * 0x20 + 0x160, two records, current one at +0x170; +0xD38 = resource heap, +0xD40.. parts,
++     * +0xD4C character). racers.cpp has racers 4-7 loaded with players 5-8's picks; karts 4-7 load from those records.
+      */
+     static u32 s_PodiumChara[4] = { ~0u, ~0u, ~0u, ~0u };
+     static s32 s_Loading = -1;   /* kart 4-7 inside 16EDDC */
+-    static u8* s_Patched = nullptr;
+-    static u32 s_Saved[4];
++
++    static u8* RacerRecord(s32 k) {
++        u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
++        if (rm == nullptr || k < 0 || k >= 12)
++            return nullptr;
++        u8* r = rm + k * 0x20;
++        return At<u8*>(r, 0x160 + (At<s32>(r, 0x170) == 1 ? 8 : 0));
++    }
++
++    static u8* SpareRacerRecord(s32 k) {
++        u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
++        if (rm == nullptr || k < 0 || k >= 12)
++            return nullptr;
++        u8* r = rm + k * 0x20;
++        return At<u8*>(r, 0x160 + (At<s32>(r, 0x170) == 1 ? 0 : 8));
++    }
+ 
+     u8* PodiumPlayerInfo(s32 kart, u8* base) {
+-        u32 chara, body, tire;
+-        if (base == nullptr || kart != s_Loading || s_Patched != nullptr || !selscreen::BPick(kart - 4, chara, body, tire))
++        if (!config::Get().podium8chars || kart != s_Loading)
+             return base;
+-        std::memcpy(s_Saved, base + 0xD40, sizeof(s_Saved));
+-        s_Patched = base;
+-        At<u32>(base, 0xD4C) = chara;
+-        if (body < 0x100) At<u32>(base, 0xD40) = body;
+-        if (tire < 0x100) At<u32>(base, 0xD44) = tire;
+-        return base;
++        u8* rec = RacerRecord(kart);
++        return rec != nullptr && At<u8*>(rec, 0xD38) != nullptr ? rec : base;
+     }
+ 
+     HOOK_DEFINE_TRAMPOLINE(KartLoadHook) {
+@@ -606,9 +617,6 @@ namespace mk8p::share {
+             s32 k = entry != nullptr ? At<s32>(entry, 0x40) : -1;
+             s_Loading = k >= 4 && k < 8 ? k : -1;
+             Orig(entry);
+-            if (s_Patched != nullptr)
+-                std::memcpy(s_Patched + 0xD40, s_Saved, sizeof(s_Saved));
+-            s_Patched = nullptr;
+             s_Loading = -1;
+         }
+     };
+@@ -620,13 +628,51 @@ namespace mk8p::share {
+     HOOK_DEFINE_TRAMPOLINE(KartSettleHook) {
+         static void Callback(u8* entry, s32 steps) {
+             s32 k = entry != nullptr ? At<s32>(entry, 0x40) : -1;
+-            if (k >= 4 && k < 8 && config::Get().podium8chars)
++            if (k >= 4 && k < 8 && config::Get().podium8chars) {
++                LOG("podium8: settle skipped for kart %d", k);   /* TEMP */
+                 return;
++            }
+             Orig(entry, steps);
+         }
+     };
+ 
++    HOOK_DEFINE_TRAMPOLINE(TraceStep) {   /* TEMP */
++        static void Callback(u8* e) {
++            s32 k = e != nullptr ? At<s32>(e, 0x40) : -1;
++            static s32 s_N = 0;
++            bool log = k >= 4 && k < 8 && At<s32>(e, 0x358) != 3 && s_N++ < 80;
++            if (log) LOG("podium8 step kart %d state %d begin", k, At<s32>(e, 0x358));
++            Orig(e);
++            if (log) LOG("podium8 step kart %d state %d end", k, At<s32>(e, 0x358));
++        }
++    };
++
++#define PODIUM_TRACE(addr) \
++    HOOK_DEFINE_TRAMPOLINE(Trace_##addr) { \
++        static void Callback(u8* a, u64 b, u64 c) { \
++            s32 k = a != nullptr ? At<s32>(a, 0x40) : -1; \
++            static s32 s_N = 0; \
++            bool log = k >= 4 && k < 8 && s_N++ < 40; \
++            if (log) LOG("podium8 trace " #addr " begin kart %d", k); \
++            Orig(a, b, c); \
++            if (log) LOG("podium8 trace " #addr " end kart %d", k); \
++            if (log && 0x##addr == 0x16EF8C) { \
++                s32 st = 1 - At<s32>(a, 0x348); if (st < 0 || st > 1) st = 0; \
++                u8* head = a + 0x248 + st * 0x78; s32 n = 0; u8* nd = At<u8*>(head, 8); \
++                for (; nd != nullptr && nd != head && n < 50; nd = At<u8*>(nd, 8)) n++; \
++                LOG("podium8 old set %d of kart %d: nodes %d end %p head %p +348 %d", st, k, n, nd, head, At<s32>(a, 0x348)); \
++            } \
++        } \
++    };
++    PODIUM_TRACE(16EEC8)
++    PODIUM_TRACE(16EF8C)
++    PODIUM_TRACE(16CF70)
++#undef PODIUM_TRACE
+     static void InstallKartLoadHook() {
++        TraceStep::InstallAtOffset(0x16E8D4);
++        Trace_16EEC8::InstallAtOffset(0x16EEC8);
++        Trace_16EF8C::InstallAtOffset(0x16EF8C);
++        Trace_16CF70::InstallAtOffset(0x16CF70);
+         KartLoadHook::InstallAtOffset(0x16EDDC);
+         KartSettleHook::InstallAtOffset(0x16DC0C);
+     }
+@@ -658,13 +704,46 @@ namespace mk8p::share {
+                  */
+                 if (config::Get().podium8chars)
+                     At<u8*>(kart, 0x30) = nullptr;
+-                /* (re)load its character when player k+1's changes: 16F08C, what the director does for a player's kart */
++                /*
++                 * Player k+1's pick changed: ask the racer manager (a sead thread; 618DD0 = sendMessage) for load step 5, which loads the
++                 * racers' records from their configs (racers.cpp fills racers 4-7). When racer k's record has it, the kart reloads from it.
++                 */
+                 u32 chara, body, tire;
+-                if (config::Get().podium8chars && selscreen::BPick(k - 4, chara, body, tire) && chara != s_PodiumChara[k - 4] && At<s32>(kart, 0x358) == 3) {
+-                    s_PodiumChara[k - 4] = chara;
+-                    kart[0x362] = static_cast<u8>(1u << k);   /* the views its models are shown in (16E184 at the end of the load) */
+-                    reinterpret_cast<void (*)(u8*)>(Base() + 0x16F08C)(kart);
+-                    LOG("podium8: kart %d loads character %u (body %u tire %u)", k, chara, body, tire);
++                if (config::Get().podium8chars && selscreen::BPick(k - 4, chara, body, tire)) {
++                    static u32 s_Asked[4] = { ~0u, ~0u, ~0u, ~0u };
++                    u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
++                    if (chara != s_Asked[k - 4] && rm != nullptr) {
++                        s_Asked[k - 4] = chara;
++                        if (config::Get().own8)
++                            kart[0x362] = static_cast<u8>(1u << k);
++                        reinterpret_cast<bool (*)(u8*, s64, s32)>(Base() + 0x618DD0)(rm, 5, 0);
++                    }
++                    u8* rec = SpareRacerRecord(k);   /* the step loads the spare record; 16F08C flips to it and the kart loads from it */
++                    static u32 s_Dbg = 0;
++                    if (s_Dbg++ % 240 == 0 && s_Dbg < 240 * 40) {   /* TEMP */
++                        u8* cur = RacerRecord(k);
++                        LOG("podium8 dbg kart %d pick %u asked %u | spare %p heap %p loaded %d chara %u | cur %p heap %p chara %u | state %d mask %02x",
++                            k, chara, s_Asked[k - 4], rec, rec ? At<u8*>(rec, 0xD38) : nullptr, rec ? rec[0xD60] : -1, rec ? At<u32>(rec, 0xD4C) : 99,
++                            cur, cur ? At<u8*>(cur, 0xD38) : nullptr, cur ? At<u32>(cur, 0xD4C) : 99, At<s32>(kart, 0x358), kart[0x362]);
++                    }
++                    static bool s_Loaded[4] = {};
++                    if (racers::TakeRacerLoaded(k))
++                        s_Loaded[k - 4] = true;
++                    /*
++                     * +0xD60: the record's models finished loading (both records of a loaded racer have it). Kart 4 is left out: its reload
++                     * crashes a few seconds later (kart animation calc ED7C0) for reasons not found yet; karts 5-7 reload fine.
++                     */
++                    /* s_Loaded: the load step reported racer k loaded (its load functor): +0xD60 alone stays 1 from the previous load while a
++                     * new one is still filling the record (run pf: the reload started mid-load and Eden froze) */
++                    if ((k != 4 || config::Get().own8) && s_Loaded[k - 4] && rec != nullptr && At<u8*>(rec, 0xD38) != nullptr && rec[0xD60] != 0 && At<u32>(rec, 0xD4C) == chara && chara != s_PodiumChara[k - 4] &&
++                        At<s32>(kart, 0x358) == 3) {
++                        s_Loaded[k - 4] = false;
++                        s_PodiumChara[k - 4] = chara;
++                        kart[0x362] = static_cast<u8>(1u << k);   /* the views its models are shown in (16E184 at the end of the load) */
++                        if (!config::Get().own8)   /* own8: the load step's swap callback has already started it, as for players 1-4 */
++                            reinterpret_cast<void (*)(u8*)>(Base() + 0x16F08C)(kart);
++                        LOG("podium8: kart %d loads character %u (body %u tire %u)", k, chara, At<u32>(rec, 0xD40), At<u32>(rec, 0xD44));
++                    }
+                 }
+             }
+             {   /* the kart's character models (its current set of two, entry +0x248 + set * 0x78, models at node +0x10): 113C88(model, on, view) */
+--- a/mod/source/program/main.cpp
++++ b/mod/source/program/main.cpp
+@@ -1271,9 +1271,10 @@
+         static u64 Callback(s32 kart) {
+             uintptr_t from = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - exl::util::modules::GetTargetStart();
+             if (s_Podium8 && s_KartHeapDiv <= 1 && config::Get().podium8 && kart >= 4 && kart < 8 && from >= 0x16EDDC && from < 0x16EEF0)
+-                return reinterpret_cast<u64>(share::PodiumPlayerInfo(kart, reinterpret_cast<u8*>(Orig(kart - 4))));   /* the character load (16EDDC) only */
+-            if ((s_KartHeapDiv > 1 || (s_Podium8 && config::Get().podium8)) && kart >= 4 && kart < 8)
+-                kart -= 4;
++                /* the character load (16EDDC) only: racer k's own record (own8: its own info otherwise, never player k-3's) */
++                return reinterpret_cast<u64>(share::PodiumPlayerInfo(kart, reinterpret_cast<u8*>(Orig(config::Get().own8 ? kart : kart - 4))));
++            if ((s_KartHeapDiv > 1 || (s_Podium8 && config::Get().podium8)) && kart >= 4 && kart < 8 && !config::Get().own8)
++                kart -= 4;   /* own8: karts 4-7 keep their own player info (their own records) */
+             return Orig(kart);
+         }
+     };
+@@ -1300,7 +1301,32 @@
+                 *cnt = 8;   /* the menu's podium scene: 8 karts (players 5-8's podiums) */
+                 s_KartHeapDiv = 2;
+             }
++            /*
++             * own8 (experiment): racers 4-7 typed as humans during the init, so the record setup (884BD8, called with the director's kart
++             * count) gives them their own resource records like a race does, instead of karts 4-7 borrowing players 1-4's.
++             */
++            u32 savedType[4] = {};
++            bool own = config::Get().own8 && rc != nullptr && s_KartHeapDiv > 1;
++            if (own)
++                for (s32 k = 0; k < 4; k++) {
++                    u32* t = reinterpret_cast<u32*>(rc + game::RaceInfoRacers + (4 + k) * game::RacerConfigSize + 0x14);
++                    savedType[k] = *t;
++                    *t = 0;
++                }
+             Orig(dir);
++            if (own) {
++                for (s32 k = 0; k < 4; k++)
++                    *reinterpret_cast<u32*>(rc + game::RaceInfoRacers + (4 + k) * game::RacerConfigSize + 0x14) = savedType[k];
++                u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
++                for (s32 k = 0; k < 8 && rm != nullptr; k++) {
++                    u8* r0 = *reinterpret_cast<u8**>(rm + k * 0x20 + 0x160);
++                    u8* r1 = *reinterpret_cast<u8**>(rm + k * 0x20 + 0x168);
++                    LOG("own8: racer %d records %p / %p, heaps %p / %p, loaded %d / %d, chara %d / %d, id %d, current %d", k, r0, r1,
++                        r0 ? *reinterpret_cast<u8**>(r0 + 0xD38) : nullptr, r1 ? *reinterpret_cast<u8**>(r1 + 0xD38) : nullptr, r0 ? r0[0xD60] : -1,
++                        r1 ? r1[0xD60] : -1, r0 ? *reinterpret_cast<s32*>(r0 + 0xD4C) : -9, r1 ? *reinterpret_cast<s32*>(r1 + 0xD4C) : -9,
++                        *reinterpret_cast<s32*>(rm + game::RacerIdMap + k * 4), *reinterpret_cast<s32*>(rm + k * 0x20 + 0x170));
++                }
++            }
+             s_Podium8 = s_KartHeapDiv > 1;
+             s_KartHeapDiv = 0;
+             if (cnt != nullptr)
+@@ -1514,6 +1540,7 @@
+         static void Callback(u8* mgr, s64 phase) {
+             racers::BeforeLoadPhase(mgr, static_cast<s32>(phase));
+             Orig(mgr, phase);
++            racers::AfterLoadPhase(mgr, static_cast<s32>(phase));
+         }
+     };
+ 
+@@ -1688,7 +1715,7 @@
+             CamBindViews::InstallAtOffset(game::CamBindViews.offset);   /* bind58 calls it either way */
+         /* Config picks (p5=..p8=) go through the same setter hooks as copypicks. */
+         bool picks58 = f.copypicks || f.randpicks58 || picks::For(0) || picks::For(1) || picks::For(2) || picks::For(3);
+-        if (f.racerprobe || picks58)
++        if (f.racerprobe || picks58 || f.podium8chars)
+             RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);
+         if (picks58) {
+             RacerSetInfo::InstallAtOffset(game::RacerSetInfo.offset);

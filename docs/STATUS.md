@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): podium8chars round 5, `own8`: players 5-8 fully independent of 1-4 (user's idea); still freezes
+
+- Idea (as in a race): racers 4-7 get their own resource records and karts 4-7 never use players 1-4's data. Done by typing racers
+  4-7 as humans while the menu director initialises (13D778 calls the record setup 884BD8 with the director's kart count, 8 with
+  podium58): the game itself then makes both records of racers 4-7 with heaps (1.5 size factor, current heap) and the boot survives
+  (records logged). Karts 4-7 no longer borrow players 1-4's player info (KartPlayerInfoHook kart - 4 remap off): built from their
+  own empty records they show the default Mario, 47 fps.
+- The load step's three scene callbacks are the director's own (13E2AC filter: kart state == 4; 13E2E8 swap: 16F08C(kart);
+  13E30C load: 16F12C(kart) = load-finished flag +0x361). They index the director's karts, so they work for ids 4-7 with 8 karts.
+- Results: karts reloaded through the game's playerInfo (which still resolved to player 1's record) ran fine for 5+ rounds
+  (kart 4 included) but showed player 1's Morton. Reloaded from racers 4-7's own records (our override, or the game's own swap /
+  load callbacks) they freeze (0 fps) at once. So whatever is in racers 4-7's records once loaded is what hangs, also with records
+  the game made itself. Untested lead: per-character resources the menu sets up for 4 players only (audio: the race had a 4-slot
+  human audio list; human58's race guard never fired in the menu).
+- Code: docs/wip/podium8chars-round5-own8.patch (flag own8; on top of the round-3 code, includes main.cpp's part).
+
 ## 2026-12-12 (emulator, overnight): players 5-8's assists; podium8chars round 4 (animation calc skipped: still freezes)
 
 - Assists: players 5-8's smart steering / auto-accelerate (pause58 L / R, or `assist58` for a test start with both on) now also go to
