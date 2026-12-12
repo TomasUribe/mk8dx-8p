@@ -1,5 +1,16 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): podium8chars, round 3: holder size factor and load-done signal are not the cause
+
+- 891984 takes a float first (s0): the menu's own call (884BD8) passes 1.5, a size factor for the records' heaps; the stage-heap patch
+  called it with whatever s0 held. Fixed to 1.5, and the kart reload now also waits for the load step's "racer loaded" report (the
+  wrapped load functor) besides +0xD60 (which stays 1 from the previous load while a new one fills the record). Karts 5-7 then reload
+  with players 6-8's picks (characters 0, 1, 2 seen in the log) but Eden still freezes (0 fps) by the third round of reloads, and the
+  podium images kept showing Mario. Code: docs/wip/podium8chars-round3.patch (on top of 913bf18; main.cpp also needs
+  racers::AfterLoadPhase after the load step's Orig and the RacerLoadPhase hook installed for podium8chars).
+- Note: podium8 (players 5-8's 3D podiums) only runs with `layers58` (PlaceMenuPodiums is in the layers path); the everyday play-dual8
+  config doesn't have it, so players 5-8 have no 3D podium there.
+
 ## 2026-12-12 (emulator): 8-player races finish; results show players 5-8; HUD keeps its shape again; pause58 ported
 
 - Test mode `autodrive58` (configs/emu-autodrive.txt): 25 s into a race every player's kart becomes a CPU through the game's own
