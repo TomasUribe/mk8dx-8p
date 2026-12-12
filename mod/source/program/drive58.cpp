@@ -116,6 +116,7 @@ namespace mk8p::drive {
         s32 s_VibCount[MaxExtra] = {};
         u32 s_VibStyle[MaxExtra] = {};
         s32 s_VibLevel[MaxExtra] = {};
+        u32 s_FillTicks2[4] = {};
         volatile u32 s_FillTicks = 0;   /* FillInput calls (race logic thread); the watchdog stops the motors when they stop */
 
         s32 RumbleLevel(u8* unit) {
@@ -267,6 +268,13 @@ namespace mk8p::drive {
         if (real && config::Get().rumble58) {
             s_FillTicks = s_FillTicks + 1;
             Rumble(slot, style, RumbleLevel(unit));
+        }
+        if (config::Get().stateprobe && (s_FillTicks2[slot]++ % 600) == 0) {   /* players 5-8's karts read controller 0 (player 1's): smart steering is per controller (+0x394) */
+            u8* src = At<u8*>(unit, game::UnitHumanSource);
+            s32 idx = src ? At<s32>(src, 8) : -1;
+            u8* ctrl = idx >= 0 ? reinterpret_cast<u8* (*)(s32)>(exl::util::modules::GetTargetStart() + 0x8ACF3C)(idx) : nullptr;
+            LOG("drive58: player %d unit %p src %p controller %d = %p, +0x394 %d, +0xEF %d", 5 + slot, unit, src, idx, ctrl,
+                ctrl ? ctrl[0x394] : -1, unit[0xEF]);
         }
         s_ItemHeld[slot] = (bits & Item) != 0;
         /* The game never reads controllers 5-8's Plus / Minus: Plus shifts views58's frame pairs by one (run 15:

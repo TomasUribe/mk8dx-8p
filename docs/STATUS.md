@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): team races with 8 players; players 5-8's smart steering blocked
+
+- Team VS race (VS Race, Teams: Team Game, configs/emu-wait58all.txt, menus by hand): the team page lists players 1-4 only, but the
+  race splits all 12 racers 6 / 6 and players 5-8 get their team's colours (place number, coin / lap counter, kart flags; here 5 / 7
+  blue, 6 / 8 red). The team score screen counts all 12 (red 37, blue 45 with players 5-8's points) and the game returns to course
+  select for the next race. Nothing to fix.
+- Auto-accelerate for players 5-8 confirmed in the game's own place: the driver unit's +0xEF (set at unit init 1728A0 from the
+  Player's +0x209) is 1 for units 4-7 with `assist58`.
+- Smart steering for players 5-8: **blocked**. It is per controller (Controller +0x394, set by 7CE99C; the Player's +0x208 is only
+  the menu's copy, read for the unit nowhere), and players 5-8's karts' human sources all point at controller 0 (player 1's; logged
+  with `stateprobe`: "controller 0 = ..."). Writing the flag there would switch player 1's. The kart-side reader of +0x394 was not
+  found (byte loads of +0x394 are all UI / menu code: 41FBA4 "any local player smart?", 3FE040, 55211C); the unit's +0x28 object's
+  +0x208 is something else (0 -> 1 during the race for all karts). Next step if wanted: give karts 4-7 controllers of their own
+  (human source +8) or find the reader by hooking ControllerByIndex (8ACF3C) callers during a race.
+
 ## 2026-12-12 (emulator): race end for players 5-8, rumble, dropped pads, Mii, players 7 / 8's colours
 
 - Race end (`autodrive14`: players 1-4 driven by the CPU, 5-8 idle on the grid): the race ends once players 1-4 and the CPUs are done;
