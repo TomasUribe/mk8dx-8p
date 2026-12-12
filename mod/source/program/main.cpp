@@ -1309,6 +1309,28 @@ namespace {
         }
     };
 
+    /*
+     * dual8 with 5-8 players: no "new parts" present on the parts screen. The parts flow opens it (4C2700..) when a reel's +0x324 (index of
+     * a newly unlocked part, -1 = none) is set; players 5-8's flow then never accepts a choice (emulator, save with fresh coin unlocks).
+     * The present stays pending in the save and shows in the next session with up to 4 players.
+     */
+    HOOK_DEFINE_TRAMPOLINE(PartsFillReelsHook) {
+        static void Callback(u8* flow, u32 arg) {
+            Orig(flow, arg);
+            if (!config::Get().dual8 || config::g_RequestedPlayers <= 4 || flow == nullptr)
+                return;
+            for (ptrdiff_t list : { 0x3D0, 0x3E0, 0x3F0 }) {   /* body, tire, glider reels: u32 count, reel* array at +8 */
+                u32 n = *reinterpret_cast<u32*>(flow + list);
+                u8** reels = *reinterpret_cast<u8***>(flow + list + 8);
+                for (u32 k = 0; k < n && k < 8 && reels != nullptr; k++)
+                    if (reels[k] != nullptr && *reinterpret_cast<s32*>(reels[k] + 0x324) != -1) {
+                        LOG("dual8: no new-parts present: reel +%lx[%u] new part %d dropped", static_cast<long>(list), k, *reinterpret_cast<s32*>(reels[k] + 0x324));
+                        *reinterpret_cast<s32*>(reels[k] + 0x324) = -1;
+                    }
+            }
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PageShow) {
         static void Callback(u8* page, s32 arg) {
             Orig(page, arg);
@@ -1681,6 +1703,8 @@ namespace {
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.dual8 || f.pause58)
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
+        if (f.dual8)
+            PartsFillReelsHook::InstallAtOffset(game::PartsFillReels.offset);
         if (f.sel58 || f.pause58) {   /* pause58: sel::PadId hands controller No1 to the pausing player */
             if (f.selprobe && f.sel58)
                 AnimSetFrameProbe::InstallAtOffset(game::AnimSetFrameAt.offset);

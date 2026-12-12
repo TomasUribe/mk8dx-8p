@@ -56,7 +56,10 @@
   reel stays empty, so B's reels after a present are the next thing to look at. Also ruled out (present runs pr, logs in the work
   drive's scratch): B's parts cursor page state (both 4), clearing the low 4 bits of B's flow flags +0x1A8 (8000001F vs A's 80000010
   only after a present), copying A's present-only words (+0x184, +0x228 / +0x22C = the new parts 0x31 / 0x27, +0x490..+0x498) into B
-  at its start, a second present for B (none is opened). Possible way round: keep the present from showing in 5-8 player sessions. Emulator save backups for tests:
+  at its start, a second present for B (none is opened). Possible way round: keep the present from showing in 5-8 player sessions.
+  **Done (workaround)**: the parts flow opens the present (4C2700..) when a reel's +0x324 (index of a new part, -1 none) is set; a hook
+  on the reel fill (4C0490) drops it for dual8 with 5-8 players. Run with the present save: no present, all 8 decided, on to the course.
+  The present stays pending in the save and shows in a later session with up to 4 players. Emulator save backups for tests:
   mk8dx-work/emu/save-backup-2026-12-12 on the work drive (the race tests earn coins, whose unlock popups block the menu script).
 
 ## 2026-12-12 (emulator): podium8chars, round 2: models-loaded flag found; reloads still crash after a while
