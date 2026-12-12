@@ -1,5 +1,12 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): CPU-driven players 5-8 use their items (battle scores); wide-mode battle regression
+
+- Balloon Battle with configs/emu-play.txt (wide, autodrive58): all 8 cells right through the battle and the results board. But
+  players 5-8 (driven by the CPU after autodrive's switch, like 1-4) scored 0 while players 1-4 scored 3-6: items58 kept forcing
+  their item button from pads 5-8, so their AI never used an item. Fixed: no override while the unit is a CPU's (+0xD3, also
+  padcpu58's dropped pads). Rerun: players 5-8 scored 4, 4, 3, 2.
+
 ## 2026-12-12 (emulator): wide mode: course intro and goal camera fixed; tests restore the save
 
 - Regression with the new everyday config (configs/emu-play.txt = play-dual8 + selprobe + autodrive58 + stateprobe): VS race to the

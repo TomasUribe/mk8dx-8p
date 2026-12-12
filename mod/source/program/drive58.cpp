@@ -367,6 +367,8 @@ namespace mk8p::drive {
         if (slot < 0 || slot >= s_Extra || s_Unit[slot] == nullptr)
             return nullptr;
         u8* unit = s_Unit[slot];
+        if (unit[game::KartInfoIsCpu] != 0)
+            return nullptr;   /* driven by the CPU (autodrive58, padcpu58): its AI uses the items (emulator battle: players 5-8 scored 0) */
         u8 held = s_ItemHeld[slot] ? 1 : 0;
         if (held != owner[game::ItemOwnerUse]) {
             static s32 s_Logged = 0;
