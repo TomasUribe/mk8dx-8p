@@ -36,3 +36,4 @@ selprobe
 
 # test: every player's kart AI-driven after ~25 s so races finish unattended
 autodrive58
+hudcol58
