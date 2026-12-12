@@ -49,9 +49,10 @@ namespace mk8p::pause {
         /*
          * Players 5-8's assists (smart steering, auto-accelerate, motion steering). The pause menu's switches (51CD34) edit the pause owner's
          * Player: slot 0 = player 1 while one of players 5-8 runs the menu. So for the pause their settings sit in player 1's Player
-         * (+0x208 smart steering, mirrored to its controller's +0x394; +0x209 auto-accelerate; +0x20C motion), and go back on resume.
+         * (+0x208 motion steering, mirrored to its controller's +0x394, which HumanSource::fill copies into the input as "add the gyro";
+         * +0x209 auto-accelerate; +0x20C smart steering, read by the driver unit setup 1728A0), and go back on resume.
          */
-        struct Assist { u8 smart, accel; u32 tilt; };
+        struct Assist { u8 tilt, accel; u32 smart; };
         Assist s_Assist[4] = {};
         Assist s_Saved = {};
         bool s_Swapped = false;
@@ -65,14 +66,14 @@ namespace mk8p::pause {
         }
 
         void Put(u8* pl, const Assist& a) {
-            pl[0x208] = a.smart;
+            pl[0x208] = a.tilt;
             pl[0x209] = a.accel;
-            At<u32>(pl, 0x20C) = a.tilt;
+            At<u32>(pl, 0x20C) = a.smart;
             if (u8* ctrl = At<u8*>(pl, game::PlayerController))
-                reinterpret_cast<void (*)(u8*, bool)>(Base() + game::CtrlSetSmartSteer.offset)(ctrl, a.smart != 0);
+                reinterpret_cast<void (*)(u8*, bool)>(Base() + game::CtrlSetMotion.offset)(ctrl, a.tilt != 0);
         }
 
-        Assist Get(u8* pl) { return { pl[0x208], pl[0x209], At<u32>(pl, 0x20C) }; }
+        Assist Get(u8* pl) { return { pl[0x208], pl[0x209], At<u32>(pl, 0x20C) }; }   /* tilt, accel, smart */
 
         void SwapIn(s32 slot) {
             u8* pl = Player1();
@@ -90,7 +91,7 @@ namespace mk8p::pause {
             s_Assist[slot] = Get(pl);
             Put(pl, s_Saved);
             s_Swapped = false;
-            LOG("pause58: player %d's assists: smart steering %d, auto-accelerate %d, motion %u", slot + 5, s_Assist[slot].smart,
+            LOG("pause58: player %d's assists: smart steering %u, auto-accelerate %d, motion %d", slot + 5, s_Assist[slot].smart,
                 s_Assist[slot].accel, s_Assist[slot].tilt);
         }
 
@@ -114,7 +115,7 @@ namespace mk8p::pause {
                     s_Assist[k].smart ^= 1;
                 if (down & npad::R)
                     s_Assist[k].accel ^= 1;
-                LOG("pause58: player %d switched assists: smart steering %d, auto-accelerate %d", k + 5, s_Assist[k].smart, s_Assist[k].accel);
+                LOG("pause58: player %d switched assists: smart steering %u, auto-accelerate %d", k + 5, s_Assist[k].smart, s_Assist[k].accel);
             }
         }
 

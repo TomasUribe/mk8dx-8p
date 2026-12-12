@@ -23,6 +23,7 @@ namespace mk8p::drive {
             Item       = 0x200,
             LookBack   = 0x400,
         };
+        /* (input +0x4: motion steering, the controller's +0x35C: HumanSource::stick then adds the gyro) */
         constexpr ptrdiff_t InItemHeld = 0x7;   /* u8, set with Item */
         constexpr ptrdiff_t InSteerX   = 0xC;   /* f32, -1..1 */
         constexpr ptrdiff_t InSteerY   = 0x10;
@@ -208,8 +209,15 @@ namespace mk8p::drive {
         for (s32 i = 0; i < s_Extra; i++)
             if (s_Unit[i] == unit)
                 slot = i;
-        if (slot < 0)
+        if (slot < 0) {
+            static u8* s_Seen[4] = {};
+            if (config::Get().stateprobe)
+                for (s32 i = 0; i < 4; i++) {
+                    if (s_Seen[i] == unit) break;
+                    if (s_Seen[i] == nullptr) { s_Seen[i] = unit; LOG("drive58: human unit %d %p, input at %p", i, unit, input); break; }
+                }
             return false;
+        }
 
         std::memset(input, 0, InEnd);
         u32 style;
@@ -262,6 +270,19 @@ namespace mk8p::drive {
             At<f32>(input, InSteerY) = y;
             At<f32>(input, InStickX) = x;
         }
+        /*
+         * Smart steering from player 5 + slot's pause menu. The driver unit setup 1728A0 turns it on from the Player's +0x20C (unit +0x1CC
+         * bit 0x2000 and the kart's assist object +0xA0), but the game calls it with "player index < 4", so for players 5-8 it always
+         * switched it off. Run it with the flag on whenever the unit's bit and the player's setting differ (race start, respawn, a switch).
+         */
+        {
+            bool want = pause::SmartSteering(slot), have = (At<u32>(unit, 0x1CC) & 0x2000u) != 0;
+            if (want != have) {
+                struct Result { u32 w[8]; };
+                (void)reinterpret_cast<Result (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::UnitAssistSetup)(unit, true);
+                LOG("drive58: player %d's smart steering %s (unit bit now %d)", 5 + slot, want ? "on" : "off", (At<u32>(unit, 0x1CC) & 0x2000u) != 0);
+            }
+        }
         /* auto-accelerate from player 5 + slot's pause menu (pause58): Accelerate held unless braking */
         if (m != nullptr && pause::AutoAccelerate(slot) && (bits & Brake) == 0)
             bits |= Accelerate;
@@ -273,8 +294,7 @@ namespace mk8p::drive {
             u8* src = At<u8*>(unit, game::UnitHumanSource);
             s32 idx = src ? At<s32>(src, 8) : -1;
             u8* ctrl = idx >= 0 ? reinterpret_cast<u8* (*)(s32)>(exl::util::modules::GetTargetStart() + 0x8ACF3C)(idx) : nullptr;
-            LOG("drive58: player %d unit %p src %p controller %d = %p, +0x394 %d, +0xEF %d", 5 + slot, unit, src, idx, ctrl,
-                ctrl ? ctrl[0x394] : -1, unit[0xEF]);
+            LOG("drive58: player %d unit %p src %p controller %d = %p, +0xEF %d, input at %p", 5 + slot, unit, src, idx, ctrl, unit[0xEF], input);
         }
         s_ItemHeld[slot] = (bits & Item) != 0;
         /* The game never reads controllers 5-8's Plus / Minus: Plus shifts views58's frame pairs by one (run 15:

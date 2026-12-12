@@ -1,5 +1,21 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): smart steering for players 5-8 works (the assist fields were mislabelled)
+
+- The Player's assist fields were wrong in this mod: +0x208 (and its controller's +0x394, set by 7CE99C) is **motion steering**:
+  HumanSource::fill copies controller +0x35C (= the Player controller's +0x394; the Player's controller pointer is controller
+  object - 0x38) into input byte 4, and HumanSource::stick (179EC8) then adds the gyro (7C8924, controller vfunc +0x80).
+  **+0x20C is smart steering**: the driver unit setup 1728A0 turns it into unit +0x1CC bit 0x2000 and the kart's assist object
+  (150C30 on unit +0xA0). +0x209 auto-accelerate (unit +0xEF). Found with GDB read watchpoints (tools/gdbwatch.py WATCH_KIND=3):
+  nothing in a race reads +0x208 / controller +0x394; the input's byte 4 is read only in the stick code.
+- 1728A0's second argument is "player index < 4" (call at 1726E8), so for players 5-8 the game always switched smart steering off.
+  drive58 now runs 1728A0(unit, true) whenever a player 5-8 unit's bit disagrees with the player's setting (race start, respawn, a
+  switch); racers.cpp writes +0x20C (and leaves +0x208 motion off: their pads give no gyro); pause.cpp swaps the fields with their
+  real meanings.
+- Emulator (configs/emu-smart-wide.txt: assist58 = smart steering + auto-accelerate for 5-8, wide mode, no input): before, players
+  5-8 drove straight into the wall by the start; now they drive the course on their own (2nd-6th place 35 s in, on the track
+  through the first turns, the smart steering antenna on their karts) while players 1-4 (no assists) stay on the grid.
+
 ## 2026-12-12 (emulator): the everyday config is now wide mode; time-shared views are wrong in Eden (races too)
 
 - Battle with time-shared views pinned down: with the shared views held on kart v+4's camera (`camhalf1` test flag) every cell
