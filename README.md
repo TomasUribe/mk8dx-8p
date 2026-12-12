@@ -35,7 +35,8 @@ scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"
 ```
 
 `configs/` holds ready-made flag sets: `play.txt` for normal 4+N play,
-`run<N>*.txt` for the hardware tests.
+`play-dual8.txt` for 5-8 players picking on one screen (time-shared views), `play-dual8-wide.txt` for the same with eight real views and
+3D podiums for players 5-8 (try this one on the console), `run<N>*.txt` for the hardware tests.
 
 This writes `atmosphere/contents/0100152000022000/exefs/{subsdk9,main.npdm}`.
 Remove that folder (`scripts/deploy-sd.sh --uninstall`) to get the stock game
@@ -79,6 +80,11 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `hud58` | `views58`: players 5-8 get a race HUD in their half (an extra RaceView page per shared quarter) |
 | `sel8` | the select screens in the Switch 2 arrangement: four rows of half-size player panels per side around the character grid |
 | `dual8` | with `sel8`: players 5-8 pick on the same screens at the same time as players 1-4 (a second instance of the select pages, pads 5-8, Switch 2 colours red / blue / purple / orange); `configs/play-dual8.txt` |
+| `layers58`, `wide58` | eight real 3D views instead of time sharing (every cell drawn every frame); emulator-proven through a whole 8-player Grand Prix, console memory untested; `configs/play-dual8-wide.txt` |
+| `podium8` | with `layers58 wide58`: players 5-8's 3D podiums on the character screen (their karts still show the default character) |
+| `hudcol58` | with `hud58`: players 5 / 6's item box, coin and lap counter in red / blue (the game's team colours) |
+| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, L / R switch their smart steering / auto-accelerate (auto-accelerate applied; smart steering not yet) |
+| `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 
 ## Picks for players 5-8
