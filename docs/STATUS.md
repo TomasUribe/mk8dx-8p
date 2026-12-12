@@ -6,6 +6,10 @@
   players 5-8 (driven by the CPU after autodrive's switch, like 1-4) scored 0 while players 1-4 scored 3-6: items58 kept forcing
   their item button from pads 5-8, so their AI never used an item. Fixed: no override while the unit is a CPU's (+0xD3, also
   padcpu58's dropped pads). Rerun: players 5-8 scored 4, 4, 3, 2.
+- Results rows of players 7 / 8 (still the extra blue / red highlight frames 8 / 9): the results board's rows are set up by 5205CC
+  (row, &character, racer, ...; layout at row +0x30, panes P_Base_00 (the bar), P_Line_00, P_RankingIconChara_00, T_PlayerName_00 ...;
+  the map icons' 50A858 and 50541C also call the highlight frame function 420DA0). The bar's colour comes from the highlight
+  animation's material colours, so a vertex-colour multiply (as for the item box) would only darken the red / blue: left as is.
 
 ## 2026-12-12 (emulator): wide mode: course intro and goal camera fixed; tests restore the save
 
