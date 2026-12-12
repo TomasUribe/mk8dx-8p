@@ -1213,7 +1213,7 @@ namespace {
                     LOG("layers58: model view calc: view mask %lx (views %p, %lu, scene %p)", b, reinterpret_cast<void*>(c), d & 0xFFFF, reinterpret_cast<void*>(e));
                 }
                 L58Job("viewcalc begin", a, static_cast<u32>(b));
-                if (config::Get().wide58) {
+                if (config::Get().wide58 && share::LayersMode()) {
                     if ((d & 0xFFFF) == 8 && (b & 0x1E) == 0x1E)
                         b |= 0x1E0;   /* wide58: models have 8 slots; the scene's mask only names views 0-3, cull for 4-7 too */
                 } else

@@ -128,7 +128,7 @@ race)
     #   main menu: Down (Multiplayer), Right x (N-2) (2p..8p), c
     #   mode list: Down (VS Race), c
     #   then c every ~4 s: characters, parts, course, "Start Race?" (all four mirrored pads confirm together)
-    seen 'hide page 3 ' 150 || { echo "no title screen"; exit 1; }   # DebugViewer hides when the "Press L+R" title is up
+    seen 'hide page 3 ' ${TITLE_WAIT:-150} || { echo "no title screen"; exit 1; }   # DebugViewer hides when the "Press L+R" title is up
     for i in $(seq 1 12); do                                            # L+R until the main menu (ui page 35 Record) is up
         key q e
         seen 'show page 35 ' 5 && break
@@ -159,7 +159,7 @@ race)
 menu)   # emu/eden.sh menu [players]   title -> Multiplayer N players -> VS Race (MODE=gp: Grand Prix, 50cc; MODE=battle: Balloon Battle) -> character screen (applet closed). Stops before any A press that isn't safe.
     N="${2:-8}"
     W=$(win); [ -n "$W" ] || { echo "Eden is not running"; exit 1; }
-    seen 'hide page 3 ' 150 || { echo "no title screen"; exit 1; }
+    seen 'hide page 3 ' ${TITLE_WAIT:-150} || { echo "no title screen"; exit 1; }
     # the main menu is page 33 (TitleTop, mn_TopMenuNX) in this version; 35 kept for older logs (waiting for 35 alone cost ~60 s)
     for i in $(seq 1 12); do key q e; sleep 2; seen 'show page 33 (TitleTop)\|show page 35 ' 3 && break; [ "$i" = 12 ] && { echo "no main menu"; exit 1; }; done
     sleep 14

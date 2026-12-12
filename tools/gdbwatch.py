@@ -93,15 +93,21 @@ print("running; waiting for", trigger, flush=True)
 addr = None
 while addr is None:
     if os.path.exists(trigger):
-        txt = open(trigger).read().strip()
-        if txt:
-            addr = int(txt, 16)
+        txt = open(trigger, errors="replace").read()
+        rx = os.environ.get("WATCH_REGEX")   # trigger = a log; the last match's group 1 (hex) + WATCH_OFF is the address
+        if rx:
+            found = re.findall(rx, txt)
+            if found:
+                addr = int(found[-1], 16) + int(os.environ.get("WATCH_OFF", "0"), 16)
+        elif txt.strip():
+            addr = int(txt.strip(), 16)
     time.sleep(1)
 r.s.sendall(b"\x03")
 print("interrupted:", r.recv()[:60], flush=True)
 length = int(os.environ.get("WATCH_LEN", "8"))
+kind = os.environ.get("WATCH_KIND", "2")   # 2 write, 3 read, 4 access
 addr &= ~(length - 1)   # Eden's stub refused a 4-byte watch at an address that is not 8-aligned (E01)
-reply = r.cmd("Z2,%x,%x" % (addr, length))
+reply = r.cmd("Z%s,%x,%x" % (kind, addr, length))
 print("watch %x len %d:" % (addr, length), reply, flush=True)
 if reply.startswith("E"):   # refused (wrong / unmapped address): let the game run on
     r.send("D")
@@ -113,13 +119,13 @@ for n in range(hits):
     print("stop %d: %s" % (n, stop[:80]), flush=True)
     dump(r, stop)
     # step past the store: without this the stub reports the same stop again
-    r.cmd("z2,%x,%x" % (addr, length))
+    r.cmd("z%s,%x,%x" % (kind, addr, length))
     m = re.search(r"thread:([0-9a-fA-F]+);", stop)
     if m:
         r.cmd("Hc" + m.group(1))
     r.send("s")
     r.recv()
-    r.cmd("Z2,%x,%x" % (addr, length))
-print("unwatch:", r.cmd("z2,%x,%x" % (addr, length)), flush=True)
+    r.cmd("Z%s,%x,%x" % (kind, addr, length))
+print("unwatch:", r.cmd("z%s,%x,%x" % (kind, addr, length)), flush=True)
 r.send("D")
 print("detached", flush=True)

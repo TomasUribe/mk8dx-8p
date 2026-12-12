@@ -32,6 +32,13 @@ hide=2
 sel8
 dual8
 applet8
+
+# wide: 8 real 3D views instead of time sharing (every cell drawn every frame, no flicker by design; Eden ~27 fps) and players 5-8's
+# 3D podiums on the character screen. Emulator-proven: full 8-player Grand Prix, VS races and Balloon Battle (2026-12-12);
+# console memory untested. The time-shared setup is play-dual8-shared.txt.
+layers58
+wide58
+podium8
 # players 5 / 6: red / blue item box, coin and lap counter (the game's team colours = Switch 2's players 5 / 6); emulator-proven
 hudcol58
 # players 5-8's controllers rumble on hits, spins and boosts (emulator: no side effects; the feel is untested on a console)

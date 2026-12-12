@@ -6,6 +6,7 @@
 #include "config.hpp"
 #include "drive58.hpp"
 #include "game.hpp"
+#include "share.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -205,7 +206,7 @@ namespace mk8p::hud {
             s_ExtraId[v] = sid;   /* BeforeCreate matches the new page by it */
             s32 id = static_cast<s32>(sid);
             /* layers58: drawn by the full-screen race HUD layer (Split places it in its cell), not player v+1's cell layer */
-            s32 xl = config::Get().layers58 ? ExtraLayerId(v) : -1;
+            s32 xl = share::LayersMode() ? ExtraLayerId(v) : -1;
             u8 layer = xl >= 0 ? static_cast<u8>(xl) : real[game::PageLayer];
             open(scene, &id, layer);
             u8* extra = PageById(mgr, sid);

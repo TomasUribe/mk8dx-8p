@@ -280,7 +280,21 @@ namespace mk8p::share {
             }
     }
 
-    bool LayersMode() { return config::Get().layers58 && s_XReady; }
+    /* The race info's mode (+0x8): 3 in a battle, 1 in a VS race (emulator, 2026-12-12). */
+    static bool IsBattle() {
+        u8* ri = reinterpret_cast<u8* (*)()>(Base() + game::RaceInfoCur)();
+        return ri != nullptr && At<u32>(ri, game::RaceInfoKind) == 3;
+    }
+
+    /*
+     * widebattle58: the extra layers are set up at boot as in wide mode, but drawn only in battles (and on the character screen's podiums);
+     * races keep the time-shared views. Battle draws the same picture into both cells of a time-shared view whatever frames blank58
+     * hides (emulator: every hide pattern tried), while wide mode is right there.
+     */
+    bool LayersMode() {
+        const auto& f = config::Get();
+        return f.layers58 && s_XReady && (!f.widebattle58 || sel::SelectUp() || IsBattle());
+    }
 
     /* Per frame, after the camera manager's update: extra layer v's camera follows kart v+4 (what C9568 does for a view, into our copy). */
     static void UpdateExtraCameras(u8* mgr) {
@@ -771,6 +785,8 @@ namespace mk8p::share {
     }
 
     void BeforeSyncCameras(u8* re) {
+        if (config::Get().widebattle58 && s_XReady && !LayersMode())
+            HideExtraLayers();
         if (LayersMode()) {
             s_Placed = false;
             if (config::Get().podium8 && re != nullptr && sel::SelectUp() && At<s32>(re, game::ReLayout) == 3 && config::g_RequestedPlayers > 4) {
@@ -785,6 +801,27 @@ namespace mk8p::share {
                 return;
         }
         bool shared[4] = {};
+        if (config::Get().stateprobe && re != nullptr && (s_Frames % 900) == 450) {   /* which layers are there (battle vs race)? */
+            for (s32 v = 0; v < 4; v++) {
+                u8* sl = Slot(re, v);
+                LOG("layers: slot %d words %d %d %d %d %d %d %d %d", v, At<s32>(sl, 0), At<s32>(sl, 4), At<s32>(sl, 8), At<s32>(sl, 0xC),
+                    At<s32>(sl, 0x10), At<s32>(sl, 0x14), At<s32>(sl, 0x18), At<s32>(sl, 0x1C));
+            }
+            for (ptrdiff_t off = 0x40; off < 0x300; off += 8) {
+                s32 n = At<s32>(re, off);
+                u8** arr = At<u8**>(re, off + 8);
+                if (n <= 0 || n > 24 || reinterpret_cast<uintptr_t>(arr) < 0x1000000 || (reinterpret_cast<uintptr_t>(arr) & 7) != 0)
+                    continue;
+                for (s32 i = 0; i < n; i++) {
+                    u8* l = arr[i];
+                    if (reinterpret_cast<uintptr_t>(l) < 0x1000000 || (reinterpret_cast<uintptr_t>(l) & 7) != 0)
+                        break;
+                    LOG("layers: re+%lx [%d] %p vt main+%lx rect %d %d %d %d vis %d", off, i, l, At<uintptr_t>(l, 0) - Base(),
+                        (s32)At<f32>(l, game::LayerRect), (s32)At<f32>(l, game::LayerRect + 4), (s32)At<f32>(l, game::LayerRect + 8),
+                        (s32)At<f32>(l, game::LayerRect + 12), LayerVisible(l));
+                }
+            }
+        }
         if (On() && re != nullptr && Extra() > 0) {
             u32 draws = s_Frames;
             u32 half = HalfFor(draws);
@@ -908,6 +945,14 @@ namespace mk8p::share {
          * anything that lags a frame behind the camera (run 12b: a piece of track hidden in player 5's half)
          * already sees it when the pair's state is taken. */
         s_CamHalf = HalfFor(s_DrawsAtCam + (f.ahead58 ? 1u : 0u)) ^ Flip();
+        if (f.stateprobe && s_CamCalcs % 600 == 1) {
+            u8* ri = reinterpret_cast<u8* (*)()>(Base() + game::RaceInfoCur)();
+            if (ri != nullptr) {
+                char b[700]; s32 n = 0;
+                for (s32 w = 0; w < 0x40; w++) n += snprintf(b + n, sizeof(b) - n, " %x", At<u32>(ri, w * 4));
+                LOG("raceinfo: +0x1A0 %x, words:%s", At<u32>(ri, 0x1A0), b);
+            }
+        }
         if (f.stateprobe && s_CamCalcs % 600 == 1)
             for (s32 v = 0; v < Extra(); v++) {
                 bool active = false;
@@ -920,6 +965,8 @@ namespace mk8p::share {
                 LOG("views58: calc %u half %u view %d on kart camera %d, view cam %p, kart %d's camera %p active %d (kart %d's %p)", s_CamCalcs,
                     s_CamHalf, v, OnKartCamera(mgr, v), At<u8**>(mgr, game::CamMgrViewCams)[v], drive::ExtraKart(v), cam, active, v, own);
             }
+        if (f.camhalf1)
+            s_CamHalf = 1;
         if (s_CamHalf == 0)
             return;
         auto apply = reinterpret_cast<void (*)(u8*, u32, u8*)>(Base() + game::CamApplyView);

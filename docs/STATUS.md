@@ -1,5 +1,23 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): the everyday config is now wide mode; time-shared views are wrong in Eden (races too)
+
+- Battle with time-shared views pinned down: with the shared views held on kart v+4's camera (`camhalf1` test flag) every cell
+  shows players 5-8 correctly, so the camera switch works. Without `blank58` all 8 cells are right but about one shot in 8 shows a
+  wrong player in a cell (the flicker blank58 is for). With blank58, every pattern tried (shown frame shifted, `block=2 hide=1`,
+  hidden frames keeping the layer in its last shown cell, a tiny rect instead of hiding, which crashed Eden below one pixel) and the
+  camera switched in the render sync instead of the camera calc: both rows of a column show the same picture.
+- The same happens in VS races (same star Mario, same particles in both rows; only the HUDs differ), and with the 2026-10-31 build
+  in today's Eden, so it isn't a regression of the mod: time sharing doesn't come out right in this Eden setup. On the console
+  `steady58` never had a working run (runs 20-20c hung loading).
+- Wide mode (layers58 + wide58) is right everywhere tested: VS race and Balloon Battle, 8 shots each, every cell its own player
+  (Eden ~27 fps vs ~43 for time sharing). **configs/play-dual8.txt is now the wide setup** (same as play-dual8-wide.txt); the
+  time-shared one is configs/play-dual8-shared.txt.
+- `widebattle58` (new): with layers58 + wide58 + the views58 flags, battles are drawn with the eight real views and races stay
+  time-shared (race info +0x8: 3 battle, 1 VS race). Emulator: battle all 8 cells right; the race used time sharing (43 fps).
+- emu/eden.sh: TITLE_WAIT (seconds to wait for the title; with the GDB stub on boot is slow). tools/gdbwatch.py: WATCH_KIND
+  (3 read, 4 access watchpoints; Eden accepts 4-byte read watches), WATCH_REGEX / WATCH_OFF (take the address from a log line).
+
 ## 2026-12-12 (emulator): podium8chars round 6: the "GPU freeze" is memory corruption from racers 5-8's record loads
 
 - Round 5 (own8) rebuilt on HEAD (docs/wip/podium8chars-round6.patch: round 5 + the test hooks below). Eden's own log

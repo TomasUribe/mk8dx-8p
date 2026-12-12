@@ -422,6 +422,7 @@ namespace mk8p::game {
     constexpr ptrdiff_t RacePageState     = 0x124;
     constexpr ptrdiff_t RacePageInfo      = 0x2E8;  /* the race info object: +0x38 = race state (6 racing, 7 finished) */
     constexpr ptrdiff_t RaceInfoMode      = 0x38;
+    constexpr ptrdiff_t RaceInfoKind      = 0x8;    /* RaceInfoCur() +0x8: 1 VS race, 3 battle */
     constexpr ptrdiff_t RacePauseOwner    = 0x3F3;
     constexpr ptrdiff_t ItemOwnerUse      = 0x38;   /* u8 item button held (CPU path) */
     constexpr ptrdiff_t ItemOwnerDir      = 0x3C;   /* f32 throw direction (CPU path) */
