@@ -1,5 +1,16 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): Balloon Battle with 8 players; wide mode needed there
+
+- MODE=battle (emu/eden.sh menu: Battle, Balloon Battle, first arena). 8 players, no CPUs: the battle runs, players 5-8 have their
+  own balloon colours (red / blue / purple / orange) and HUDs.
+- Time-shared views (play-dual8): wrong in battle. In each column both cells show the same camera (players 1 / 2's in columns 1-2,
+  players 7 / 8's in columns 3-4), every view is on its kart camera; the pairing of camera and cell is off in this mode (not chased).
+- Wide mode (play-dual8-wide flags): all 8 cells correct, each player's own kart and balloons.
+- Players 5-7's battle score counter shows 99 (player 8's counts: 1, 2). Their parts (RaceView page +0x208, 0x468 bytes, update 514804)
+  read their own score objects (part +0xB8, player +0xC8 = 4..7; object vtable +0x80 = the score); the 99 comes from what those objects
+  report, not from the HUD wiring.
+
 ## 2026-12-12 (emulator): wide mode (layers58 + wide58) survives a whole 8-player Grand Prix
 
 - configs/emu-wide-autodrive.txt (autodrive58 + layers58 + wide58 + podium8), MODE=gp: all 4 Mushroom Cup races with 8 real 3D views
