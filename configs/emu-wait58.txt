@@ -1,0 +1,41 @@
+# everyday setup: players 5-8 drive karts 5-8 with controllers 5-8 (runs 6-11) and get their own screen
+# (grid58: the Switch 2 grids, 3x2 for 5-6 players, 4x2 for 7-8; without it the right half of players 1-4's quarters (views58 slow58, runs 12b-16; blank58 since run 17 is the
+# flicker-free pairing, Plus on controller 5 shifts the pairs if a view ever flickers))
+unlock
+split4
+cap4
+npad8
+keep58
+drive58
+copypicks
+human58
+items58
+views58
+slow58
+phase58
+blank58
+noclip58
+grid58
+steady58
+crashlog
+# 0.9.12: a HUD for players 5-8 (proven in the Eden emulator, not yet on hardware; if a race load ever hangs the load guard switches
+# it off on the next start) and an active camera per extra kart (since 2026-12-09 all of players 5-8 drive their karts)
+hud58
+cam58
+# players 5-8 pick in this file (README "Picks"), e.g.:
+# p5=yoshi
+# p6=funkykong/prancer/roller/mktvparafoil
+block=3
+hide=2
+# dual8 (emulator-proven, console untested): all 8 players pick character and kart on one screen, like Switch 2
+# (players 5-8 in the lower rows, their own cursors and colours); replace the next line with "sel58 applet8" for the two-round version
+sel8
+dual8
+applet8
+selprobe
+
+# test: every player's kart AI-driven after ~25 s so races finish unattended
+hudcol58
+autodrive14
+wait58
+rumble58

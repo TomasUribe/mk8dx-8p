@@ -1,5 +1,23 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): race end for players 5-8, rumble, dropped pads, Mii, players 7 / 8's colours
+
+- Race end (`autodrive14`: players 1-4 driven by the CPU, 5-8 idle on the grid): the race ends once players 1-4 and the CPUs are done;
+  players 5-8 are placed 9-12 without racing. So slower players 5-8 are cut off today. Not the cause: the Player entries' racer
+  type (+0x44 = 0 for 5-8, `wait58`, no change). The race state (race page +0x2E8 -> +0x38, 6 racing, 7 finished) is a small state
+  machine (86C208: the current state +0x38 takes the pending one +0x3C); a GDB write watchpoint caught the write at 86C298 (x8 = 7).
+  Next: watch +0x3C for who requests 7 (tools/gdbwatch.py: Eden's stub takes 4-byte watches only; the race state's address comes from
+  `stateprobe` once the race runs).
+- `rumble58`: the game's human input fill (179990) computes a rumble level per frame from the unit flags (+0x1CC: hit / spin 0x18,
+  boost 0x800080) and hands it to the controller (7C8904); karts 4-7 skip that fill, so drive58 computes the same level and sends it
+  to pads No5-8 (nn::hid GetVibrationDeviceHandles / SendVibrationValue; a watchdog on the UI scene update stops the motors when the
+  race input stops). Emulator: each pad reports 2 motors, no side effects; the feel needs a console.
+- `padcpu58`: a player 5-8 whose pad is gone for 3 s gets the CPU to drive (Kart::setCpu); back with the pad (DriverUnit::setCpu 0).
+  Not run (needs a pad unplugged mid-race).
+- A Mii picked by players 5-8 (dual8 grid) keeps the slot's character (their CPU slots have no Mii data).
+- Players 7 / 8 with hudcol58: item box frames (P_Frame_00, P_Slot2_Frame_00 / 01, picture panes, names at +0xB8) tinted purple /
+  orange through vertex colours; player 8 starts from player 1's yellow frame. Emulator: player 8's ring orange.
+
 ## 2026-12-12 (emulator): podium8chars round 5, `own8`: players 5-8 fully independent of 1-4 (user's idea); still freezes
 
 - Idea (as in a race): racers 4-7 get their own resource records and karts 4-7 never use players 1-4's data. Done by typing racers

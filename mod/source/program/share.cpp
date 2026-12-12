@@ -975,7 +975,8 @@ namespace mk8p::share {
             s_Players[i] = human0 && n > 8;   /* decided once: after the switch kart 0 no longer counts as human */
         if (!s_Players[i])
             return;   /* not a race with players: the title / menu demo (no humans) or the menu's podium karts (4 or 8) */
-        for (s32 k = 0; k < n && k < config::g_RequestedPlayers && k < 8; k++) {   /* the players' karts come first */
+        s32 last = config::Get().autodrive14 ? 4 : 8;
+        for (s32 k = 0; k < n && k < config::g_RequestedPlayers && k < last; k++) {   /* the players' karts come first */
             u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
             u8* un = kart != nullptr ? At<u8*>(kart, 8) : nullptr;
             if (un == nullptr)
@@ -992,6 +993,16 @@ namespace mk8p::share {
 
     void BeforeRaceFrame(bool newRace) {
         racers::SyncEntries();
+        if (config::Get().padcpu58 && !config::Get().vpad58 && !config::Get().vmirror58)
+            drive::PadWatch();
+        if (config::Get().stateprobe) {   /* probe: where the race state lives (for a GDB write watchpoint) */
+            static u8* s_Last = nullptr;
+            u8* st = pause::RaceState();
+            if (st != nullptr && st != s_Last && *reinterpret_cast<s32*>(st) == 6) {
+                s_Last = st;
+                LOG("stateprobe: race state at %p = %d", st, *reinterpret_cast<s32*>(st));
+            }
+        }
         const auto& f = config::Get();
         s_Frames = newRace ? s_Draws : s_Frames + 1;
         s_RaceLive = true;

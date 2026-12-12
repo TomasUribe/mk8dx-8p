@@ -65,6 +65,8 @@ namespace mk8p::game {
     /* Result / ranking row highlight (racer index -> frame of the row's RaceHilightChange animation): 0 = CPU, 1..4 = local player 1-4
      * (86593C's player index + 1), 6..9 = team colours. Called from the race results (520600) and two ranking lists (505460, 50B008). */
     constexpr Site RowHighlight         { "rowHighlight(racer)",      0x420DA0, 0xD10103FF };
+    /* DriverUnit::setCpu(unit, on) (1730AC): +0xD2 = +0xD3 = on; off restores +0xE7 from +0xE8. */
+    constexpr Site DriverUnitSetCpu     { "DriverUnit::setCpu",       0x1730AC, 0x12000028 };
     constexpr Site KartSetCpu           { "Kart::setCpu",             0x16D9AC, 0xF81D0FF5 };
     constexpr ptrdiff_t DirectorKartCount = 0xC0;
     constexpr ptrdiff_t DirectorKarts     = 0xC8;
@@ -352,6 +354,8 @@ namespace mk8p::game {
     constexpr ptrdiff_t PaneScale         = 0x48;   /* f32 x, y (nn::ui2d::Pane) */
     constexpr ptrdiff_t PaneSize          = 0x50;   /* f32 w, h (7302BC) */
     constexpr ptrdiff_t PaneFlags         = 0x58;   /* bit 0 visible (8ADE74) */
+    constexpr ptrdiff_t PaneName          = 0xB8;   /* char[24] (emulator dump of the item box part) */
+    constexpr uintptr_t PicturePaneVtable = 0x12BF298;   /* nn::ui2d::Picture (item box / rank pictures) */
     constexpr u8 PaneMtxDirty             = 0x10;   /* PaneFlags bit 4: global matrix dirty (nn::ui2d::Pane; set by the setters) */
     constexpr ptrdiff_t PageId            = 0xA0;
     constexpr ptrdiff_t PageLayer         = 0xDC;
@@ -420,7 +424,7 @@ namespace mk8p::game {
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
-        GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, RowHighlight,
+        GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, DriverUnitSetCpu, RowHighlight,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,

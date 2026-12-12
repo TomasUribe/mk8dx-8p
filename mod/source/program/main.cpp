@@ -880,6 +880,8 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
         static void Callback(u8* scene) {
             Orig(scene);
+            if (config::Get().rumble58)
+                drive::RumbleWatchdog();
             if (config::Get().pause58)
                 pause::Tick();
             if (config::Get().dual8)
@@ -1701,7 +1703,7 @@ namespace {
             ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
-        if (f.dual8 || f.pause58)
+        if (f.dual8 || f.pause58 || f.rumble58)
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
         if (f.dual8)
             PartsFillReelsHook::InstallAtOffset(game::PartsFillReels.offset);

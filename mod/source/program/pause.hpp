@@ -21,6 +21,8 @@ namespace mk8p::pause {
     u32 PadFor(u32 id);
     /* A pause is up (the Race page's owner byte says so). */
     bool Paused();
+    /* the race state word (race page +0x2E8 -> +0x38: 6 racing, 7 finished), or null */
+    u8* RaceState();
     /* Player 5 + slot turned auto-accelerate on in their pause menu (the drive58 input then holds Accelerate). */
     bool AutoAccelerate(s32 slot);
     /* ... smart steering (given to the game through Player 4 + slot's +0x208, racers.cpp) */

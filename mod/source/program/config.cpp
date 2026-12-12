@@ -69,6 +69,11 @@ namespace mk8p::config {
             else if (tok == "podium8") s_Flags.podium8 = true;
             else if (tok == "pause58") s_Flags.pause58 = true;
             else if (tok == "assist58") s_Flags.assist58 = true;
+            else if (tok == "rumble58") s_Flags.rumble58 = true;
+            else if (tok == "padcpu58") s_Flags.padcpu58 = true;
+            else if (tok == "wait58") s_Flags.wait58 = true;
+            else if (tok == "stateprobe") s_Flags.stateprobe = true;
+            else if (tok == "autodrive14") { s_Flags.autodrive58 = true; s_Flags.autodrive14 = true; }
             else if (tok == "hudcol58") s_Flags.hudcol58 = true;
             else if (tok == "autodrive58") s_Flags.autodrive58 = true;
             else if (tok == "podium8chars") s_Flags.podium8chars = true;

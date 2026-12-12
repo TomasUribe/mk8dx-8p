@@ -122,6 +122,13 @@ namespace mk8p::racers {
             out.glider = sp[2];
             out.character = sp[3];
             from = "the select screen's";
+            /* a Mii (0x1D / 0x34) needs the slot's Mii data, which CPU slots don't have: keep the slot's character instead */
+            if (sp[3] == 0x1D || sp[3] == 0x34) {
+                out.character = cur.character;
+                out.variant = cur.variant;
+                if (s_Logged < 24)
+                    LOG("racer %d (player %d): picked a Mii, which players 5-8 can't use; keeps character %d", slot, s + 5, cur.character);
+            }
         }
         /* The config's p5=..p8= picks win over copypicks; fields they leave out keep the value above. */
         if (pick != nullptr) {
@@ -183,6 +190,13 @@ namespace mk8p::racers {
                 continue;
             /* players 5-8's assists (pause58 menu / L R, assist58) on their Player objects, where the game keeps players 1-4's (+0x208 smart
              * steering, +0x209 auto-accelerate; 1728A0 reads +0x209 for the driver unit) */
+            /* wait58 (experiment): players 5-8 count as players (entry +0x44 racer type 0, like players 1-4's) so the race waits for them */
+            if (config::Get().wait58 && At<s32>(e, 0x44) == 1) {
+                At<s32>(e, 0x44) = 0;
+                static s32 s_TypeLog = 0;
+                if (s_TypeLog++ < 4)
+                    LOG("wait58: racer entry %u (player %d) typed as a player", slot, s + 5);
+            }
             e[0x208] = pause::SmartSteering(s) ? 1 : 0;
             e[0x209] = pause::AutoAccelerate(s) ? 1 : 0;
             if (At<u32>(e, game::EntryCharacter) == pick.character && At<u16>(e, game::EntryVariant) == pick.variant)

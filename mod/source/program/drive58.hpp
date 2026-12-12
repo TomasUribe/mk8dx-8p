@@ -42,4 +42,8 @@ namespace mk8p::drive {
      */
     u8* BeforeItemInput(u8* owner);
     void AfterItemInput(u8* unit);
+    /* rumble58: called every UI scene update; turns players 5-8's motors off when the race input stops (race over, pause, menus) */
+    void RumbleWatchdog();
+    /* padcpu58: every race frame; a player 5-8 without a controller for 3 s gets the CPU to drive, until the controller is back. */
+    void PadWatch();
 }

@@ -255,7 +255,10 @@ namespace mk8p::hud {
     s32 ColourOverride() {
         /* The game's own colours for players 1-4 are yellow, cyan, coral, green; the team frames are red (5) and blue (6): exactly Switch 2's
          * players 5 and 6. Players 7 and 8 (purple, orange) have no frame to borrow and keep their partner's. */
-        return (s_Creating >= 0 && s_Creating < 2 && config::Get().hudcol58) ? 5 + s_Creating : 0;
+        if (s_Creating < 0 || !config::Get().hudcol58)
+            return 0;
+        static const s32 Frame[4] = { 5, 6, 0, 1 };   /* red, blue; player 7 keeps player 3's coral; player 8 starts from yellow (both tinted) */
+        return s_Creating < 4 ? Frame[s_Creating] : 0;
     }
 
     void OnShow(u8* page, s32 arg) {
@@ -281,6 +284,29 @@ namespace mk8p::hud {
             Fn<void (*)(u8*, s32)>(game::PageHide)(extra, arg);
         if (s_Logged++ < 16)
             LOG("hud58: player %d's HUD hidden (%d); player %d's follows", v + 1, arg, v + 5);
+    }
+
+    namespace {
+        /* picture panes (class vtable 12BF298, name at +0xB8) whose name contains "Frame": vertex colours (+0xE8, 4 corners) = mul */
+        void TintFrames(u8* parent, u32 mul, s32 depth) {
+            if (parent == nullptr || depth > 5)
+                return;
+            u8* head = parent + 0x20;
+            u8* node = At<u8*>(head, 0);
+            s32 guard = 0;
+            while (node != nullptr && node != head && guard++ < 64) {
+                u8* p = node - 0x08;
+                node = At<u8*>(node, 0);
+                if (At<uintptr_t>(p, 0) == Base() + game::PicturePaneVtable) {
+                    char nm[25] = {};
+                    std::memcpy(nm, p + game::PaneName, 24);
+                    if (std::strstr(nm, "Frame") != nullptr)
+                        for (s32 c = 0; c < 4; c++)
+                            At<u32>(p, 0xE8 + c * 4) = mul;
+                }
+                TintFrames(p, mul, depth + 1);
+            }
+        }
     }
 
     bool PerFrame(s32 v, u32 half, bool draw, bool active) {
@@ -381,6 +407,19 @@ namespace mk8p::hud {
                 Fn<void (*)(u8*)>(game::BtScoreInit)(eb);
                 LOG("hud58: player %d's battle score part initialised", v + 5);
             }
+        }
+        /*
+         * hudcol58, players 7 and 8: the item box and coin / lap parts have no purple / orange frame. Player 7 keeps player 3's coral
+         * frame and player 8 gets player 1's yellow one (ColourOverride); their frame pictures (names with "Frame": P_Frame_00,
+         * P_Slot2_Frame_00 / 01; picture panes, vertex colours +0xE8) are multiplied into purple / orange like the place numbers.
+         */
+        if (config::Get().hudcol58 && v >= 2) {
+            static const u32 Mul[2] = { 0xFFFF4D8Cu, 0xFF3FA0FFu };   /* RGBA bytes, little-endian: purple, orange */
+            for (ptrdiff_t po : { 0x1F0, 0x200 })
+                if (u8* part = At<u8*>(extra, po)) {
+                    u8* lay = At<u8*>(part + 0x30, 0x10);
+                    TintFrames(lay != nullptr ? At<u8*>(lay, 0x18) : nullptr, Mul[v - 2], 0);
+                }
         }
         /* Run 23 (emulator): the extra page's show request (+0xDD) was never consumed, i.e. the game's per-frame
          * page update (724 5F4) doesn't reach it, so its layout never builds or draws. Run it from here. */

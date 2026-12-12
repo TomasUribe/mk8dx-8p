@@ -136,6 +136,12 @@ namespace mk8p::pause {
 
     bool Paused() { return s_Paused; }
 
+    u8* RaceState() {
+        u8* race = RacePage();
+        u8* info = race != nullptr ? At<u8*>(race, game::RacePageInfo) : nullptr;
+        return info != nullptr ? info + game::RaceInfoMode : nullptr;
+    }
+
     static void Defaults() {   /* assist58 (testing): players 5-8 start with smart steering and auto-accelerate on */
         static bool s_Done = false;
         if (s_Done || !config::Get().assist58)

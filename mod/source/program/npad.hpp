@@ -16,6 +16,18 @@ namespace nn::hid {
     void GetNpadState(NpadJoyRightState* out, u32 const& id);
     void SetSupportedNpadIdType(u32 const* ids, unsigned long count);
     void DisconnectNpad(u32 const& id);
+    /* rumble58 (imports of the game: SDK 4.x signatures) */
+    struct NpadStyleTag;
+    struct VibrationDeviceHandle { u32 storage; };
+    struct VibrationValue { float amplitudeLow, frequencyLow, amplitudeHigh, frequencyHigh; };
+}
+namespace nn::util {
+    template<int N, typename Tag> struct BitFlagSet { u32 field[N / 32]; };
+}
+namespace nn::hid {
+    int GetVibrationDeviceHandles(VibrationDeviceHandle* out, int count, u32 const& id, nn::util::BitFlagSet<32, NpadStyleTag> style);
+    void InitializeVibrationDevice(VibrationDeviceHandle const& handle);
+    void SendVibrationValue(VibrationDeviceHandle const& handle, VibrationValue const& value);
 }
 
 namespace mk8p::npad {

@@ -105,6 +105,103 @@ namespace mk8p::drive {
         }
     }
 
+    /*
+     * rumble58: players 5-8's controllers rumble like players 1-4's. The game's human input fill (179990) computes a level per frame from
+     * the driver unit's flags (+0x1CC) and hands it to the controller (7C8904): 0 none; hit / spin (flags & 0x18): 2, or 1 with bit 3;
+     * boost (flags & 0x800080): 2 when the body's boost value (+0x28 -> +0x274) is >= 1, else 1. Karts 4-7 take their input from
+     * FillInput instead, so the same level goes straight to their pad (nn::hid vibration, sent when it changes).
+     */
+    namespace {
+        nn::hid::VibrationDeviceHandle s_Vib[MaxExtra][2] = {};
+        s32 s_VibCount[MaxExtra] = {};
+        u32 s_VibStyle[MaxExtra] = {};
+        s32 s_VibLevel[MaxExtra] = {};
+        volatile u32 s_FillTicks = 0;   /* FillInput calls (race logic thread); the watchdog stops the motors when they stop */
+
+        s32 RumbleLevel(u8* unit) {
+            u32 f = At<u32>(unit, 0x1CC);
+            if ((f & 0x18) != 0)
+                return (f & 0x8) == 0 ? 2 : 1;
+            if ((f & 0x800080) == 0)
+                return 0;
+            u8* body = At<u8*>(unit, 0x28);
+            return body != nullptr && At<f32>(body, 0x274) >= 1.0f ? 2 : 1;
+        }
+
+        void Rumble(s32 slot, u32 style, s32 level) {
+            if (style == 0)
+                return;
+            if (s_VibStyle[slot] != style) {   /* (re)fetch the pad's motors when its style changes */
+                s_VibStyle[slot] = style;
+                u32 id = FirstPad + static_cast<u32>(slot);
+                nn::util::BitFlagSet<32, nn::hid::NpadStyleTag> st{ { style } };
+                s_VibCount[slot] = nn::hid::GetVibrationDeviceHandles(s_Vib[slot], 2, id, st);
+                for (s32 i = 0; i < s_VibCount[slot] && i < 2; i++)
+                    nn::hid::InitializeVibrationDevice(s_Vib[slot][i]);
+                s_VibLevel[slot] = -1;
+                LOG("rumble58: player %d's controller has %d vibration motors", 5 + slot, s_VibCount[slot]);
+            }
+            if (level == s_VibLevel[slot])
+                return;
+            s_VibLevel[slot] = level;
+            static const f32 Amp[3] = { 0.0f, 0.22f, 0.45f };
+            nn::hid::VibrationValue v{ Amp[level], 160.0f, Amp[level], 320.0f };
+            for (s32 i = 0; i < s_VibCount[slot] && i < 2; i++)
+                nn::hid::SendVibrationValue(s_Vib[slot][i], v);
+        }
+    }
+
+    /*
+     * padcpu58: a player 5-8 whose controller is gone for 3 s hands the kart to the game's AI (Kart::setCpu 16D9AC, the switch the game
+     * uses itself); when the controller is back the kart is theirs again (DriverUnit::setCpu(unit, 0), 1730AC: +0xD2 / +0xD3 cleared).
+     * Every race frame.
+     */
+    void PadWatch() {
+        static u32 s_Gone[MaxExtra] = {};
+        static bool s_ByUs[MaxExtra] = {};
+        static u8* s_For[MaxExtra] = {};
+        for (s32 slot = 0; slot < s_Extra; slot++) {
+            u8* unit = s_Unit[slot];
+            if (unit == nullptr)
+                continue;
+            if (s_For[slot] != unit) {   /* a new race: new units */
+                s_For[slot] = unit;
+                s_Gone[slot] = 0;
+                s_ByUs[slot] = false;
+            }
+            u32 style;
+            StateRaw st;
+            bool here = Read(FirstPad + static_cast<u32>(slot), style, st) && MappingFor(style) != nullptr;
+            s_Gone[slot] = here ? 0 : s_Gone[slot] + 1;
+            u8* kart = At<u8*>(unit, 8);
+            if (!s_ByUs[slot] && s_Gone[slot] == 180 && unit[game::KartInfoIsCpu] == 0 && kart != nullptr) {
+                reinterpret_cast<void (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::KartSetCpu.offset)(kart, false);
+                s_ByUs[slot] = true;
+                LOG("padcpu58: player %d's controller is gone: the CPU drives kart[%d]", 5 + slot, 4 + slot);
+            } else if (s_ByUs[slot] && here) {
+                reinterpret_cast<void (*)(u8*, u32)>(exl::util::modules::GetTargetStart() + game::DriverUnitSetCpu.offset)(unit, 0);
+                s_ByUs[slot] = false;
+                LOG("padcpu58: player %d's controller is back: kart[%d] is theirs again", 5 + slot, 4 + slot);
+            }
+        }
+    }
+
+    void RumbleWatchdog() {
+        static u32 s_Seen = 0, s_Idle = 0;
+        u32 t = s_FillTicks;
+        s_Idle = t == s_Seen ? s_Idle + 1 : 0;
+        s_Seen = t;
+        if (s_Idle != 6)   /* six scene updates without race input (race over, paused, menus): motors off once */
+            return;
+        for (s32 slot = 0; slot < MaxExtra; slot++)
+            if (s_VibLevel[slot] > 0) {
+                nn::hid::VibrationValue v{ 0.0f, 160.0f, 0.0f, 320.0f };
+                for (s32 i = 0; i < s_VibCount[slot] && i < 2; i++)
+                    nn::hid::SendVibrationValue(s_Vib[slot][i], v);
+                s_VibLevel[slot] = 0;
+            }
+    }
+
     bool FillInput(u8* unit, u8* input) {
         s32 slot = -1;
         for (s32 i = 0; i < s_Extra; i++)
@@ -167,6 +264,10 @@ namespace mk8p::drive {
         /* auto-accelerate from player 5 + slot's pause menu (pause58): Accelerate held unless braking */
         if (m != nullptr && pause::AutoAccelerate(slot) && (bits & Brake) == 0)
             bits |= Accelerate;
+        if (real && config::Get().rumble58) {
+            s_FillTicks = s_FillTicks + 1;
+            Rumble(slot, style, RumbleLevel(unit));
+        }
         s_ItemHeld[slot] = (bits & Item) != 0;
         /* The game never reads controllers 5-8's Plus / Minus: Plus shifts views58's frame pairs by one (run 15:
          * toggles the flicker off and on), Minus switches blank58 on and off. */
