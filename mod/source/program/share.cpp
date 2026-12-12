@@ -1,4 +1,6 @@
 #include "share.hpp"
+#include "racers.hpp"
+#include "pause.hpp"
 
 #include "config.hpp"
 #include "drive58.hpp"
@@ -816,11 +818,16 @@ namespace mk8p::share {
                     s_TraceLayer = l3;
                 }
                 /* hud58: player v+5's HUD page is drawn on the right-half frames; the HUD layer follows. */
-                bool hudFollows = s_RaceLive && hud::PerFrame(v, viewHalf, !blankFrame, onKart);
+                bool hudFollows = s_RaceLive && hud::PerFrame(v, viewHalf, !blankFrame, onKart && !pause::Paused());   /* pause58: the game hides players 1-4's HUD while paused, not these */
                 if (f.hudalt || hudFollows) {
                     u8* l2 = Layer(re, game::ReLayers2D, At<s32>(slot, 8));
                     if (l2 != nullptr)
                         SetLayerRect(l2, rc, sc);
+                    /* the cell is narrower than the quadrant the HUD pages were laid out for: keep the elements' shape */
+                    /* the pages are laid out for a quadrant: half the full screen (Rect 1) each way (slot v's own rect is the cell by now) */
+                    const f32* q = Rect(re, 1);
+                    if (hudFollows && q[2] > q[0] && q[3] > q[1])
+                        hud::KeepShape(v, (rc[2] - rc[0]) * 2.0f / (q[2] - q[0]), (rc[3] - rc[1]) * 2.0f / (q[3] - q[1]));
                 }
                 /*
                  * blank58: the game takes the camera for drawing on every other frame, with no parity the mod can
@@ -922,7 +929,58 @@ namespace mk8p::share {
         }
     }
 
+    /*
+     * autodrive58 (testing): every player's kart drives itself, so a race reaches its end, results and award without input. 25 s into
+     * the race (KartDirector::calcAI frames, past the countdown) each player's kart becomes a CPU through the game's own Kart::setCpu
+     * (16D9AC: +0xD2 / +0xD3, CPU driver reset). Emulator runs 1-11 (2026-12-12): races finish and the results come up.
+     */
+    void AutoDriveAll(u8* dir, bool newRace) {
+        (void)newRace;
+        if (!config::Get().autodrive58 || dir == nullptr)
+            return;
+        /* frames per director: the menu's and the race's directors both run */
+        static u8* s_Dir[4] = {};
+        static u32 s_Frames[4] = {};
+        static s32 s_Count[4] = {};
+        s32 i = 0;
+        while (i < 4 && s_Dir[i] != dir) i++;
+        if (i == 4) {
+            static s32 s_Next = 0;
+            i = s_Next++ & 3;
+            s_Dir[i] = dir;
+            s_Frames[i] = 0;
+        }
+        if (s_Count[i] != At<s32>(dir, game::DirectorKartCount)) {   /* the menu's director is reused for the race: count from the race */
+            s_Count[i] = At<s32>(dir, game::DirectorKartCount);
+            s_Frames[i] = 0;
+        }
+        u32 s_N = ++s_Frames[i];
+        if (s_N < 1500 || s_N % 60 != 0 || config::g_RequestedPlayers <= 0)   /* after the countdown (run 4: switched during the intro, no player kart ever moved) */
+            return;
+        s32 n = At<s32>(dir, game::DirectorKartCount);
+        u8* k0 = n > 0 ? At<u8**>(dir, game::DirectorKarts)[0] : nullptr;
+        bool human0 = k0 != nullptr && reinterpret_cast<bool (*)(u8*)>(Base() + game::KartIsHumanOrRemote.offset)(k0);
+        static bool s_Players[4] = {};
+        if (s_N == 1500)
+            s_Players[i] = human0 && n > 8;   /* decided once: after the switch kart 0 no longer counts as human */
+        if (!s_Players[i])
+            return;   /* not a race with players: the title / menu demo (no humans) or the menu's podium karts (4 or 8) */
+        for (s32 k = 0; k < n && k < config::g_RequestedPlayers && k < 8; k++) {   /* the players' karts come first */
+            u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
+            u8* un = kart != nullptr ? At<u8*>(kart, 8) : nullptr;
+            if (un == nullptr)
+                continue;
+            if (un[game::KartInfoIsCpu] != 0)
+                continue;
+            /* the game's own switch to a CPU (resets the kart's CPU driver, which then drives it) */
+            reinterpret_cast<void (*)(u8*, bool)>(Base() + game::KartSetCpu.offset)(kart, false);
+            /* +0xD2 stays set (a full CPU): run 5, with it cleared, kart 1 drove its laps but they never counted (stuck on 1/3) */
+            LOG("autodrive58: kart %d driven by the AI", k);
+        }
+    }
+
     void BeforeRaceFrame(bool newRace) {
+        racers::SyncEntries();
         const auto& f = config::Get();
         s_Frames = newRace ? s_Draws : s_Frames + 1;
         s_RaceLive = true;

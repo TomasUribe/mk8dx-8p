@@ -4,6 +4,7 @@
 #include "drive58.hpp"
 #include "game.hpp"
 #include "npad.hpp"
+#include "pause.hpp"
 #include "sd_log.hpp"
 #include "picks.hpp"
 #include "racers.hpp"
@@ -373,6 +374,7 @@ namespace {
 
             s32 count = At<s32>(director, game::DirectorKartCount);
             bool newRace = director != s_Director || count != s_Count;
+            share::AutoDriveAll(director, newRace);
             if (newRace) {
                 s_Director = director;
                 s_Count = count;
@@ -457,6 +459,10 @@ namespace {
     };
 
     /* ---- players 5-8: route their karts to mod-owned controllers ---- */
+
+    HOOK_DEFINE_TRAMPOLINE(RowHighlight) {
+        static u32 Callback(s32 racer) { return hud::RowHighlight(racer, Orig(racer)); }
+    };
 
     HOOK_DEFINE_TRAMPOLINE(HumanFill) {
         static void Callback(u8* src, u8* input) {
@@ -865,6 +871,8 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
         static void Callback(u8* scene) {
             Orig(scene);
+            if (config::Get().pause58)
+                pause::Tick();
             if (config::Get().dual8)
                 selscreen::UpdateB(scene);
             if (config::Get().selprobe)
@@ -1539,6 +1547,8 @@ namespace {
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
+        if (f.drive58 && f.hud58)
+            RowHighlight::InstallAtOffset(game::RowHighlight.offset);
         if (f.view5 || f.viewprobe || f.hudalt || f.target58)
             ViewFill::InstallAtOffset(game::ViewFill.offset);
         bool views58 = f.views58 || f.bind58;
@@ -1603,7 +1613,6 @@ namespace {
             KartUiNotifyHook::InstallAtOffset(game::KartUiNotify.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
             BPageTick::InstallAtOffset(game::PageTick.offset);
-            SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
         }
         if (f.hudtest)
@@ -1659,8 +1668,10 @@ namespace {
             ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
-        if (f.sel58) {
-            if (f.selprobe)
+        if (f.dual8 || f.pause58)
+            SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
+        if (f.sel58 || f.pause58) {   /* pause58: sel::PadId hands controller No1 to the pausing player */
+            if (f.selprobe && f.sel58)
                 AnimSetFrameProbe::InstallAtOffset(game::AnimSetFrameAt.offset);
             NpadStyleSetHook::InstallAtFuncPtr(nn::hid::GetNpadStyleSet);
             NpadStateFullHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadFullKeyState*, u32 const&)>(nn::hid::GetNpadState));

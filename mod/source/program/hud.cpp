@@ -473,6 +473,24 @@ namespace mk8p::hud {
         }
     }
 
+    u32 RowHighlight(s32 racer, u32 frame) {
+        s32 extra = config::g_RequestedPlayers - 4;
+        if (frame != 5 || racer < 0 || extra <= 0)   /* 1-4 players 1-4, 5 a CPU, 6 / 7 team colours (run k) */
+            return frame;
+        /* racer = index into the racer entries (8ACE28), not a kart index: players 5-8 are the entries of karts 4..7 */
+        u8* list = reinterpret_cast<u8* (*)()>(Base() + game::RacerEntries)();
+        if (list == nullptr || static_cast<u32>(racer) >= At<u32>(list, 0x50))
+            return frame;
+        u8* e = At<u8**>(list, 0x58)[racer];
+        s32 kart = e != nullptr ? At<s32>(e, game::EntryKart) : -1;
+        if (kart < 4 || kart >= 4 + extra || kart >= 8)
+            return frame;
+        /* The row animation has team frames past the 4 player colours (emulator, run l): 6 red, 7 blue (Switch 2's players 5 and 6), 8 / 9
+         * another blue / red. Players 7 and 8 (purple, orange on Switch 2) get 8 / 9 until rows can be tinted. */
+        static const u32 Frame[4] = {6, 7, 8, 9};
+        return Frame[kart - 4];
+    }
+
     void ForgetUnsquish() { s_NKept = 0; }
 
     bool Split(s32 v, bool active, const f32 (&extra)[4]) {
@@ -510,6 +528,15 @@ namespace mk8p::hud {
         }
         s_Split[v] = true;
         return true;
+    }
+
+    void KeepShape(s32 v, f32 nx, f32 ny) {
+        if (v < 0 || v >= MaxViews || nx <= 0.0f || ny <= 0.0f)
+            return;
+        /* the same element size rule as Split: the smaller axis fit, 1.2x */
+        f32 f = (nx < ny ? nx : ny) * 1.2f;
+        Unsquish(RootPane(s_ViewObj[v]), f / nx, f / ny);
+        Unsquish(RootPane(s_RealObj[v]), f / nx, f / ny);
     }
 
     void GridDividers(s32 cols, s32 players) {

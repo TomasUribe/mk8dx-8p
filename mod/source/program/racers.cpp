@@ -1,5 +1,7 @@
 #include "racers.hpp"
 
+#include <cstdio>
+
 #include "config.hpp"
 #include "game.hpp"
 #include "picks.hpp"
@@ -34,6 +36,22 @@ namespace mk8p::racers {
         u8* s_Mgr = nullptr;
         /* Substituted configs handed to the setters, one per slot (same content on every call). */
         RacerConfig s_Picked[12];
+        bool s_HavePick[12] = {};
+        /* English character names (the racer entries' +0x1A0, when no other entry has the picked character to copy from) */
+        constexpr const char* Names[] = {
+            "Mario", "Luigi", "Peach", "Daisy", "Yoshi",
+            "Toad", "Toadette", "Koopa Troopa", "Bowser", "Donkey Kong",
+            "Wario", "Waluigi", "Rosalina", "Metal Mario", "Pink Gold Peach",
+            "Lakitu", "Shy Guy", "Baby Mario", "Baby Luigi", "Baby Peach",
+            "Baby Daisy", "Baby Rosalina", "Larry", "Lemmy", "Wendy",
+            "Ludwig", "Iggy", "Roy", "Morton", "Mii",
+            "Tanooki Mario", "Link", "Villager", "Isabelle", "Cat Peach",
+            "Dry Bowser", "Villager", "Gold Mario", "Dry Bones", "Bowser Jr.",
+            "King Boo", "Inkling Girl", "Inkling Boy", "Link", "Birdo",
+            "Kamek", "Petey Piranha", "Wiggler", "Diddy Kong", "Funky Kong",
+            "Peachette", "Pauline", "Mii",
+        };
+
     }
 
     void BeforeLoadPhase(u8* mgr, s32 phase) {
@@ -78,6 +96,7 @@ namespace mk8p::racers {
             return cfg;   /* only the CPU slots players 5-8 drive */
         static s32 s_Logged = 0;
         RacerConfig& out = s_Picked[slot];
+        s_HavePick[slot] = true;
         out = cur;
         const char* from = "the CPU's";
         const RacerConfig& src = Configs(s_Mgr)[s];
@@ -112,9 +131,86 @@ namespace mk8p::racers {
             if (sp == nullptr && pick->glider >= 0) out.glider = static_cast<u32>(pick->glider);
             if (sp == nullptr) from = "the config's";
         }
+        /* The racer manager's own table too: the racer entries the results show are rebuilt from it after the race (run 7: rows 5-8
+         * still had the CPUs' characters with only the setters' copy and the entries patched) */
+        {
+            RacerConfig& t = Configs(s_Mgr)[slot];
+            t.body = out.body;
+            t.tire = out.tire;
+            t.glider = out.glider;
+            t.character = out.character;
+            t.variant = out.variant;
+        }
+        /* The UI (results, standings, map icons) reads the racers from the race infos (86F7BC / 86F7D4, +0x30: the same 0x1C
+         * records), which still name the CPU's character: give them the picks too (type and extra stay the CPU's). */
+        for (u32 site : { game::RaceInfoCur, game::RaceInfoUi }) {
+            u8* info = reinterpret_cast<u8* (*)()>(exl::util::modules::GetTargetStart() + site)();
+            if (info == nullptr)
+                continue;
+            RacerConfig& r = reinterpret_cast<RacerConfig*>(info + game::RaceInfoRacers)[slot];
+            if (r.character != out.character && s_Logged < 24)
+                LOG("racer %d: race info %x had char %d body %d (type %d), now %d", slot, site, r.character, r.body, r.type, out.character);
+            r.body = out.body;
+            r.tire = out.tire;
+            r.glider = out.glider;
+            r.character = out.character;
+            r.variant = out.variant;
+        }
+        SyncEntries();   /* now, not only per race frame: the results rows take their icons at race load (run k: 0.1 s before the first race frame) */
         if (s_Logged++ < 24)
             LOG("racer %d (player %d, %s): %s picks: char %d variant %d body %d tire %d glider %d (was char %d)", slot,
                 s + 5, setter, from, out.character, out.variant, out.body, out.tire, out.glider, cur.character);
         return reinterpret_cast<const u8*>(&out);
+    }
+
+    void SyncEntries() {
+        const auto& f = config::Get();
+        s32 extra = config::g_RequestedPlayers - 4;
+        if (!f.drive58 || extra <= 0)
+            return;
+        u8* list = reinterpret_cast<u8* (*)()>(exl::util::modules::GetTargetStart() + game::RacerEntries)();
+        if (list == nullptr)
+            return;
+        u32 n = At<u32>(list, 0x50);
+        for (s32 s = 0; s < extra && s < 4; s++) {
+            u32 slot = static_cast<u32>(4 + s);
+            const RacerConfig& pick = s_Picked[slot];
+            if (slot >= n || !s_HavePick[slot])
+                continue;
+            u8* e = At<u8**>(list, 0x58)[slot];
+            if (e == nullptr || At<u32>(e, game::EntryKart) != slot)
+                continue;
+            if (At<u32>(e, game::EntryCharacter) == pick.character && At<u16>(e, game::EntryVariant) == pick.variant)
+                continue;
+            static s32 s_Logged = 0;
+            if (s_Logged++ < 8) {
+                char hex[3 * 32 + 1];
+                for (s32 k = 0; k < 32; k++)
+                    std::snprintf(hex + k * 3, 4, "%02x ", e[game::EntryName + k]);
+                LOG("racer entry %u (player %d): char %u -> %u; name bytes %s", slot, s + 5, At<u32>(e, game::EntryCharacter),
+                    pick.character, hex);
+            }
+            At<u32>(e, game::EntryCharacter) = pick.character;
+            At<u16>(e, game::EntryVariant) = pick.variant;
+            /* the name the results show (UTF-16): another entry's with the same character, else the English one */
+            u16* name = reinterpret_cast<u16*>(e + game::EntryName);
+            const u16* from = nullptr;
+            for (u32 o = 0; o < n && from == nullptr; o++) {
+                u8* oe = At<u8**>(list, 0x58)[o];
+                if (oe != nullptr && oe != e && At<s32>(oe, game::EntryKart) >= 0 && At<u32>(oe, game::EntryCharacter) == pick.character &&
+                    At<u16>(oe, game::EntryName) != 0 && (o < 4 || o >= 8))
+                    from = reinterpret_cast<const u16*>(oe + game::EntryName);
+            }
+            if (from != nullptr) {
+                for (s32 c = 0; c < game::EntryNameLen; c++)
+                    name[c] = from[c];
+            } else if (pick.character < sizeof(Names) / sizeof(Names[0])) {
+                s32 c = 0;
+                for (const char* t = Names[pick.character]; *t != 0 && c < game::EntryNameLen - 1; t++)
+                    name[c++] = static_cast<u16>(*t);
+                for (; c < game::EntryNameLen; c++)
+                    name[c] = 0;
+            }
+        }
     }
 }

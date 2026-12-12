@@ -1,5 +1,34 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): 8-player races finish; results show players 5-8; HUD keeps its shape again; pause58 ported
+
+- Test mode `autodrive58` (configs/emu-autodrive.txt): 25 s into a race every player's kart becomes a CPU through the game's own
+  Kart::setCpu (16D9AC, reached from vtable 11BA6D8: returns if unit+0xD2, else ends a Bullet Bill, sets +0xD2 / +0xD3 and resets the
+  kart's CPU driver kart+0x18 via 71570), so races end and the results come up unattended. What did not work: +0xD3 alone (players
+  parked: the CPU driver is never reset), the finish-line / Bullet Bill auto drive 175F08 (Bills stuck at the start), switching during
+  the intro (no player kart ever moved), clearing +0xD2 again after setCpu (kart 1 drove but its laps never counted, stuck on 1/3).
+  Unit+0x28 -> +0x308 is a direction, not a position (a stuck-kart watchdog built on it fired all the time: removed).
+- Race results rows of players 5-8 showed the CPU's character (icon and name) and no colour. The results take the rows from the
+  PlayerMgr's 16 Player objects (8ACE28 +0x58; +0x4C player index, +0x1A0 UTF-16 name, +0x21C character, +0x220 variant, +0x22C kart),
+  built at race load (icons then; names are read live). racers.cpp now gives players 5-8's picks to the racer manager's table (+0x4D1C),
+  both race infos (86F7BC / 86F7D4 +0x30, same 0x1C records: map icons) and those Player objects (character, variant, name from a live
+  Player with the same character or an English table), at pick time and every race frame. Row colours: 420DA0(entry) is the frame of
+  the row's RaceHilightChange animation: 1-4 players 1-4, 5 CPU, 6 red / 7 blue (team; Switch 2's players 5 / 6), 8 / 9 another blue /
+  red. Hooked (hud58): players 5-8 get 6 / 7 / 8 / 9 (7 and 8 have no purple / orange frame yet).
+- HUD squeeze (seen again in these emulator screenshots): the per-element unsquish only ran in the layers58 path; the everyday views58 /
+  grid58 path (play-dual8) never called it. hud::KeepShape now runs there, measured against the quadrant the pages are laid out for
+  (half of Rect 1 each way; the slot's own rect is already the cell). Place numbers, coin / lap counter and item rings keep their shape.
+- pause58 (from the research branch, c744961, without hudcol58) ported: Plus / Minus on pads 5-8 pause the race and that pad runs the
+  pause menu. Players 5-8's assists: the menu's switches (51CD34) edit Player 1 while one of players 5-8 owns the menu (Player +0x208
+  smart steering, also Controller::setSmartSteer 7CE99C -> ctrl+0x394; +0x209 auto-accelerate; +0x20C motion), so pause.cpp swaps that
+  player's settings into Player 1 for the pause and back on resume; drive58 holds Accelerate for auto-accelerate. Smart steering and
+  motion steering for 5-8 are stored but not applied yet (their karts take input from drive58, not a controller). Not run in Eden yet.
+- dual8 bug found: when the game shows a "new parts" present on entering the parts screen (mn_Page_Present_Parts, after coin unlocks),
+  players 1-4's cursors start on the new part's column and players 5-8's flow, started from A's state, never accepts A (runs j, d).
+  Open: moving B's cursors to A's column (tried, run m, reproducible with save-backup-2026-12-12/old-60coins) does not help; B's body
+  reel stays empty, so B's reels after a present are the next thing to look at. Emulator save backups for tests:
+  mk8dx-work/emu/save-backup-2026-12-12 on the work drive (the race tests earn coins, whose unlock popups block the menu script).
+
 ## 2026-12-12 (emulator): podium8chars, round 2: models-loaded flag found; reloads still crash after a while
 
 - Racer record +0xD60 = the record's models finished loading (both records of a loaded racer have 1; a never-loaded one 0). With the

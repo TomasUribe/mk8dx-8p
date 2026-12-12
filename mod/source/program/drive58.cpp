@@ -5,6 +5,7 @@
 #include "config.hpp"
 #include "game.hpp"
 #include "npad.hpp"
+#include "pause.hpp"
 #include "sd_log.hpp"
 #include "share.hpp"
 #include "lib.hpp"
@@ -163,13 +164,22 @@ namespace mk8p::drive {
             At<f32>(input, InSteerY) = y;
             At<f32>(input, InStickX) = x;
         }
+        /* auto-accelerate from player 5 + slot's pause menu (pause58): Accelerate held unless braking */
+        if (m != nullptr && pause::AutoAccelerate(slot) && (bits & Brake) == 0)
+            bits |= Accelerate;
         s_ItemHeld[slot] = (bits & Item) != 0;
         /* The game never reads controllers 5-8's Plus / Minus: Plus shifts views58's frame pairs by one (run 15:
          * toggles the flicker off and on), Minus switches blank58 on and off. */
-        if (real && m != nullptr && (st.buttons & Plus) != 0 && (s_LastButtons[slot] & Plus) == 0)
-            share::TogglePhase(5 + slot);
-        if (real && m != nullptr && (st.buttons & Minus) != 0 && (s_LastButtons[slot] & Minus) == 0)
-            share::ToggleBlank(5 + slot);
+        /* pause58: Plus / Minus pause the race instead (the game's own pause button is either of them), for the player who pressed it. */
+        bool pausing = config::Get().pause58;
+        if (real && m != nullptr && (st.buttons & (Plus | Minus)) != 0 && (s_LastButtons[slot] & (Plus | Minus)) == 0 && pausing)
+            pause::Request(slot);
+        if (!pausing) {
+            if (real && m != nullptr && (st.buttons & Plus) != 0 && (s_LastButtons[slot] & Plus) == 0)
+                share::TogglePhase(5 + slot);
+            if (real && m != nullptr && (st.buttons & Minus) != 0 && (s_LastButtons[slot] & Minus) == 0)
+                share::ToggleBlank(5 + slot);
+        }
         s_LastButtons[slot] = m != nullptr ? st.buttons : 0;
         s_StickY[slot] = At<f32>(input, InSteerY);
         At<u32>(input, 0) = bits;

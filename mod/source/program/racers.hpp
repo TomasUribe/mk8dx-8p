@@ -11,4 +11,6 @@ namespace mk8p::racers {
      * the CPU slots of players 5-8 is a copy carrying players 1-4's character and kart parts.
      */
     const u8* ConfigForSetter(const u8* cfg, const char* setter);
+    /* Every race frame: the racer entries the results / rankings read (8ACE28, +0x21C character) get players 5-8's picks. */
+    void SyncEntries();
 }

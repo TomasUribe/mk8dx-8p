@@ -60,6 +60,12 @@ namespace mk8p::game {
     constexpr Site KartCalcAI           { "KartDirector::CalcAI",     0x13FA00, 0xD10103FF };
     /* true if kart->[0x38]->[8] == 2 (remote?) or kart->info(+0x8)->[0xD3] == 0 (not a CPU). */
     constexpr Site KartIsHumanOrRemote  { "Kart::isHumanOrRemote",    0x16DCA0, 0xF9401C08 };
+    /* Kart::setCpu(kart, flag) (vtable 11BA6D8 thunk 142140): returns if unit+0xD2 is set, else ends a Bullet Bill (176054),
+     * sets unit+0xD2 / +0xD3 (1730AC) and resets the kart's CPU driver (kart+0x18, 71570) so the AI drives it from where it is. */
+    /* Result / ranking row highlight (racer index -> frame of the row's RaceHilightChange animation): 0 = CPU, 1..4 = local player 1-4
+     * (86593C's player index + 1), 6..9 = team colours. Called from the race results (520600) and two ranking lists (505460, 50B008). */
+    constexpr Site RowHighlight         { "rowHighlight(racer)",      0x420DA0, 0xD10103FF };
+    constexpr Site KartSetCpu           { "Kart::setCpu",             0x16D9AC, 0xF81D0FF5 };
     constexpr ptrdiff_t DirectorKartCount = 0xC0;
     constexpr ptrdiff_t DirectorKarts     = 0xC8;
     constexpr ptrdiff_t KartInfo          = 0x08;
@@ -144,6 +150,20 @@ namespace mk8p::game {
      */
     constexpr Site RacerLoadPhase       { "RacerMgr::loadPhase",      0x882A1C, 0xD10283FF };
     constexpr ptrdiff_t RacerConfigs      = 0x4D1C;
+    /* Race infos (86F7BC current, 86F7D4 the one the UI reads: results 52CBC8, map icons 42027C): 12 racer records at +0x30, the
+     * RacerConfig layout below; the racer manager's configs (+0x4D1C) are filled from them. */
+    constexpr u32 RaceInfoCur             = 0x86F7BC;
+    constexpr u32 RaceInfoUi              = 0x86F7D4;
+    constexpr ptrdiff_t RaceInfoRacers    = 0x30;
+    /* Racer entries = the PlayerMgr's 16 Player objects (8ACE28 = GetPlayerMgr; u32 count +0x50, Player* +0x58), what the race results
+     * (53F9AC -> 5205CC) and rankings show; +0x208 smart steering, +0x209 auto-accelerate, +0x20C motion steering;
+     * +0x4C player index (-1: CPU), +0x1A0 name, +0x21C character, +0x220 variant, +0x228 team, +0x22C kart index. */
+    constexpr u32 RacerEntries            = 0x8ACE28;
+    constexpr ptrdiff_t EntryName         = 0x1A0;   /* UTF-16, the character's name for every racer */
+    constexpr s32 EntryNameLen            = 16;      /* u16s rewritten (32 bytes seen; the field may be longer) */
+    constexpr ptrdiff_t EntryCharacter    = 0x21C;
+    constexpr ptrdiff_t EntryVariant      = 0x220;
+    constexpr ptrdiff_t EntryKart         = 0x22C;
     /* kart index -> PlayerMgr player index (86E8E4: PlayerMgr+0x1CC[k]); player+0x230 = racer id. */
     constexpr uintptr_t KartToPlayer = 0x86E8E4;
     constexpr uintptr_t GetPlayerMgr = 0x8ACE28;
@@ -368,6 +388,21 @@ namespace mk8p::game {
      */
     constexpr Site AudioHumanReg        { "RaceAudio::registerHuman",  0xAC35C,  0xB9810688 };
     constexpr Site ItemOwnerInput       { "ItemOwner::calcInput",     0x3FC70,  0xD102C3FF };
+    /*
+     * Race page pause (pause58, Ghidra 2026-12-11). The Race page's event handler (5379B0, vtable 1287D18) calls
+     * requestPause(page, slot + 1) (53529C, thunk at 535298) when the Plus / Minus trigger part (page+0x2B8, event flags & 0x18) of
+     * local UI slot `slot` fires while the page state (+0x124) is 5 and the race info (page+0x2E8)->+0x38 is 6 (racing). It plays
+     * SE_RC_PAUSE_ON, hides the HUD panes (5358D0), stores slot + 1 at page+0x3F3 and switches the page to its pause link (page+0x1D0 ->
+     * Race_Pause 0x6F). The pause page's setup (53E0BC) reads page+0x3F3 - 1 and gives only that slot a cursor, so only that slot's
+     * controller runs the menu. The resume (535D3C) stores 0xF6 there (a negative cooldown: the byte must be 0 again before a new pause).
+     */
+    /* Controller::setSmartSteering(ctrl, on) (7CE99C: ctrl+0x394), what the pause menu's switch (51CD34) calls along with Player+0x208. */
+    constexpr Site CtrlSetSmartSteer    { "Controller::setSmartSteer", 0x7CE99C, 0x12000028 };
+    constexpr Site RacePause            { "RacePage::requestPause",   0x53529C, 0xD100C3FF };
+    constexpr ptrdiff_t RacePageState     = 0x124;
+    constexpr ptrdiff_t RacePageInfo      = 0x2E8;  /* the race info object: +0x38 = race state (6 racing, 7 finished) */
+    constexpr ptrdiff_t RaceInfoMode      = 0x38;
+    constexpr ptrdiff_t RacePauseOwner    = 0x3F3;
     constexpr ptrdiff_t ItemOwnerUse      = 0x38;   /* u8 item button held (CPU path) */
     constexpr ptrdiff_t ItemOwnerDir      = 0x3C;   /* f32 throw direction (CPU path) */
     constexpr ptrdiff_t ItemOwnerKart     = 0x40;
@@ -375,14 +410,14 @@ namespace mk8p::game {
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
-        GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote,
+        GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, RowHighlight,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewVis,
-        UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane,
+        UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetSmartSteer,
     };
 
     constexpr u32 InstNop = 0xD503201F;

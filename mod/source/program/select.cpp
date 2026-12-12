@@ -4,6 +4,7 @@
 
 #include "config.hpp"
 #include "game.hpp"
+#include "pause.hpp"
 #include "sd_log.hpp"
 #include "selscreen.hpp"
 #include "lib.hpp"
@@ -229,6 +230,11 @@ namespace mk8p::sel {
     void SetBContext(bool on) { s_BContext = on; }
 
     u32 PadId(u32 id) {
+        /* pause58: while a player 5-8's pause menu is up, the game's controller No1 is that player's controller. */
+        if (u32 paused = pause::PadFor(id); paused != id)
+            return paused;
+        if (!config::Get().sel58)
+            return id;   /* the controller hooks are installed for pause58 alone too: select remaps belong to sel58 */
         if (s_BContext) {
             static u32 reads = 0;
             if (++reads % 2000 == 1)

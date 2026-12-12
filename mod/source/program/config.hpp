@@ -50,6 +50,7 @@ namespace mk8p::config {
         bool occl58 = false;   /* layers58 experiment: clear bit 0 of the model view calc mask */
         bool xhide58 = false;
         bool podium8 = false;
+        bool autodrive58 = false;   /* testing: every kart drives itself after the countdown (races finish without input) */
         bool podium8chars = false;   /* podium8 (experimental): karts 5-8 reload with players 5-8's characters (hangs a few seconds later in Eden) */   /* layers58: players 5-8's character-screen podiums drawn by the extra 3D layers */
         bool wide58 = false;   /* layers58: models get 8 real view slots */
         bool cap58 = false;    /* layers58 experiment: cap the model view calc count at 4 */  /* layers58 experiment: extra layers placed but never made visible */
@@ -70,6 +71,7 @@ namespace mk8p::config {
         bool vmirror58 = false; /* ... or by a copy of player 1's pad */
         bool randpicks58 = false; /* players 5-8 get random characters and kart parts every race (config p5=..p8= fields win) */
         bool selprobe = false; /* probe: log every UI page opened / shown / hidden (names), to map the character / kart select flow */
+        bool pause58 = false;  /* players 5-8 can pause the race (Plus / Minus on their controller); that controller then runs the pause menu */
         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };
