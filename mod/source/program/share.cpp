@@ -991,6 +991,26 @@ namespace mk8p::share {
         }
     }
 
+    bool RaceOver(bool over) {
+        s32 extra = config::g_RequestedPlayers - 4;
+        if (!over || !config::Get().wait58 || !config::Get().drive58 || extra <= 0)
+            return over;
+        u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
+        u8* a = sc != nullptr ? At<u8*>(sc, 0x1B0) : nullptr;
+        u8* race = a != nullptr ? At<u8*>(a, 0x218) : nullptr;
+        if (race == nullptr)
+            return over;
+        /* the game's own time limit (9:59.999) still ends it */
+        u8* clock = At<u8*>(race, 0xE0);
+        if (clock == nullptr || clock[0x44] * 60000u + clock[0x45] * 1000u + At<u16>(clock, 0x46) >= 599999u)
+            return over;
+        u8** racers = At<u8**>(race, 0x68);
+        for (s32 k = 4; k < 4 + extra && k < 8 && racers != nullptr; k++)
+            if (racers[k] != nullptr && (racers[k][0x3C] & 4) == 0)
+                return false;   /* player k+1 is still racing */
+        return over;
+    }
+
     void BeforeRaceFrame(bool newRace) {
         racers::SyncEntries();
         if (config::Get().padcpu58 && !config::Get().vpad58 && !config::Get().vmirror58)
@@ -1000,7 +1020,11 @@ namespace mk8p::share {
             u8* st = pause::RaceState();
             if (st != nullptr && st != s_Last && *reinterpret_cast<s32*>(st) == 6) {
                 s_Last = st;
-                LOG("stateprobe: race state at %p = %d", st, *reinterpret_cast<s32*>(st));
+                u8* obj = st - 0x38;
+                uintptr_t vt = *reinterpret_cast<uintptr_t*>(obj);
+                LOG("stateprobe: race state at %p = %d; object vtable main+%lx, +0x88 main+%lx, +0xC8 main+%lx, +0xF8 main+%lx", st,
+                    *reinterpret_cast<s32*>(st), vt - Base(), reinterpret_cast<uintptr_t*>(vt)[0x88 / 8] - Base(),
+                    reinterpret_cast<uintptr_t*>(vt)[0xC8 / 8] - Base(), reinterpret_cast<uintptr_t*>(vt)[0xF8 / 8] - Base());
             }
         }
         const auto& f = config::Get();

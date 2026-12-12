@@ -74,7 +74,7 @@ namespace mk8p::config {
         bool hudcol58 = false; /* hud58: players 5 and 6 get the red / blue team colours on their item box, lap and coin parts (Switch 2: red, blue) */
         bool autodrive14 = false; /* testing: autodrive58 for players 1-4 only (do players 5-8 get cut off when 1-4 finish?) */
         bool stateprobe = false; /* probe: log the race state word's address once a race runs */
-        bool wait58 = false;   /* experiment: the race waits for players 5-8 to finish (their racer entries typed as players) */
+        bool wait58 = false;   /* the race also waits for players 5-8 to finish (they used to be cut off when players 1-4 were done) */
         bool padcpu58 = false; /* a player 5-8 whose controller is gone for 3 s gets the CPU to drive their kart until it is back */
         bool rumble58 = false; /* players 5-8's controllers rumble (hits, spins, boosts) like players 1-4's */
         bool assist58 = false; /* testing: players 5-8 start with smart steering and auto-accelerate on */

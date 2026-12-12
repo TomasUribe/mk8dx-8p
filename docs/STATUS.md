@@ -6,8 +6,13 @@
   players 5-8 are placed 9-12 without racing. So slower players 5-8 are cut off today. Not the cause: the Player entries' racer
   type (+0x44 = 0 for 5-8, `wait58`, no change). The race state (race page +0x2E8 -> +0x38, 6 racing, 7 finished) is a small state
   machine (86C208: the current state +0x38 takes the pending one +0x3C); a GDB write watchpoint caught the write at 86C298 (x8 = 7).
-  Next: watch +0x3C for who requests 7 (tools/gdbwatch.py: Eden's stub takes 4-byte watches only; the race state's address comes from
-  `stateprobe` once the race runs).
+  A second watchpoint on the pending state (+0x3C) caught the request at 39C078 (39BEFC, the sequence's update): in state 6 it asks
+  the object's vtable +0xC8 (the live vtable starts at 1260858, one slot before the symbol + 0x10: 86D17C). **86D17C = "race over?"**:
+  past 9:59.999 yes; else every racer whose race-info type (+0x44) is 0 or 2 must have its finished bit (racer state
+  (7E7434(4)+0x1B0 -> +0x218 -> +0x68)[i] +0x3C bit 2); players 5-8's racers are type 1, so they never counted. **Fixed (`wait58`)**:
+  a hook also requires racers 4-7's finished bits (within the time limit). Emulator, players 5-8 idle on the grid: the race no longer
+  ends after players 1-4 and the CPUs are done (it used to go to the results); with everyone driving it still ends and shows the
+  results. On in both play configs.
 - `rumble58`: the game's human input fill (179990) computes a rumble level per frame from the unit flags (+0x1CC: hit / spin 0x18,
   boost 0x800080) and hands it to the controller (7C8904); karts 4-7 skip that fill, so drive58 computes the same level and sends it
   to pads No5-8 (nn::hid GetVibrationDeviceHandles / SendVibrationValue; a watchdog on the UI scene update stops the motors when the

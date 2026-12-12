@@ -36,3 +36,5 @@ applet8
 hudcol58
 # players 5-8's controllers rumble on hits, spins and boosts (emulator: no side effects; the feel is untested on a console)
 rumble58
+# the race waits for players 5-8 to finish too (they were cut off once players 1-4 were done); emulator-proven
+wait58

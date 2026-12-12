@@ -460,6 +460,10 @@ namespace {
 
     /* ---- players 5-8: route their karts to mod-owned controllers ---- */
 
+    HOOK_DEFINE_TRAMPOLINE(RaceOverHook) {
+        static bool Callback(u8* seq) { return share::RaceOver(Orig(seq)); }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(RowHighlight) {
         static u32 Callback(s32 racer) { return hud::RowHighlight(racer, Orig(racer)); }
     };
@@ -1582,6 +1586,8 @@ namespace {
             HumanFill::InstallAtOffset(game::HumanFill.offset);
         if (f.drive58 && f.hud58)
             RowHighlight::InstallAtOffset(game::RowHighlight.offset);
+        if (f.drive58 && f.wait58)
+            RaceOverHook::InstallAtOffset(game::RaceOver.offset);
         if (f.view5 || f.viewprobe || f.hudalt || f.target58)
             ViewFill::InstallAtOffset(game::ViewFill.offset);
         bool views58 = f.views58 || f.bind58;

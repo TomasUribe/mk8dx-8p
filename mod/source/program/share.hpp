@@ -63,4 +63,6 @@ namespace mk8p::share {
     u32 LastRectHalf();
     /* frametrace: slot 0's 3D layer (nullptr outside the shared layout). */
     u8* TraceLayer();
+    /* wait58: the game's "race over?" answer (86D17C) also waits for players 5-8 to finish (within the game's time limit). */
+    bool RaceOver(bool over);
 }

@@ -67,6 +67,12 @@ namespace mk8p::game {
     constexpr Site RowHighlight         { "rowHighlight(racer)",      0x420DA0, 0xD10103FF };
     /* DriverUnit::setCpu(unit, on) (1730AC): +0xD2 = +0xD3 = on; off restores +0xE7 from +0xE8. */
     constexpr Site DriverUnitSetCpu     { "DriverUnit::setCpu",       0x1730AC, 0x12000028 };
+    /*
+     * Race over? (86D17C, vtable +0xC8 of the race's sequence object, asked every frame while racing): past 9:59.999 always; else every
+     * racer whose race-info type (+0x44) is 0 or 2 must have finished (racer state (7E7434(4)+0x1B0 -> +0x218 -> +0x68)[i] +0x3C bit 2).
+     * Players 5-8's racers are type 1, so the race used to end without them (emulator, autodrive14).
+     */
+    constexpr Site RaceOver             { "RaceSequence::isOver",     0x86D17C, 0xF81E0FF3 };
     constexpr Site KartSetCpu           { "Kart::setCpu",             0x16D9AC, 0xF81D0FF5 };
     constexpr ptrdiff_t DirectorKartCount = 0xC0;
     constexpr ptrdiff_t DirectorKarts     = 0xC8;
@@ -424,7 +430,7 @@ namespace mk8p::game {
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
-        GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, DriverUnitSetCpu, RowHighlight,
+        GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, DriverUnitSetCpu, RaceOver, RowHighlight,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
