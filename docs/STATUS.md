@@ -1,5 +1,13 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): wide mode (layers58 + wide58) survives a whole 8-player Grand Prix
+
+- configs/emu-wide-autodrive.txt (autodrive58 + layers58 + wide58 + podium8), MODE=gp: all 4 Mushroom Cup races with 8 real 3D views
+  (each cell its own camera every frame; Eden runs at ~27 fps against ~45 with time sharing), every cell's HUD in shape, results,
+  standings, ceremony and trophy page; no hang or crash in ~35 min. Player 6 won the cup in that run and was listed first in blue.
+- New configs/play-dual8-wide.txt = play-dual8 + layers58 wide58 podium8, for a console test: the open question is memory (8 model view
+  slots per model, see 2026-12-11 wide58). Players 6 / 8's item rings keep players 2 / 4's colours (cyan / green).
+
 ## 2026-12-12 (emulator): podium8chars, round 3: holder size factor and load-done signal are not the cause
 
 - 891984 takes a float first (s0): the menu's own call (884BD8) passes 1.5, a size factor for the records' heaps; the stage-heap patch
