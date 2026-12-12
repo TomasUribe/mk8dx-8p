@@ -72,16 +72,23 @@ while not os.path.exists(trigger):
     time.sleep(1)
 r.s.sendall(b"\x03")
 print("interrupted:", r.recv()[:60], flush=True)
+cur = r.cmd("qC")
+print("current thread:", cur, flush=True)
 threads = []
 reply = r.cmd("qfThreadInfo")
 while reply.startswith("m"):
     threads += reply[1:].split(",")
     reply = r.cmd("qsThreadInfo")
 print("threads:", len(threads), flush=True)
+if not threads and cur.startswith("QC"):
+    threads = [cur[2:]]
 for t in threads or [None]:
     if t is not None:
         r.cmd("Hg" + t)
     regs = r.cmd("g")
+    if regs.startswith("E") or len(regs) < 34 * 16:
+        print("  no 'g' registers:", regs[:20], flush=True)
+        continue
     raw = bytes.fromhex(regs[:34 * 16])
     x = struct.unpack("<33Q", raw[:33 * 8])   # x0..x30, sp, pc
     pc, lr, fp, sp = x[32], x[30], x[29], x[31]

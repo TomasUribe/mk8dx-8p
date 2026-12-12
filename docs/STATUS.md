@@ -1,5 +1,19 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): podium8chars, round 2: models-loaded flag found; reloads still crash after a while
+
+- Racer record +0xD60 = the record's models finished loading (both records of a loaded racer have 1; a never-loaded one 0). With the
+  stage-heap patch, waiting for it before 16F08C: karts 5-7 reload with players 6-8's picks (seen: Mario -> Luigi -> Peach), but
+  Eden still stops after some reloads, and kart 4's first reload always crashes (kart animation calc ED7C0 / F37AC, vtable +0x78 of a
+  missing animation object; per-object trace: the update runs on the new kart objects with sane values right after the reload, so the
+  crash comes later). Things tried that did not fix it: racers 8-11 instead of 4-7, kart index +0x40 set to 8-11, skipping the old
+  set's teardown (16DDC8, 13D58C), giving bone-slot-255 objects a safe slot during ED7C0, a boot-time load of racers 4-7 (no stage heap
+  at boot and the default heap has no room). Karts 4-7 being built at boot from players 1-4's records (their models later replaced by
+  those players' loads) remains the main suspect.
+- docs/wip/podium8chars-loadedflag.patch: the code of this round (on top of the stage-heap patch). tools/gdbdump.py needs care: with
+  the stub on, boot is slow enough that `emu/eden.sh menu` misses the title, and Eden rewrites qt-config on exit (restore the stub
+  setting only after Eden has stopped).
+
 ## 2026-12-12 (emulator): podium8chars with the stage heap: racers 5-8 load, the reloaded karts crash (null animation)
 
 - The menu stage's 100 MB "HeapResident" heap (398898()+0x270 -> +0x50, 425C70) had 0xAD0600 free on the character screen. Giving
