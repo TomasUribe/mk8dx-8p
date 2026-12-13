@@ -1,5 +1,28 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): podium8chars round 8: the 7-round "freeze" found (a double load overflowing a kart heap); null accesses fixed
+
+- Root cause of rounds 1-7: with `own8`, the mod's load-step filter wrapper accepted racers 4-7 in every step (players 1-4 go through
+  the director's filter 13E2AC: kart state 4 only). Each kart 4-7 was loaded and swapped twice in a row, the second reload building
+  into the set heap the first one was still filling. Its 1.5 MB set heap (podium58 halves the game's 3 MB) overflowed: operator new
+  (5FA960) returned null for the Piranha Plant's effect user (13461C, 0x278 B), and setting up a null xlink2 user (8CAB08) corrupted the
+  effect system -> jump to 0 in 780574 (0 fps). Found with tools/gdbcrash.py (new: waits for the stub's exception stop, dumps registers
+  and memory) and a probe on 8CAB08 (last call: user 0x0) and on operator new (current heap 1.5 MB, free 0x240).
+- Fixed in docs/wip/podium8chars-round8.patch: own8 uses the director's filter; a pick change of players 5-8 sets the kart to state 4
+  ("waiting for its record", as the menu's 3DEF38 does for 1-4) and asks for the step only with karts 4-7 idle (state 3); racer k's
+  own record only once loaded (+0xD60, character >= 0), player k-4's info before (the first build from the empty record showed the
+  menu's gold-coin placeholder). Result: each kart 4-7 now loads once per change, no overflow, the screen keeps 45-47 fps after the
+  first reloads and the name plates follow players 5-8's picks.
+- Still open: the second pick change crashes in the kart's menu animation update (F37AC / E0284 under E0024: an animation index kept
+  on the kart's persistent animation objects (+0x898, +0x860) runs past the new model's table at model +0x38); skipping ED7C0 / EDFC8
+  for those objects is not enough. Players 6-8's podiums still show the gold coin, player 5's borrows player 1's character.
+- Heaps (measured): the menu kart director's heap (13DA54, ~25 MB) comes from a 210 MB game heap with ~120 MB free at that point, but
+  the 100 MB stage heap is taken from it later, so the director can't simply grow by 24 MB (the stage heap then failed). With the
+  double load gone, players 1-4's (and 5-8's) reloads fit in the halved 1.5 MB sets (a set uses ~1.25 MB).
+- Everyday build fixes: Kart::setViewMask (16F060) is skipped for a null kart (the menu UI asked for player -1's kart and wrote to address
+  0x362: a console crash); pause::RaceState / RacingNow reject a bogus race info pointer (1 on the character screen; the stateprobe log
+  read address 0x39). Emulator, play config through a race: 0 unmapped accesses, 0 exceptions (was 8484).
+
 ## 2026-12-12 (emulator): results rows of players 7 / 8 are purple / orange
 
 - The results board's row bar is the window pane W_BG_00 (vtable 12BF8E8) of each row (RankingRow::set 5205CC: row, &character,

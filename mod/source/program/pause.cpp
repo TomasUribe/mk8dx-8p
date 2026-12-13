@@ -43,7 +43,7 @@ namespace mk8p::pause {
 
         bool RacingNow(u8* race) {
             u8* info = At<u8*>(race, game::RacePageInfo);
-            return At<s32>(race, game::RacePageState) == 5 && info != nullptr && At<s32>(info, game::RaceInfoMode) == 6;
+            return At<s32>(race, game::RacePageState) == 5 && reinterpret_cast<uintptr_t>(info) >= 0x10000 && At<s32>(info, game::RaceInfoMode) == 6;
         }
 
         /*
@@ -140,7 +140,9 @@ namespace mk8p::pause {
     u8* RaceState() {
         u8* race = RacePage();
         u8* info = race != nullptr ? At<u8*>(race, game::RacePageInfo) : nullptr;
-        return info != nullptr ? info + game::RaceInfoMode : nullptr;
+        /* outside a race the page's info slot can hold a small number (1 on the character screen: the stateprobe log then read
+         * address 0x39, emulator log "Unmapped Read8 @0x39..0x3C") */
+        return reinterpret_cast<uintptr_t>(info) >= 0x10000 ? info + game::RaceInfoMode : nullptr;
     }
 
     static void Defaults() {   /* assist58 (testing): players 5-8 start with smart steering and auto-accelerate on */

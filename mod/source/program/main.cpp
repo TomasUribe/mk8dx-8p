@@ -1299,6 +1299,17 @@ namespace {
         }
     };
 
+    /* Kart::setViewMask (16F060: kart, mask): the menu UI (148540 / 148B20 / 149918) asks the director for its player's kart; a menu
+     * controller of player -1 (podium58's karts 5-8) gets none and the call wrote to address 0x362 (emulator log: Unmapped Write8 @0x362;
+     * a console would crash) */
+    HOOK_DEFINE_TRAMPOLINE(KartViewMaskHook) {
+        static void Callback(u8* kart, u8 mask) {
+            if (kart == nullptr)
+                return;
+            Orig(kart, mask);
+        }
+    };
+
     /* podium58: the menu's kart director (podium karts) is built from the racer count (86F7BC()->+0x180) */
     HOOK_DEFINE_TRAMPOLINE(DirectorInitHook) {
         static void Callback(u8* dir) {
@@ -1660,6 +1671,7 @@ namespace {
             HeapCreateHook::InstallAtOffset(game::HeapCreate.offset);
             KartPlayerInfoHook::InstallAtOffset(game::KartPlayerInfo.offset);
             KartUiNotifyHook::InstallAtOffset(game::KartUiNotify.offset);
+            KartViewMaskHook::InstallAtOffset(game::KartViewMask.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
             BPageTick::InstallAtOffset(game::PageTick.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
