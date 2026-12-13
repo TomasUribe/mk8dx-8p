@@ -349,6 +349,7 @@ namespace mk8p::game {
     constexpr Site GameNew              { "operator new",             0x5FA960, 0xF81E0FF3 };
     constexpr Site GetViewConfig        { "viewConfig()",             0x8ACE60, 0xA9BF7BFD };
     constexpr u32 RaceViewPageId          = 0x65;
+    constexpr ptrdiff_t RaceViewRootPane  = 0x3D0;   /* RaceView page: its layout's RootPane (pane dump of pages 101-104, stateprobe) */
     constexpr u32 RacePageId              = 0x69;   /* 0x75 in mode 4 (406870) */
     constexpr u32 RacePageIdAlt           = 0x75;
     /*

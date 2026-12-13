@@ -39,6 +39,9 @@ applet8
 layers58
 wide58
 podium8
+# 5 / 7 players: Switch 2's spare cell (bottom row from the left, the empty bottom-right cell follows the leader with a chase camera;
+# needs the wide mode above, every kart's camera is built active for it); emulator-proven 2026-12-13
+spare58
 # players 5 / 6: red / blue item box, coin and lap counter (the game's team colours = Switch 2's players 5 / 6); emulator-proven
 hudcol58
 # players 5-8's controllers rumble on hits, spins and boosts (emulator: no side effects; the feel is untested on a console)

@@ -73,7 +73,8 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `noclip58` | shared quarters ignore course clip areas (no track pieces hidden for players 5-8) |
 | `hudalt` | `target58` + a shared quarter's HUD alternates between its two players' halves |
 | `blank58` | `views58 slow58`: shared views drawn only on the second frame of each pair, so the pairing can't come out a frame off (Minus on controller 5 switches it; Plus shifts the pairs) |
-| `grid58` | the Switch 2 layouts: two rows of equal cells, 3 columns for 5–6 players and 4 for 7–8, players left to right, top row first (instead of split quarters) |
+| `grid58` | the Switch 2 layouts: two rows of equal cells, 3 columns for 5–6 players and 4 for 7–8, players left to right, top row first (instead of split quarters); HUD sides as on Switch 2 (coins / lap bottom left; 3 columns: place bottom right; 4 columns: item box and place on the screen's outer side) |
+| `spare58` | with wide mode (`layers58`), 5 / 7 players: the bottom row starts at the left and the spare bottom-right cell shows a chase camera on the leader, as on Switch 2 (otherwise the bottom row is centred with black sides) |
 | `vpad58` | players 5–8 without a controller are driven by a virtual autopilot pad (accelerates, weaves, pulses the item button): test 5–8 players with the controllers at hand |
 | `vmirror58` | ... or by a copy of player 1's pad |
 | `randpicks58` | players 5–8 get random characters (distinct, no Mii) and kart parts every race; `p5=`..`p8=` fields win |
@@ -181,8 +182,9 @@ project isn't affiliated with or endorsed by Nintendo.
 
 ## Limits
 
-- Players 5-8's HUD colours repeat players 1-4's; the Switch 2 uses pink, blue, purple and orange.
-- Characters and karts of players 5-8 come from the config (`p5=...`) or are random (`randpicks58`); there is no in-game selection yet.
+- The Switch 1 controller screen is the system applet (4 slots), not Switch 2's 8-slot screen.
+- Players 5-8's characters' voices are not loaded on the character screen (no memory for them there).
+- Most of the 5-8 player features are emulator-proven only (see docs/STATUS.md); the console run is still to come.
 
 ## Testing 5-8 players with the controllers at hand
 

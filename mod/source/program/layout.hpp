@@ -12,15 +12,16 @@ namespace mk8p::layout {
     /*
      * Player `player` (0-based) cell: row-major, top row first, inside `full`. A bottom row with fewer
      * players than columns (5 and 7 players) is centred, so the black space is split evenly left and right
-     * (half a cell on each side) instead of sitting in one corner.
+     * (half a cell on each side) instead of sitting in one corner. With `spare` it starts at the left as on
+     * Switch 2 and cell `players` is the spare bottom-right one (its leader camera).
      */
-    inline void GridCell(const float (&full)[4], int players, int player, float (&out)[4]) {
+    inline void GridCell(const float (&full)[4], int players, int player, float (&out)[4], bool spare = false) {
         int cols = GridColumns(players);
         float w = full[2] - full[0], h = full[3] - full[1];
         float cw = w / static_cast<float>(cols);
         int row = player / cols;
         float indent = 0.0f;
-        if (row == 1 && players < 2 * cols)
+        if (row == 1 && players < 2 * cols && !spare)
             indent = cw * 0.5f * static_cast<float>(2 * cols - players);
         out[0] = full[0] + indent + cw * static_cast<float>(player % cols);
         out[1] = full[1] + (row == 0 ? h * 0.5f : 0.0f);

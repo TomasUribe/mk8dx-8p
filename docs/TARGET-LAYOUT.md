@@ -44,7 +44,25 @@ vertically, the 4P HUD reused per half (outer-side placement per column).
 - The minimap stays at the screen centre in every layout.
 - Players 5–8 have their own colours (item box ring, position numbers).
 
-## Our deviation for 5 and 7 players (0.9.9)
+## Results and post-race (8 players; xyrQfoJ_hqw, 4:22-4:30, checked 2026-12-13 in the in-app browser)
+
+- The results board (12 rows) is drawn over the centre of the 4 x 2 grid; the cells keep showing every player's view around
+  it (their karts drive on after the finish). Player rows are filled with the player colours, players 5-8 red / blue / purple /
+  orange; CPU rows dark.
+- The post-race menu (Next Race / View Highlight Reel / Quit, X = the star count) is the stock one, centred over the grid.
+- No pause menu appears in either video, so how Switch 2 shows players 5-8's assist panels is still unknown.
+
+## HUD sides, checked frame by frame (2026-12-13)
+
+- 8 players (xyrQfoJ_hqw 2:30): item box top left in columns 1-2, top right in 3-4; place bottom left in columns 1-2, bottom right
+  in 3-4; coins and lap bottom left in every cell; minimap at the screen centre.
+- 5 players (1YMfV90srJQ 0:25): item box top left, place bottom right, coins and lap bottom left in every cell; the spare
+  bottom-right cell is a chase camera on a kart (no HUD).
+
+## Our deviation for 5 and 7 players (0.9.9; `spare58` removes it in wide mode, 2026-12-13)
+
+With `spare58` and wide mode (`layers58`) the mod does what Switch 2 does: the bottom row starts at the left and the spare cell
+shows the race leader's kart camera (every kart's camera is built active for this). Without them:
 
 Switch 2 shows a leader camera in the spare cell. We can't afford a fifth
 view (all four render slots are in use), so the spare space is black and the

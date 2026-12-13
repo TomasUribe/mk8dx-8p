@@ -240,6 +240,8 @@ namespace mk8p::pause {
             if (config::Get().stateprobe && !s_Dumped) {
                 s_Dumped = true;
                 selscreen::DumpPageTree(111);
+                for (u32 v = 0; v < 4; v++)
+                    selscreen::DumpPageTree(game::RaceViewPageId + v);
             }
             s_Paused = true;
             for (s32& t : s_Show)

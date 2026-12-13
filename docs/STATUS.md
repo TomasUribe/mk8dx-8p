@@ -1,5 +1,32 @@
 # Status log (newest first)
 
+## 2026-12-13 (emulator): compared with Switch 2 footage again: spare cell, HUD sides, 5-7 player selection fix
+
+Reference frames taken from the two videos TARGET-LAYOUT.md cites (opened in the in-app browser, video pinned over the page, seeked
+frame by frame). Differences found and what changed:
+- **5 / 7 players' spare cell** (`spare58`, in play-dual8.txt / play-dual8-wide.txt): Switch 2 starts the bottom row at the left and
+  shows a chase camera on a kart in the empty bottom-right cell; we centred the row with black sides (0.9.9, when there was no render
+  path for it). Wide mode has a free extra layer (index Extra()): it is placed in the last cell (layout::GridCell `spare`), with a copy
+  of the leader's kart camera (racer list 7E7434(4)+0x1B0 -> +0x218, [kart] +0x40 = rank, 0 = first). CPU karts' cameras are built
+  inactive (117DE8 with the unit's CPU flag), so views.cpp builds every kart's camera as a player camera when spare58 applies (the
+  cam58 trick, now for karts 4-11). The dividers stay as for 6 / 8 players. Emulator: 5 and 7 players, the cell follows the leader
+  (kart 0 -> 11 -> 10 in the log), 0 crashes, 0 unmapped accesses.
+- **HUD sides** (grid58, hud::GridSides): our cells use the game's quadrant HUDs, whose item box, place and coins all sit on the
+  quadrant's outer side (players 1 / 3 left, 2 / 4 right; 5-8 copy 1-4). Switch 2: coins / lap bottom left everywhere; 3 columns:
+  item box left, place right; 4 columns: item box and place on the screen's outer side. Each RaceView page holds them in position panes
+  (N_ItemBoxPos_00 x -218 / 218, N_RankPos_00 -235 / 235, N_LapCoinPos_00 -201 / 223; pane dump of pages 101-104), set per frame
+  by the cell's column. The pages' roots come from the view objects (players 1-4: the race page's list; 5-8: hud58's own; page +0x3D0
+  held the root for players 1 / 3 / 4 but not 2, and the list didn't reach player 8). Emulator: 6, 7 and 8 players match the frames.
+- **Bug fixed: a 5-7 player selection with podium8chars never finished**: the podium code asked for a podium load for each of B's
+  slots with a pick, unused ones included (B's absent players still hold a default pick); the game's load step only loads players in
+  the game, so karts of absent players waited for a record forever (state 4) and the select flow waited for them. Requests now only
+  for players in the game. Emulator: 5 players reach the race again (they didn't since podium8chars).
+- Matches already (checked): 4 x 2 / 3 x 2 grids, player order, colours (HUD, results rows, select banners), minimap at the centre,
+  results board over the running views, 8-panel character / parts screens.
+- Not matchable: the 8-slot controller screen (Switch 1 uses the system applet). Unknown: Switch 2's pause menu with 5-8 players.
+- Eden: `configs/emu-spare.txt` (everyday + autodrive58 + selprobe + spare58); `podium58: menu karts` state line with selprobe; the
+  stateprobe pause dump also lists pages 101-104.
+
 ## 2026-12-13 (emulator): players 5-8's assists show in the pause menu
 
 - The pause page (53C9EC) builds four switch objects per player panel L_SwitchBtns_0<slot> (51C088: +0xC8 slot, +0xCC kind 0 smart

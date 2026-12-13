@@ -670,6 +670,61 @@ namespace mk8p::hud {
         Unsquish(RootPane(s_RealObj[v]), f / nx, f / ny);
     }
 
+    void GridSides(s32 cols, s32 players, bool spare) {
+        /*
+         * Switch 2's HUD sides (TARGET-LAYOUT.md, 8-player footage xyrQfoJ_hqw / 5-player 1YMfV90srJQ): coins and lap bottom left in every
+         * cell; 3 columns: item box top left, place bottom right; 4 columns: item box and place on the screen's outer side (left in columns
+         * 1-2, right in 3-4). The game's quadrant HUDs put all three on the quadrant's outer side (players 1 / 3 left, 2 / 4 right), so
+         * players 2, 3, 6, 7 (4 columns) and the right column's coins had them the other way. Each RaceView page holds them in position
+         * panes (N_ItemBoxPos_00 x -218 / 218, N_RankPos_00 -235 / 235, N_LapCoinPos_00 -201 / 223 in the left / right quadrant pages).
+         */
+        u8* mgr = Manager();
+        if (mgr == nullptr || cols < 3)
+            return;
+        f32 cw = 1.0f / static_cast<f32>(cols);
+        f32 indent = (!spare && players < 2 * cols) ? cw * 0.5f * static_cast<f32>(2 * cols - players) : 0.0f;
+        /* every player's view object (players 1-4's and hud58's for 5-8, kart = player - 1) has its page's layout root */
+        u8* race = PageById(mgr, game::RacePageId);
+        if (race == nullptr)
+            race = PageById(mgr, game::RacePageIdAlt);
+        if (race == nullptr)
+            return;
+        s32 n = At<s32>(race, game::RacePageViews);
+        u8** objs = At<u8**>(race, game::RacePageViews + 8);
+        for (s32 o = 0; o < 4 + MaxViews; o++) {
+            /* players 1-4 from the race page's list, 5-8 hud58's own objects (the list didn't hold player 8's: emulator, 8 players) */
+            u8* obj = o < 4 ? (o < n && objs != nullptr ? objs[o] : nullptr) : s_ViewObj[o - 4];
+            s32 p = obj != nullptr ? At<s32>(obj, game::ViewObjKart) : -1;
+            if (o < 4 && p >= 4)
+                continue;
+            u8* root = RootPane(obj);
+            if (p < 0 || p >= players || p >= 8 || root == nullptr)
+                continue;
+            s32 row = p / cols, i = p % cols;
+            f32 centre = (row == 1 ? indent : 0.0f) + (static_cast<f32>(i) + 0.5f) * cw;
+            bool right = centre > 0.5f;
+            struct { const char* name; f32 x; } set[3] = {
+                { "N_ItemBoxPos_00", (cols == 4 && right) ? 218.0f : -218.0f },
+                { "N_RankPos_00", (cols == 3 || right) ? 235.0f : -235.0f },
+                { "N_LapCoinPos_00", -201.0f },
+            };
+            static u32 s_Logs = 0;
+            if (s_Logs++ < 8)
+                LOG("grid58: player %d's HUD (view object %p) root %p (%s): item %p rank %p coins %p", p + 1, obj, root, right ? "right" : "left",
+                    FindIn(root, set[0].name, 0), FindIn(root, set[1].name, 0), FindIn(root, set[2].name, 0));
+            for (auto& e : set) {
+                u8* pane = FindIn(root, e.name, 0);
+                if (pane == nullptr)
+                    continue;
+                f32* t = reinterpret_cast<f32*>(pane + game::PaneTranslate);
+                if (t[0] != e.x) {
+                    t[0] = e.x;
+                    pane[game::PaneFlags] |= game::PaneMtxDirty;
+                }
+            }
+        }
+    }
+
     void GridDividers(s32 cols, s32 players) {
         static u8* s_Page = nullptr;
         static u8* s_Pane[2] = {};
@@ -698,9 +753,9 @@ namespace mk8p::hud {
             LOG("grid58: dividers P_Partition_y %p, P_Partition_x %p, %d players: %s", py, px, players,
                 (players == 5 || players == 7) ? "both become black fillers beside the centred bottom row" : "vertical one hidden");
         }
-        if (players != 5 && players != 7) {
+        if ((players != 5 && players != 7) || share::SpareCell()) {
             py[game::PaneFlags] &= ~1;   /* 6 players: the vertical divider would cut through the middle column */
-            return;
+            return;   /* spare58: every cell is drawn (the spare one by the leader camera), nothing to black out */
         }
         /*
          * 5 / 7 players: the bottom row is centred, leaving half a cell empty on each side, where the screen keeps whatever

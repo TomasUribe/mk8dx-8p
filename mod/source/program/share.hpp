@@ -15,6 +15,8 @@ namespace mk8p::share {
     /* layers58: after the render layer manager made its layers (3CA44C): four more 3D layers for players 5-8. */
     void CreateExtraLayers(u8* re);
     bool LayersMode();
+    /* spare58: 5 / 7 players in wide mode get Switch 2's spare cell (bottom right, the leader's camera); the bottom row isn't centred */
+    bool SpareCell();
     /* layers58: one of the four extra 3D layers. */
     bool IsExtraLayer(u8* layer);
     void InstallPodiumHooks();   /* podium8: the menu presenter's per-player calls drop players 5-8 */

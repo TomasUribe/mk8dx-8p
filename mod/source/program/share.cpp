@@ -162,7 +162,7 @@ namespace mk8p::share {
 
         void Cell(u8* re, s32 player, f32 (&out)[4]) {
             const f32 (&full)[4] = *reinterpret_cast<const f32 (*)[4]>(Rect(re, 1));
-            layout::GridCell(full, 4 + Extra(), player, out);
+            layout::GridCell(full, 4 + Extra(), player, out, SpareCell());
         }
 
         /* Where slot v draws: its quadrant's left / right half, or with grid58 player v+1's / v+5's cell. */
@@ -297,6 +297,32 @@ namespace mk8p::share {
         return f.layers58 && s_XReady && (!f.widebattle58 || sel::SelectUp() || IsBattle());
     }
 
+    /*
+     * spare58: Switch 2 fills the bottom-right cell of the 5 / 7 player grids with a chase camera on the race leader (TARGET-LAYOUT.md;
+     * Nathan DeBoer's 5-player footage) and starts the bottom row at the left. Wide mode has a free extra layer for it: extra layer
+     * Extra() (players 5-8 use 0 .. Extra() - 1), with the leader's kart camera (views.cpp builds every kart's camera active for this).
+     */
+    bool SpareCell() {
+        s32 e = Extra();
+        return config::Get().spare58 && config::Get().grid58 && (e == 1 || e == 3) && LayersMode();
+    }
+
+    /* The kart in first place (racer list +0x40 = rank, 0-based; the list is indexed by kart), or -1. */
+    static s32 LeaderKart() {
+        u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
+        u8* a = sc != nullptr ? At<u8*>(sc, 0x1B0) : nullptr;
+        u8* list = a != nullptr ? At<u8*>(a, 0x218) : nullptr;
+        if (list == nullptr)
+            return -1;
+        u32 n = At<u32>(list, 0x60);
+        for (u32 k = 0; k < n && k < 12; k++) {
+            u8* r = At<u8**>(list, 0x68)[k];
+            if (r != nullptr && At<s16>(r, 0x40) == 0)
+                return static_cast<s32>(k);
+        }
+        return -1;
+    }
+
     /* Per frame, after the camera manager's update: extra layer v's camera follows kart v+4 (what C9568 does for a view, into our copy). */
     static void UpdateExtraCameras(u8* mgr) {
         for (s32 v = 0; v < Extra(); v++) {
@@ -323,6 +349,40 @@ namespace mk8p::share {
                     static_cast<s32>(At<f32>(x, 0x38)), static_cast<s32>(At<f32>(x, 0x3C)), static_cast<s32>(At<f32>(x, 0x40)),
                     static_cast<s32>(At<f32>(x, 0x44)), static_cast<s32>(At<f32>(x, 0x48)), static_cast<s32>(At<f32>(x, 0x4C)));
         }
+    }
+
+    /* spare58: the spare layer's camera follows the leader's kart camera (the last leader's while the leader has no active camera). */
+    static s32 s_SpareKart = -1;
+
+    static void UpdateSpareCamera(u8* mgr) {
+        if (!s_RaceLive || !SpareCell())
+            return;   /* races only: on the character screen the extra layers draw players 5-8's podiums */
+        s32 v = Extra();
+        s32 lead = LeaderKart();
+        bool active = false;
+        u8* cam = lead >= 0 ? KartCamera(mgr, lead, active) : nullptr;
+        if (cam == nullptr || !active || At<s32>(cam, 8) != 1) {
+            if (s_SpareKart >= 0)
+                cam = KartCamera(mgr, s_SpareKart, active);
+            if (cam == nullptr || !active || At<s32>(cam, 8) != 1)
+                cam = nullptr;
+        } else if (lead != s_SpareKart) {
+            LOG("spare58: the spare cell follows kart %d (first place)", lead);
+            s_SpareKart = lead;
+        }
+        u8* x = s_XCam[v];
+        std::memcpy(x, mgr + game::CamMgrOutputCams + v * game::CamMgrOutputCamSize, 0x60);
+        if (cam != nullptr) {
+            for (s32 i = 0; i < 9; i++)
+                At<f32>(x, 0x38 + 4 * i) = At<f32>(cam, 0xC + 4 * i);
+            f32* up = &At<f32>(x, 0x50);
+            f32 n = up[0] * up[0] + up[1] * up[1] + up[2] * up[2];
+            if (n > 0.0f) {
+                f32 inv = 1.0f / __builtin_sqrtf(n);
+                up[0] *= inv; up[1] *= inv; up[2] *= inv;
+            }
+        }
+        reinterpret_cast<void (*)(u8*, u8*)>(At<uintptr_t*>(x, 0)[0x20 / 8])(x, x + 8);
     }
 
     /* Per frame, before syncCameras: base layer v = player v+1's cell, extra layer v = player v+5's cell. */
@@ -466,6 +526,28 @@ namespace mk8p::share {
                               ((rx[0] + rx[2]) - (full[0] + full[2])) * 0.5f / fw * 1280.0f,
                               ((rx[1] + rx[3]) - (full[1] + full[3])) * 0.5f / fh * 720.0f };
                 hud::Split(v, onKart, xe);
+            }
+        }
+        if (s_Placed && SpareCell()) {
+            s32 v = Extra();
+            u8* slot = Slot(re, v);
+            u8* l3 = Layer(re, game::ReLayers3D, At<s32>(slot, 4));
+            u8* xl = s_XLayer[v];
+            u8* vb = l3 != nullptr ? At<u8*>(l3, game::LayerViewBlock) : nullptr;
+            if (xl != nullptr && vb != nullptr) {
+                f32 rx[4];
+                Cell(re, 4 + v, rx);
+                SetLayerRect(xl, rx, sc);
+                std::memcpy(s_XVb[v], vb, 0xC0);
+                At<f32>(s_XVb[v], 0xB0) = (rx[2] - rx[0]) / (rx[3] - rx[1]);
+                s_XVb[v][0x8] = 1;
+                At<u8*>(xl, game::LayerViewBlock) = s_XVb[v];
+                At<u32>(xl, game::Layer3DFlags) = At<u32>(l3, game::Layer3DFlags);
+                At<u8*>(xl, 0x68) = s_XCam[v];
+                if (!LayerVisible(xl) && !config::Get().xhide58)
+                    SetLayerVisible(xl, true);
+                s_XShown[v] = true;
+                shown[v] = true;
             }
         }
         if (!s_Placed && !s_RaceLive)
@@ -644,6 +726,16 @@ namespace mk8p::share {
         if (dir == nullptr)
             return;
         s32 n = At<s32>(dir, game::DirectorKartCount);
+        if (config::Get().selprobe) {
+            static u32 s_N = 0;
+            if (s_N++ % 300 == 0) {
+                s32 st[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+                for (s32 k = 0; k < n && k < 8; k++)
+                    if (u8* kk = At<u8**>(dir, game::DirectorKarts)[k])
+                        st[k] = At<s32>(kk, 0x358);
+                LOG("podium58: menu karts %d, states %d %d %d %d | %d %d %d %d", n, st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7]);
+            }
+        }
         for (s32 k = 0; k < n && k < 8; k++) {
             u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
             if (kart == nullptr || At<u8*>(kart, 8) == nullptr)
@@ -657,7 +749,9 @@ namespace mk8p::share {
                  * Piranha Plant's effect user and the effect system was corrupted (the podium "freeze" of rounds 1-7).
                  */
                 u32 chara, body, tire;
-                if (config::Get().podium8chars && selscreen::BPick(k - 4, chara, body, tire)) {
+                /* only players in the game: with 5-7 players a request for an absent one's kart (B's unused slots still hold a pick) left it
+                 * waiting for a record the load step never makes (state 4), and the select flow waited for it forever (emulator, 5 players) */
+                if (config::Get().podium8chars && k - 4 < config::g_RequestedPlayers - 4 && selscreen::BPick(k - 4, chara, body, tire)) {
                     static u32 s_Asked[4] = { ~0u, ~0u, ~0u, ~0u };
                     static s32 s_State[4] = { 3, 3, 3, 3 };
                     s_State[k - 4] = At<s32>(kart, 0x358);
@@ -915,8 +1009,10 @@ namespace mk8p::share {
             /* With share the camera update latched its own count; count frames where they disagree. */
             if (any && f.views58 && draws != s_DrawsAtCam)
                 s_Mismatch++;
-            if (any && Grid() && s_RaceLive)
+            if (any && Grid() && s_RaceLive) {
                 hud::GridDividers(4 + Extra() <= 6 ? 3 : 4, 4 + Extra());
+                hud::GridSides(4 + Extra() <= 6 ? 3 : 4, 4 + Extra(), SpareCell());
+            }
         }
         for (s32 v = 0; v < 4; v++)
             if (!shared[v] && s_HiddenLayer[v] != nullptr)
@@ -935,6 +1031,7 @@ namespace mk8p::share {
             return;
         if (LayersMode()) {
             UpdateExtraCameras(mgr);
+            UpdateSpareCamera(mgr);
             return;
         }
         s_DrawsAtCam = s_Frames;

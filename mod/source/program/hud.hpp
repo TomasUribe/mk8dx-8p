@@ -56,6 +56,8 @@ namespace mk8p::hud {
      * a live race.
      */
     void GridDividers(s32 cols, s32 players);
+    /* grid58: Switch 2's HUD sides per column (item box, place, coins / lap) on every player's RaceView page. Every frame of a live race. */
+    void GridSides(s32 cols, s32 players, bool spare);
     /* Results / ranking rows: racers 4..7 (players 5-8's karts) get a player highlight instead of the CPU's. */
     u32 RowHighlight(s32 racer, u32 frame);
     void AfterRowSet(u8* row, s32 racer);

@@ -57,6 +57,13 @@ int main() {
     CHECK(Near(c[0], 480) && Near(c[2], 800));
     GridCell(full, 7, 6, c);
     CHECK(Near(c[0], 800) && Near(c[2], 1120) && Near(c[3], 360));
+    /* spare58: the bottom row starts at the left as on Switch 2; cell `players` is the spare one in the bottom-right corner */
+    GridCell(full, 5, 3, c, true);
+    CHECK(Near(c[0], 0) && Near(c[3], 360));
+    GridCell(full, 5, 5, c, true);
+    CHECK(Near(c[0], 853.33f) && Near(c[2], 1280) && Near(c[3], 360));
+    GridCell(full, 7, 7, c, true);
+    CHECK(Near(c[0], 960) && Near(c[2], 1280) && Near(c[3], 360));
     /* 6 and 8 players fill both rows: no indent */
     GridCell(full, 6, 3, c);
     CHECK(Near(c[0], 0));

@@ -72,7 +72,9 @@ namespace mk8p::views {
         if (!f.cam58 || !f.drive58 || kart == nullptr || extra <= 0)
             return nullptr;
         s32 k = At<s32>(kart, game::KartIndex);
-        if (k < 4 || k >= 4 + extra || k >= 8)
+        /* spare58 (5 / 7 players in wide mode): every CPU kart's camera too, for the spare cell's leader camera */
+        bool spare = f.spare58 && f.layers58 && f.grid58 && (extra == 1 || extra == 3);
+        if (k < 4 || (!spare && (k >= 4 + extra || k >= 8)) || k >= 12)
             return nullptr;
         u8* unit = At<u8*>(kart, game::KartInfo);
         if (unit == nullptr)

@@ -94,6 +94,7 @@ namespace mk8p::config {
             else if (tok == "blank58") s_Flags.blank58 = true;
             else if (tok == "hud58") s_Flags.hud58 = true;
             else if (tok == "grid58") s_Flags.grid58 = true;
+            else if (tok == "spare58") s_Flags.spare58 = true;
             else if (tok == "vpad58") s_Flags.vpad58 = true;
             else if (tok == "selprobe") s_Flags.selprobe = true;
             else if (tok == "randpicks58") { s_Flags.randpicks58 = true; picks::SetRandom(true); }
@@ -257,6 +258,7 @@ namespace mk8p::config {
             s_Flags.layers58 = false;
             s_Flags.wide58 = false;
             s_Flags.podium8 = false;
+            s_Flags.spare58 = false;
         }
         if (stage >= (wide ? 2 : 1)) {
             s_Flags.hud58 = false;
