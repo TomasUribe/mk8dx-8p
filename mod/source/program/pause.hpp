@@ -25,6 +25,8 @@ namespace mk8p::pause {
     u8* RaceState();
     /* Player 5 + slot turned auto-accelerate on in their pause menu (the drive58 input then holds Accelerate). */
     bool AutoAccelerate(s32 slot);
+    /* A pause menu switch of player panel 1-4 updates: shows player 5-8's setting there for a while after they switched it. */
+    void SwitchUpdate(u8* sw, bool flag, void (*orig)(u8*, bool));
     /* ... smart steering (given to the game through Player 4 + slot's +0x208, racers.cpp) */
     bool SmartSteering(s32 slot);
 }

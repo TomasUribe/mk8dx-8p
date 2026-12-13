@@ -85,7 +85,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `podium8` | with `layers58 wide58`: players 5-8's 3D podiums on the character screen |
 | `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash; their voices are not loaded there); in `configs/play-dual8.txt` |
 | `hudcol58` | with `hud58`: players 5 / 6's item box, coin and lap counter in red / blue (the game's team colours) |
-| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, L / R switch their smart steering / auto-accelerate (auto-accelerate applied; smart steering not yet) |
+| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, L / R switch their smart steering / auto-accelerate, and the panel of player 1-4 in the same column shows player 5-8's switches for ~3 s after each press |
 | `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 

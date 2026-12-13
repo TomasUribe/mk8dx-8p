@@ -37,4 +37,6 @@ namespace mk8p::selscreen {
     void Swap();
     /* dual8: player 5+k's current character / body / tire (B's copy of the race settings' pick tables), false when unknown */
     bool BPick(s32 k, u32& chara, u32& body, u32& tire);
+    /* probe: log the pane tree of UI page `id` */
+    void DumpPageTree(u32 id);
 }

@@ -1,4 +1,5 @@
 #include "pause.hpp"
+#include "selscreen.hpp"
 
 #include <initializer_list>
 
@@ -101,6 +102,10 @@ namespace mk8p::pause {
          * with L / R on their own controller.
          */
         u64 s_LastLR[4] = {};
+        /* Frames left that player panel k shows player 5 + k's switches (after they switched one), and player k's own settings then. */
+        s32 s_Show[4] = {};
+        Assist s_Own[4] = {};
+        constexpr s32 ShowFrames = 180;
 
         void PollAssists(s32 owner) {
             for (s32 k = 0; k < drive::MaxExtra && k < 4; k++) {
@@ -115,6 +120,7 @@ namespace mk8p::pause {
                     s_Assist[k].smart ^= 1;
                 if (down & npad::R)
                     s_Assist[k].accel ^= 1;
+                s_Show[k] = ShowFrames;
                 LOG("pause58: player %d switched assists: smart steering %u, auto-accelerate %d", k + 5, s_Assist[k].smart, s_Assist[k].accel);
             }
         }
@@ -153,6 +159,60 @@ namespace mk8p::pause {
         for (auto& a : s_Assist) { a.smart = 1; a.accel = 1; }
     }
 
+    void SwitchUpdate(u8* sw, bool flag, void (*orig)(u8*, bool)) {
+        s32 k = At<s32>(sw, 0xC8);
+        if (k < 0 || k >= 4) {
+            orig(sw, flag);
+            return;
+        }
+        /* The per-frame update (flag 0) redraws a switch only when the game's own state changed; a flip forces it (flag 1) whenever
+         * what the switch shows changes: start, another press, end. */
+        constexpr s32 MaxSw = 16;
+        static u8* s_Sw[MaxSw] = {};
+        static u32 s_Sig[MaxSw] = {};
+        s32 i = 0;
+        while (i < MaxSw && s_Sw[i] != nullptr && s_Sw[i] != sw)
+            i++;
+        if (i == MaxSw)
+            i = 0;   /* a new page's switches: start over */
+        if (s_Sw[i] != sw) {
+            s_Sw[i] = sw;
+            s_Sig[i] = 0;
+            for (s32 j = i + 1; j < MaxSw; j++)
+                s_Sw[j] = nullptr;
+        }
+        u8* ls = s_Paused && s_Show[k] > 0 ? reinterpret_cast<u8* (*)(u32)>(Base() + game::LocalSlotGet.offset)(static_cast<u32>(k)) : nullptr;
+        u8* pl = ls != nullptr ? reinterpret_cast<u8* (*)(u8*)>(Base() + game::LocalSlotPlayer.offset)(ls) : nullptr;
+        u8* ctrl = pl != nullptr ? At<u8*>(pl, game::PlayerController) : nullptr;
+        Assist own = pl != nullptr ? Get(pl) : Assist{};
+        /* The panel's own player switched one of theirs meanwhile: back to their settings. */
+        if (ctrl != nullptr && s_Show[k] < ShowFrames &&
+            (own.accel != s_Own[k].accel || own.smart != s_Own[k].smart || ctrl[0x394] != s_Own[k].tilt))
+            s_Show[k] = 0;
+        if (ctrl == nullptr || s_Show[k] <= 0) {
+            bool redraw = s_Sig[i] != 0;   /* a flip just ended */
+            s_Sig[i] = 0;
+            orig(sw, flag || redraw);
+            return;
+        }
+        s_Own[k] = { ctrl[0x394], own.accel, own.smart };
+        u32 sig = 0x100u | (s_Assist[k].accel ? 1u : 0u) | (s_Assist[k].smart ? 2u : 0u) | (s_Assist[k].tilt ? 4u : 0u);
+        bool redraw = sig != s_Sig[i];
+        if (redraw && At<s32>(sw, 0xCC) == 0)
+            LOG("pause58: panel %d shows player %d's switches (smart steering %u, auto-accelerate %d)", k + 1, k + 5, s_Assist[k].smart,
+                s_Assist[k].accel);
+        s_Sig[i] = sig;
+        /* Only the fields the switch reads, put back right after (no setMotionSteer call: just its byte). */
+        u8 tilt = ctrl[0x394];
+        pl[0x209] = s_Assist[k].accel;
+        At<u32>(pl, 0x20C) = s_Assist[k].smart;
+        ctrl[0x394] = s_Assist[k].tilt;
+        orig(sw, flag || redraw);
+        pl[0x209] = own.accel;
+        At<u32>(pl, 0x20C) = own.smart;
+        ctrl[0x394] = tilt;
+    }
+
     bool AutoAccelerate(s32 slot) { Defaults(); return slot >= 0 && slot < 4 && s_Assist[slot].accel != 0; }
     bool SmartSteering(s32 slot) { Defaults(); return slot >= 0 && slot < 4 && s_Assist[slot].smart != 0; }
 
@@ -176,7 +236,15 @@ namespace mk8p::pause {
         }
         bool paused = PausedNow(race);
         if (paused) {
+            static bool s_Dumped = false;
+            if (config::Get().stateprobe && !s_Dumped) {
+                s_Dumped = true;
+                selscreen::DumpPageTree(111);
+            }
             s_Paused = true;
+            for (s32& t : s_Show)
+                if (t > 0)
+                    t--;
             PollAssists(s_Pad >= 0 ? s_Pad - static_cast<s32>(drive::FirstPad) : -1);
             /* Hand the menu over once the button that paused is released: its press edge would resume at once on slot 0. */
             if (s_Pad >= 0 && !s_Handover && PauseButtonUp(s_Pad)) {
@@ -186,6 +254,8 @@ namespace mk8p::pause {
             return;
         }
         if (s_Paused || s_Pad >= 0) {
+            for (s32& t : s_Show)
+                t = 0;
             if (s_Pad >= 0) {
                 SwapOut(s_Pad - static_cast<s32>(drive::FirstPad));
                 LOG("pause58: race goes on, controller No1 is player 1's again");

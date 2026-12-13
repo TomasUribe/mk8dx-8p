@@ -163,6 +163,29 @@ namespace mk8p::selscreen {
         return nullptr;
     }
 
+    /* Probe: the pane tree of UI page `id` (layout part +0x1D0 -> +0x30 -> +0x10 layout -> +0x18 root). */
+    void DumpPageTree(u32 id) {
+        u8* mgr = Fn<u8* (*)()>(game::UiManager)();
+        u8* page = mgr != nullptr && id < At<u32>(mgr, 0x28) ? At<u8**>(mgr, 0x30)[id] : nullptr;
+        u8* part = page != nullptr ? At<u8*>(page, PanelsLayoutPart) : nullptr;
+        u8* lay = part != nullptr ? At<u8*>(part + 0x30, 0x10) : nullptr;
+        LOG("panes of page %u (%p, part %p, layout %p):", id, page, part, lay);
+        /* the root pane: a pointer among the page object's first 0x1000 bytes to a pane named "RootPane" */
+        u8* root = nullptr;
+        for (s32 off = 0; off < 0x1000 && page != nullptr && root == nullptr; off += 8) {
+            uintptr_t v = At<uintptr_t>(page, off);
+            if (v < 0x2000000000ull || v > 0x2400000000ull || (v & 7) != 0)
+                continue;
+            if (!std::strcmp(PaneName(reinterpret_cast<u8*>(v)), "RootPane")) {
+                root = reinterpret_cast<u8*>(v);
+                LOG("  RootPane at page +0x%x", off);
+            }
+        }
+        s32 n = 0;
+        if (root != nullptr)
+            DumpPane(root, 0, n);
+    }
+
     static void DumpIcon(u8* p, s32 depth, s32& n) {
         if (p == nullptr || depth > 6 || n > 80)
             return;

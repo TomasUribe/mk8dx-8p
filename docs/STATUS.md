@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-12-13 (emulator): players 5-8's assists show in the pause menu
+
+- The pause page (53C9EC) builds four switch objects per player panel L_SwitchBtns_0<slot> (51C088: +0xC8 slot, +0xCC kind 0 smart
+  steering / 1 motion / 2 auto-accelerate / 3 ?); their per-frame update (51C440 with flag 0, from 51CA10) reads LocalSlot::get(slot)
+  -> getPlayer (8BE068): Player +0x20C, controller +0x394, +0x209, and only redraws when the flag is 1 or the game's own state
+  changed. The layout has those four panels only (pane dump of page 111 with stateprobe: N_Multi_00 / L_SwitchBtns_00..03 at the
+  quarter corners, N_Single_00 for one player), so there is nowhere to put four more.
+- So (pause58): when player 5-8 switches an assist with L / R while paused, the panel of player 1-4 in the same column (player 5 ->
+  panel 1, ...) shows player 5-8's switches for ~3 s (180 frames): the hook swaps their values into that Player for the update call
+  only and forces a redraw whenever what is shown changes (start, another press, end); a press of the panel's own player ends it.
+  The menu owner's panel (player 1's, which holds the owner's settings during the pause) is unchanged.
+- Emulator (everyday config + autodrive58, Eden pads 5-8's L / R moved to O / P so they no longer press pads 1-4's): player 5 paused,
+  players 6-8's L / R flipped panels 2-4 to their values and they went back after ~3 s; two pauses, 0 crashes, 0 unmapped accesses.
+- README: pause58 smart steering is applied since the 1728A0 fix (the "not yet" note was stale).
+
 ## 2026-12-13 (emulator): wide races with podium58 fixed (players 5-8 raced as players 1-4); load guard for wide mode and the podium
 
 - With podium58 in the config, a wide race showed players 1-4's pictures in players 5-8's cells and players 5-8 raced as players 1-4's

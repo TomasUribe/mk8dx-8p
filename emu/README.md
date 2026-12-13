@@ -52,6 +52,8 @@ log "RomFS: Update (v0.23.0) applied", main build id `158C0C73...` = the mod's t
 C = A, X = B, V = X, Z = Y, Q / E = L / R, M = Plus, N = Minus, arrow keys = d-pad, WASD = left stick. `emu/mirror-pads.py
 <qt-config.ini> 4` (Eden closed) binds pads 2-4 to the same keys, so one key press acts for all four and the character /
 parts / course screens click through. Pads 5-8 stay unconnected: `vpad58` drives those players.
+(Since 2026-12-13 the connected pads 5-8 have K = Plus, H = A, U = d-pad right, O / P = L / R, so their L / R no longer
+press pads 1-4's.)
 
 ## Findings from the first emulator runs
 

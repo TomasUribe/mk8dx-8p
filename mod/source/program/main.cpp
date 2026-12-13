@@ -468,6 +468,10 @@ namespace {
         static u32 Callback(s32 racer) { return hud::RowHighlight(racer, Orig(racer)); }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(PauseSwitchUpdateHook) {
+        static void Callback(u8* sw, bool flag) { pause::SwitchUpdate(sw, flag, [](u8* s, bool f) { Orig(s, f); }); }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(RowSet) {
         static void Callback(u8* row, s32* chara, s32 racer, u8 flag, u64 e) { Orig(row, chara, racer, flag, e); hud::AfterRowSet(row, racer); }
     };
@@ -1647,6 +1651,8 @@ namespace {
             RowHighlight::InstallAtOffset(game::RowHighlight.offset);
             RowSet::InstallAtOffset(game::RowSet.offset);
         }
+        if (f.drive58 && f.pause58)
+            PauseSwitchUpdateHook::InstallAtOffset(game::PauseSwitchUpdate.offset);
         if (f.drive58 && f.wait58)
             RaceOverHook::InstallAtOffset(game::RaceOver.offset);
         if (f.view5 || f.viewprobe || f.hudalt || f.target58)

@@ -421,6 +421,13 @@ namespace mk8p::game {
     constexpr uintptr_t BtScoreVtable     = 0x1284DA0;   /* the part's vtable (ref 1284D90 + 0x10) */
     constexpr Site BtScoreInit          { "BtScorePart::init",        0x514694, 0xD10203FF };
     constexpr Site RowSet               { "RankingRow::set",          0x5205CC, 0xD10243FF };   /* (row, &character, racer, flag, ?): results board row (layout at row +0x30) */
+    /*
+     * Pause menu switch (smart steering / motion / auto-accelerate / item, 51C088: +0xC8 local slot, +0xCC kind 0 smart, 1 motion,
+     * 2 accelerate, 3 ?). Its update (51C440, thunk 51C438 with w1 = 1) reads LocalSlot::get(slot)->getPlayer() (8BE068): Player +0x20C,
+     * its controller's +0x394, +0x209. The pause page builds four of them per player panel L_SwitchBtns_0<slot> (53C9EC).
+     */
+    constexpr Site PauseSwitchUpdate    { "PauseSwitch::update",      0x51C440, 0xD10183FF };
+    constexpr Site LocalSlotPlayer      { "LocalSlot::getPlayer",     0x8BE068, 0xF81E0FF3 };
     constexpr Site HudColourIndex       { "HudColour::index",         0x420D18, 0xF81E0FF3 };
     constexpr Site RacePause            { "RacePage::requestPause",   0x53529C, 0xD100C3FF };
     constexpr ptrdiff_t RacePageState     = 0x124;
@@ -444,6 +451,7 @@ namespace mk8p::game {
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit,
+        PauseSwitchUpdate, LocalSlotPlayer,
     };
 
     constexpr u32 InstNop = 0xD503201F;
