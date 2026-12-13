@@ -1329,7 +1329,8 @@ namespace {
             }
             /*
              * podium8chars: racers 4-7 typed as humans during the init, so the record setup (884BD8, called with the director's kart count)
-             * gives them resource records of their own, as in a race (players 5-8's podium karts then load their own characters).
+             * gives them resource records of their own, as in a race (players 5-8's podium karts then load their own characters). Typing
+             * them only around 884BD8 left null reads on the character screen (emulator, ~375k in a podium test).
              */
             u32 savedType[4] = {};
             bool own = config::Get().podium8chars && rc != nullptr && s_KartHeapDiv > 1;
@@ -1554,12 +1555,14 @@ namespace {
 
     /*
      * podium8chars: menu racers 4-7's sound loads (the record's Driver SE +0x2C0 / Body SE +0x360 holders: the character's voice) are
-     * skipped: loaded, they wrote megabytes to address 0 (emulator log: Unmapped Write32 from 0 to 0x2C2000; a console would crash).
+     * skipped whenever the 8-kart menu director is up (from the boot on, not only on the character screen): their sound heaps don't fit
+     * in the racer manager's heap, and loaded they wrote megabytes to address 0 and then the sound update read through null pointers
+     * every frame until the race (emulator: Unmapped Write32 from 0 to 0x2C2000, then ~2500 reads a second; a console would crash).
      * Players 5-8's characters say nothing when picked.
      */
     static bool SkipSe(u8* rec) {
         s32 id = *reinterpret_cast<s32*>(rec + 0xD5C);
-        return config::Get().podium8chars && sel::SelectUp() && id >= 4 && id < 8;
+        return config::Get().podium8chars && (s_Podium8 || s_KartHeapDiv > 1) && id >= 4 && id < 8;   /* the 8-kart menu director, never a race */
     }
     HOOK_DEFINE_TRAMPOLINE(DriverSeLoad) {
         static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x2C0) ? 0 : Orig(holder, picks, n); }

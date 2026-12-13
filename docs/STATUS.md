@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-12-13 (emulator): null reads from boot to the race with podium8chars fixed (racers 5-8's sound loads)
+
+- A battle with the everyday config + podium8chars logged ~400k null reads (0x58 / 0x9C / 0x41 / 0x610 / 0x42C / 0x108, ~2500 a second)
+  from the boot (7 s) until the race's director replaced the menu's. Bisected: podium58 alone 0, with podium8chars 400k. Racers 4-7's
+  records (typed human for the menu director's init, which happens at the boot and is reused by the character screen) loaded their
+  sound (Driver / Body SE) at the boot too; the skip only covered the character screen. Their sound heaps don't fit in the racer
+  manager's heap (~1 MB free after the records), so the loads wrote to address 0 and the sound update read through null every frame.
+  The skip now covers the whole time the 8-kart menu director is up (never a race). Battle, VS race and a 6-change podium test: 0
+  unmapped accesses, 0 crashes. (The GP run's "autodrive58" reads were most likely the same thing.)
+- Tried and dropped: typing racers 4-7 as humans only around the record setup 884BD8 instead of the whole director init (375k null
+  reads in the podium test).
+- Players 5-8's voices on the character screen would need ~28-55 MB for their sound heaps, which the menu doesn't have.
+
 ## 2026-12-13 (emulator): players 5-8's podium characters work; in the everyday config
 
 - Round 9, the last pieces after round 8's heap-overflow fix:
