@@ -30,7 +30,7 @@ if [ "$MODE" = uninstall ]; then
 fi
 mkdir -p "$DST" "$SD/mk8dx-8p"
 cp "$ROOT/mod/deploy/subsdk9" "$ROOT/mod/deploy/main.npdm" "$DST/"
-rm -f "$SD/mk8dx-8p/bisect.txt" "$SD/mk8dx-8p/bisect-next.txt" "$SD/mk8dx-8p/loadguard.txt" "$SD/mk8dx-8p/guardstage.txt" "$SD/mk8dx-8p/podiumguard.txt" "$SD/mk8dx-8p/podiumoff.txt"
+rm -f "$SD/mk8dx-8p/bisect.txt" "$SD/mk8dx-8p/bisect-next.txt" "$SD/mk8dx-8p/loadguard.txt" "$SD/mk8dx-8p/guardstage.txt" "$SD/mk8dx-8p/podiumguard.txt" "$SD/mk8dx-8p/podiumoff.txt" "$SD/mk8dx-8p/bootguard.txt" "$SD/mk8dx-8p/bootoff.txt"
 if [ -n "$BISECT" ]; then
     cp "$BISECT" "$SD/mk8dx-8p/bisect.txt"
     rm -f "$SD/mk8dx-8p/bisect-results.txt"

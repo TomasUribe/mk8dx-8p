@@ -91,6 +91,11 @@ hidden for 5-7 players because it would cut through a view.
   kart name under it, and a strip of three slots (body, tires, glider) in the player's colour; a finished player shows a
   large "Ready!" banner instead; the focused player's stats panel replaces the strip's neighbour.
 - **Cup / course select** is the stock screen (one cursor, any player decides).
+- **Fewer than 8 players** (7-player footage "7/8 Players Split Screen Mode", IMZ9pAVPI2s, 2:15-3:45, checked 2026-12-13): the
+  absent player's panel stays in place as an empty slot: a light grey "----" name banner without a kart on the character screen,
+  and on the parts screen an empty grey strip (three blank slots) with the same grey "----" banner.
+- **Parts icons** of players 5-8 are in their characters' colours like players 1-4's (e.g. a Luigi body in green).
+- **Title menu**: Multiplayer offers 2p-8p in one row; **team races** sort all players into red / blue (4 / 3 with 7 players).
 
 The Switch 1 `CharaM4` / `PartsM4` screens are the same design with 4 panels (2 left, 2 right) and 4 colours, so a second
 pass for players 5-8 would show their panels with players 1-4's colours (docs/SELECTION-PLAN.md).

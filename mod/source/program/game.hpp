@@ -428,6 +428,18 @@ namespace mk8p::game {
      * its controller's +0x394, +0x209. The pause page builds four of them per player panel L_SwitchBtns_0<slot> (53C9EC).
      */
     constexpr Site PauseSwitchUpdate    { "PauseSwitch::update",      0x51C440, 0xD10183FF };
+    /*
+     * Parts icons of the characters' own colours (Standard Kart, Super Glider ...: Luigi's green): the icon holder (settings 8BF0B0(3) +0x1B0) loads
+     * them in batches: begin 40C360 (drops every loaded one), request(holder, &character, variant) 4104A8 per player, commit 40C29C (loads). The
+     * character flow (4BADB0) does it for the local players whose slot is decided; variant = 41FFD8(&Player +0x210: body, tire, glider).
+     */
+    constexpr Site IconCommit           { "PartsIcons::commit",       0x40C29C, 0xD100C3FF };
+    constexpr u32 IconRequest             = 0x4104A8;
+    constexpr u32 UiSetText               = 0x8ADC54;   /* (text box pane, const char16_t*): TextBox vtable +0x110 SetString(pane, s, 0, length) */
+    constexpr u32 PartsVariant            = 0x41FFD8;
+    /* A menu kart's UI controller update (kart +0x30, from the kart's calc 16EACC): its state machine (+0x188) looks the player's kart up
+     * (13D540(director, +0xC0 player)), null for podium58's karts 5-8 (player -1). */
+    constexpr Site MenuKartCtlUpdate    { "MenuKartCtl::update",      0x1481C8, 0xA9BE4FF4 };
     constexpr Site LocalSlotPlayer      { "LocalSlot::getPlayer",     0x8BE068, 0xF81E0FF3 };
     constexpr Site HudColourIndex       { "HudColour::index",         0x420D18, 0xF81E0FF3 };
     constexpr Site RacePause            { "RacePage::requestPause",   0x53529C, 0xD100C3FF };
@@ -452,7 +464,7 @@ namespace mk8p::game {
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit,
-        PauseSwitchUpdate, LocalSlotPlayer,
+        PauseSwitchUpdate, LocalSlotPlayer, IconCommit, MenuKartCtlUpdate,
     };
 
     constexpr u32 InstNop = 0xD503201F;

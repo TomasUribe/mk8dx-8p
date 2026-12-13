@@ -1,5 +1,39 @@
 # Status log (newest first)
 
+## 2026-12-13 (emulator): more Switch 2 comparisons: parts icons of players 5-8, empty slots, boot null reads
+
+Frames from three more Switch 2 videos (the 7/8-player GP video IMZ9pAVPI2s, the 8-player guide 0M7p36sg6rs, the update tour
+apuW25CqRZs; contact sheets drawn in the in-app browser) against Eden screenshots of ours:
+- **Parts screen: players 5-8's boxes were empty** for parts drawn in the character's colours (Standard Kart, Super Glider ...: Luigi's
+  green). Those icons are loaded per character in batches by the icon holder (settings 8BF0B0(3) +0x1B0): begin 40C360 (drops all),
+  request 4104A8(holder, &character, variant = 41FFD8(&picks)) per decided local player, commit 40C29C; only players 1-4 were
+  requested. Now (hook on the commit, dual8) players 5-8's are requested too. The request list holds 64 (players 1-4 fill it, and
+  4104A8 past the end overwrote entry 0), so it points at a list of 128 in the mod; the texture heap (+0x10, 7.1 MB) holds ~64 icons
+  (100-115 KB each, measured), so players 5-8 are added while the distinct icons stay within 64 (repeats dropped; shared characters /
+  colour groups cost nothing). A player 5-8 that doesn't fit gets player 1's colours (their reels' lookup character +0x278 is set to
+  player 1's each frame) instead of empty boxes. Emulator: 7 players (Morton, Mario, Luigi): 37 icons, players 5-7 in Luigi's green;
+  `iconstress` (test flag, 4 more characters): 57 icons, 2.9 -> 0.6 MB left, the 4th one in player 1's colours.
+  (A hook on the lookup 41071C for this caused null reads; dropped.) Also B's reel item slots start marked "nothing shown" (473F50
+  skips an item equal to the one it shows; new reels "showed" item 0).
+- **Empty slots (5-7 players)**: Switch 2 keeps the absent player's panel as a grey "----" banner (character screen) and a grey empty
+  strip + banner (parts screen); ours hid them. Now the game's empty slot shows (B's group not hidden), greyed (TintTree hue -1, the
+  banner included), and the character screen's name text set to "----" (8ADC54 = TextBox SetString with a UTF-16 string).
+- **Open: players 1-4's karts on the parts screen with 5-7 players**: the kart of player k+1 whose B slot (player k+5) is empty shows
+  an empty platform on the parts screen (5 players: players 2-4; 7 players: player 4), also without podium58. Ruled out: kart state,
+  view mask (+0x362), per-view switches (16D07C -> 173448, mode), menu controller states (14A31C), racer record loads (none at the
+  switch), B's picks for those slots (mirroring player k+1's into B changed nothing). A new pick (any part) brings the kart back.
+  Re-requesting a load (state 4 + 618DD0) left it waiting for a record: reverted.
+- **Boot null reads, intermittent (open; already in the last commit)**: in some boots (same build: ~1 in 5-8; podium58 alone does it,
+  2 of 10; without podium58 / podium8chars 0 of 10) about 2500 null reads a second start in the first frames of the menu's 8-view scene
+  (right after the extra layers are bound to views 4-7) and go on in the menus: 0x58 x5, 0x9C x4, 0x41 x4, 0x610 / 0x42C / 0x108 / 0x48C
+  x1 per frame (+ 0x362 x4 at the start). Not racers 5-8's sound loads (none happen in those boots before the title demo); not the
+  extra layers' cameras. Eden takes no watchpoint on unmapped addresses (E01) and with the GDB stub the bad boots didn't happen in 8 tries.
+  Done so far: the 0x362 reads come from the menu karts 5-8's UI controllers (player -1: 148444 reads the null kart's +0x362): those no
+  longer run (MenuKartCtl::update 1481C8 hook). The sound skip identifies the racer by its record's slot too. **On a console these reads
+  would crash**, so a boot guard (config.cpp): with podium58, bootguard.txt is written at the start and removed after ~30 s of menu
+  frames; still there at the next start -> bootoff.txt, podium58 and podium8chars off until scripts/deploy-sd.sh / emu/install-mod.sh
+  remove it. Emulator: a normal start removes it after 30 s; a planted one switched podium58 off.
+
 ## 2026-12-13 (emulator): compared with Switch 2 footage again: spare cell, HUD sides, 5-7 player selection fix
 
 Reference frames taken from the two videos TARGET-LAYOUT.md cites (opened in the in-app browser, video pinned over the page, seeked

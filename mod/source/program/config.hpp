@@ -66,6 +66,7 @@ namespace mk8p::config {
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
         bool blank58 = false;  /* views58 + slow58: shared views draw only on the second frame of each pair (Minus switches it) */
         bool grid58 = false;   /* 5-8 players: Switch 2's grids (3x2 for 5-6, 4x2 for 7-8) instead of split quarters */
+        bool iconstress = false; /* test: dual8's parts icon requests for players 5-8 use 6 extra distinct characters (heap headroom check) */
         bool spare58 = false;  /* layers58 + grid58, 5 / 7 players: Switch 2's spare cell (bottom right, a chase camera on the leader) */
         bool steady58 = false; /* slow58 + blank58: 3 frames per half (2 shown), so no pairing can freeze a view (~10 pictures/s) */
         bool vpad58 = false;   /* players 5-8 without a controller are driven by a virtual autopilot pad (testing) */
@@ -97,6 +98,8 @@ namespace mk8p::config {
     void GuardDisarm();
     /* podium8chars: a podium kart reload is running (armed) / all done (disarmed); see config.cpp */
     void PodiumGuardArm();
+    /* every UI scene update: removes the boot guard after ~30 s */
+    void BootGuardTick();
     void PodiumGuardDisarm();
     s32 GuardStage();
     /*

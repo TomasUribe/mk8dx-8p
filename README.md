@@ -204,6 +204,8 @@ Connect a real controller No5.. and that player is driven by it again (Plus on i
 Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the next game
 start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
 view) and says so in `sd:/mk8dx-8p/log.txt` (`loadguard: ...`); `scripts/deploy-sd.sh` resets it.
+With `podium58`, a start that dies in its first ~30 s of menus (an intermittent problem seen in the emulator, see docs/STATUS.md)
+leaves `bootguard.txt`; the next start then switches `podium58` and `podium8chars` off (`bootoff.txt`, reset by `scripts/deploy-sd.sh`).
 
 A PC-side alternative exists as separate homebrew: [sys-hidplus](https://github.com/PaskaPinishkes/sys-hidplus)
 (a sysmodule that takes gamepads over the network; documented limit 3 controllers) and the

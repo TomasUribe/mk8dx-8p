@@ -292,7 +292,7 @@ namespace mk8p::selscreen {
     /* B's four name banners (players 5-8): every W_NameBG_0n variant of L_Name_0k gets player 5 + k's colour (only the visible one draws). */
     static void ColourBanners58(u8* page) {
         u8* root = RootPane(page);
-        for (s32 k = 0; k < 4 && root != nullptr; k++) {
+        for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4 && root != nullptr; k++) {   /* an absent player's stays the game's grey */
             char nm[16];
             std::snprintf(nm, sizeof(nm), "L_Name_%02d", k);
             s32 nth = 0;
@@ -360,6 +360,11 @@ namespace mk8p::selscreen {
         s32 mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
         if (mx == 0 || (mx - mn) * 100 < mx * 30)
             return;   /* white / grey / black: keep */
+        if (hue < 0) {   /* an empty slot: light grey, darker where the colour was darker (Switch 2's "----" banner and strip) */
+            u8 grey = static_cast<u8>(0x90 + (mx * 0x5C) / 0xFF);
+            rgb[0] = rgb[1] = rgb[2] = grey;
+            return;
+        }
         s32 v = mx, c = mx - mn;
         s32 hp = hue % 360;
         s32 x = c * (60 - ((hp % 120) > 60 ? (hp % 120) - 60 : 60 - (hp % 120))) / 60;
@@ -380,8 +385,8 @@ namespace mk8p::selscreen {
         if (p == nullptr || depth > 12)
             return;
         const char* nm = PaneName(p);
-        if (!std::strncmp(nm, "L_Name_", 7))
-            return;
+        if (!std::strncmp(nm, "L_Name_", 7) && hue >= 0)
+            return;   /* banners: ColourBanners58 (an empty slot's goes grey with the rest) */
         uintptr_t vt = *reinterpret_cast<uintptr_t*>(p) - Base();
         if (vt == VtPicture)
             for (s32 i = 0; i < 4; i++) Rehue(p + 0xE8 + i * 4, hue);
@@ -393,6 +398,121 @@ namespace mk8p::selscreen {
         while (node != nullptr && node != head && guard++ < 80) {
             TintTree(node - 0x08, hue, depth + 1);
             node = At<u8*>(node, 0);
+        }
+    }
+
+    static u8* s_IconHolder = nullptr;
+
+    static void LogIconHeap(const char* when) {
+        u8* h = s_IconHolder;
+        if (h == nullptr)
+            return;
+        for (ptrdiff_t off : { 0x8, 0x10 }) {
+            u8* heap = At<u8*>(h, off);
+            if (heap == nullptr)
+                continue;
+            uintptr_t* vt = *reinterpret_cast<uintptr_t**>(heap);
+            u64 size = reinterpret_cast<u64 (*)(u8*)>(vt[0x70 / 8])(heap);
+            u64 free = reinterpret_cast<u64 (*)(u8*)>(vt[0x78 / 8])(heap);
+            LOG("dual8: parts icon heap +%lx (%s): vtable main+%lx size %lu free %lu; requests %u / %u, flag +70 %d", static_cast<long>(off), when,
+                reinterpret_cast<uintptr_t>(vt) - exl::util::modules::GetTargetStart(), static_cast<unsigned long>(size), static_cast<unsigned long>(free),
+                At<u32>(h, 0x48), At<u32>(h, 0x38), h[0x70]);
+        }
+    }
+
+    /*
+     * The holder's request list (+0x38 capacity 64, +0x40 entries, +0x48 count) is full with players 1-4 (16 colour icons a character), and 4104A8
+     * past the end overwrote entry 0 (emulator: 64 -> 112 of 64). It now points at a list of 128 here (the holder lives as long as the game; 40C360
+     * only clears it). Its texture heap (+0x10, 7.1 MB) holds ~64 of them (100-115 KB each, measured): what 4 different characters need. So players
+     * 5-8's characters are added one by one while the distinct icons stay within 64 (shared characters / colour groups cost nothing); the others
+     * show the part in another loaded colour (FallbackIcons) instead of an empty box.
+     */
+    constexpr u32 IconListCap = 128;
+    constexpr u32 IconBudget = 64;
+    alignas(8) u32 s_IconList[IconListCap] = {};
+    u32 s_IconOk = 0xF;   /* players 5-8 whose colour icons were requested */
+
+    static u32 DropRepeats(u8* holder) {
+        u32 n = At<u32>(holder, 0x48), m = 0;
+        for (u32 i = 0; i < n && i < IconListCap; i++) {
+            bool dup = false;
+            for (u32 j = 0; j < m && !dup; j++)
+                dup = s_IconList[j] == s_IconList[i];
+            if (!dup)
+                s_IconList[m++] = s_IconList[i];
+        }
+        At<u32>(holder, 0x48) = m;
+        return m;
+    }
+
+    void BeforeIconCommit(u8* holder) {
+        s_IconHolder = holder;
+        s32 extra = config::g_RequestedPlayers - 4;
+        if (!s_BReady || holder == nullptr || extra <= 0)
+            return;
+        if (At<u32*>(holder, 0x40) != s_IconList) {
+            u32 cap = At<u32>(holder, 0x38), n = At<u32>(holder, 0x48);
+            if (cap == 0 || cap > IconListCap || n > cap || At<u32*>(holder, 0x40) == nullptr)
+                return;
+            std::memcpy(s_IconList, At<u32*>(holder, 0x40), cap * sizeof(u32));
+            At<u32*>(holder, 0x40) = s_IconList;
+            At<u32>(holder, 0x38) = IconListCap;
+            LOG("dual8: parts icon request list: room for %u (was %u)", IconListCap, cap);
+        }
+        u32 before = DropRepeats(holder);
+        uintptr_t base = exl::util::modules::GetTargetStart();
+        s32 added = 0;
+        s_IconOk = 0;
+        for (s32 k = 0; k < 4 && k < extra; k++) {
+            /* B's pick fields: live in the Player objects while B is switched in, else B's copy */
+            u8 pick[PlPickSize];
+            u8* pl = PlayerObj(k);
+            std::memcpy(pick, s_InB && pl != nullptr ? pl + PlPick : s_BPlayer[k], PlPickSize);
+            u32 chara = At<u32>(pick, 0x10);
+            if (config::Get().iconstress)
+                chara = 20 + static_cast<u32>(k);
+            if (chara >= 0x40)
+                continue;
+            u32 variant = reinterpret_cast<u32 (*)(u8*)>(base + game::PartsVariant)(pick + 4);
+            u32 n0 = At<u32>(holder, 0x48);
+            if (n0 + 56 > IconListCap)   /* 4104A8 asks for up to 41 bodies + 15 gliders */
+                break;
+            reinterpret_cast<void (*)(u8*, u32*, u32)>(base + game::IconRequest)(holder, &chara, variant);
+            if (DropRepeats(holder) > IconBudget) {
+                At<u32>(holder, 0x48) = n0;   /* doesn't fit: this player's parts show in a loaded colour (FallbackIcons) */
+            } else {
+                added++;
+                s_IconOk |= 1u << k;
+            }
+        }
+        LOG("dual8: parts icons: %u for players 1-4, %u with %d of players 5-%d (at most %u)", before, At<u32>(holder, 0x48), added, 4 + extra, IconBudget);
+        LogIconHeap("commit");
+    }
+
+    /*
+     * A player 5-8 whose colour icons didn't fit: their reels look the icons up for a character whose icons are loaded (player 1's), so the
+     * boxes show the right part in that colour instead of nothing. The reel keeps the character for its lookups at +0x278 (474BF0 sets it on
+     * every refill, so it is put back each frame); a change redraws the reel's items (+0x14).
+     */
+    static void FallbackIcons() {
+        if (s_Phase != 1 || !s_PartsStarted || s_BPages[KParts] == nullptr)
+            return;
+        u8* b = s_BPages[KParts];
+        u8* p1 = PlayerObj(0);
+        if (p1 == nullptr || s_InB)
+            return;
+        u32 shown = At<u32>(p1, PlPick + 0x10);   /* player 1's character: its icons are always loaded */
+        for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++) {
+            if (s_IconOk & (1u << k))
+                continue;
+            for (ptrdiff_t off : { 0x3D0, 0x3E0, 0x3F0 })
+                if (k < static_cast<s32>(At<u32>(b, off)))
+                    if (u8* r = At<u8**>(b, off + 8)[k])
+                        if (At<u32>(r, 0x278) != shown) {
+                            At<u32>(r, 0x278) = shown;
+                            for (s32 i = 0; i < At<s32>(r, 0x280) && i < 6; i++)
+                                r[0x288 + i * 0x18 + 0x14] = 1;
+                        }
         }
     }
 
@@ -413,9 +533,17 @@ namespace mk8p::selscreen {
             std::snprintf(nm, sizeof(nm), "N_Player_%02d", k);
             s32 nth = 0;
             u8* grp = FindDeep(root, nm, nth);
-            TintTree(grp, Hue58[k], 0);
-            if (grp != nullptr && k >= config::g_RequestedPlayers - 4)
-                grp[game::PaneFlags] &= ~1;   /* rows of players 5-8 nobody plays stay empty */
+            /* rows of players 5-8 nobody plays: the game's empty slot ("----" banner, empty strip), in grey as on Switch 2 */
+            TintTree(grp, k < config::g_RequestedPlayers - 4 ? Hue58[k] : -1, 0);
+            /* its name: "----" (the parts screen writes it; the character screen kept the default character's name) */
+            if (grp != nullptr && k >= config::g_RequestedPlayers - 4 && s_Phase == 0) {
+                char ln[16];
+                std::snprintf(ln, sizeof(ln), "L_Name_%02d", k);
+                s32 n1 = 0, n2 = 0;
+                u8* name = FindDeep(grp, ln, n1);
+                if (u8* text = name != nullptr ? FindDeep(name, "T_Name_00", n2) : nullptr)
+                    reinterpret_cast<void (*)(u8*, const char16_t*)>(Base() + game::UiSetText)(text, u"----");
+            }
         }
     }
 
@@ -1201,6 +1329,18 @@ namespace mk8p::selscreen {
             At<u32>(b, 0x180) = At<u32>(a, 0x180);
         }
         Fn<void (*)(u8*, u32)>(game::PartsFillReels)(b, 0);
+        /*
+         * Each reel's item slots (reel +0x288 + i * 0x18: reel, picture pane, +0x10 the item shown, +0x14 "redraw") skip an item equal to the one they
+         * show (473F50). B's reels are new, so every slot "shows" item 0 without a picture: item 0 (Standard Kart, Super Glider) was never drawn (blank
+         * boxes in players 5-8's strips, emulator). Mark them all as showing nothing.
+         */
+        for (ptrdiff_t off : { 0x3D0, 0x3E0, 0x3F0 })
+            for (u32 k = 0; k < At<u32>(b, off) && k < 4; k++)
+                if (u8* r = At<u8**>(b, off + 8)[k])
+                    for (s32 i = 0; i < At<s32>(r, 0x280) && i < 6; i++) {
+                        At<u32>(r, 0x288 + i * 0x18 + 0x10) = ~0u;
+                        r[0x288 + i * 0x18 + 0x14] = 1;
+                    }
         /* the parts flow's own grid (body / tire / glider columns per slot): A's cursors are activated by the page activation (8BB4FC -> 8AFDD0) */
         if (u8* pg = At<u8*>(b, 0x1B0)) {
             Fn<void (*)(u8*)>(game::GridActivateAll)(pg);
@@ -1386,6 +1526,7 @@ namespace mk8p::selscreen {
             for (s32 k = 0; k < 4; k++)
                 At<u8*>(scene, 0xC68 + 8 * k) = focus[k];
         ExitB();
+        FallbackIcons();
     }
 
     void ExitB() {

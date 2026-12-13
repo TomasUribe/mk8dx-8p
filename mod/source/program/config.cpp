@@ -95,6 +95,7 @@ namespace mk8p::config {
             else if (tok == "hud58") s_Flags.hud58 = true;
             else if (tok == "grid58") s_Flags.grid58 = true;
             else if (tok == "spare58") s_Flags.spare58 = true;
+            else if (tok == "iconstress") s_Flags.iconstress = true;
             else if (tok == "vpad58") s_Flags.vpad58 = true;
             else if (tok == "selprobe") s_Flags.selprobe = true;
             else if (tok == "randpicks58") { s_Flags.randpicks58 = true; picks::SetRandom(true); }
@@ -214,6 +215,12 @@ namespace mk8p::config {
         constexpr const char* PodiumGuardPath = "sd:/mk8dx-8p/podiumguard.txt";
         constexpr const char* PodiumOffPath = "sd:/mk8dx-8p/podiumoff.txt";
         bool s_PodiumArmed = false;
+        /* boot guard: with podium58, written at the start and removed after ~30 s of menu frames; still there at the next start (the game
+         * died early: the 8-kart menu's intermittent null reads, see docs/STATUS.md) -> bootoff.txt, podium58 / podium8chars off */
+        constexpr const char* BootGuardPath = "sd:/mk8dx-8p/bootguard.txt";
+        constexpr const char* BootOffPath = "sd:/mk8dx-8p/bootoff.txt";
+        bool s_BootArmed = false;
+        u32 s_BootFrames = 0;
         s32 s_GuardStage = 0;
         bool s_GuardArmed = false;
     }
@@ -251,6 +258,20 @@ namespace mk8p::config {
             s_Flags.podium8chars = false;
             LOG("loadguard: podium8chars off (podiumoff.txt; scripts/deploy-sd.sh resets it)");
         }
+        if (ReadSmall(BootGuardPath, pm, sizeof(pm)) >= 0) {
+            nn::fs::DeleteFile(BootGuardPath);
+            WriteWhole(BootOffPath, "1\n", 2);
+            LOG("loadguard: the last start never reached 30 s in the menus -> podium58 off");
+        }
+        if (s_Flags.podium58 && ReadSmall(BootOffPath, pm, sizeof(pm)) >= 0) {
+            s_Flags.podium58 = false;
+            s_Flags.podium8chars = false;
+            LOG("loadguard: podium58 and podium8chars off (bootoff.txt; scripts/deploy-sd.sh resets it)");
+        }
+        if (s_Flags.podium58 && !s_BootArmed) {
+            s_BootArmed = true;
+            WriteWhole(BootGuardPath, "1\n", 2);
+        }
         /* wide mode (layers58) is the newest and heaviest part of a 5-8 player race: the first thing to go (back to the time-shared views
          * when the config has them) */
         bool wide = s_Flags.layers58;
@@ -287,6 +308,14 @@ namespace mk8p::config {
         s_GuardArmed = true;
         if (s_GuardStage < 4 && (s_Flags.hud58 || s_Flags.grid58 || s_Flags.views58 || s_Flags.layers58))
             WriteWhole(GuardPath, "1\n", 2);
+    }
+
+    void BootGuardTick() {
+        if (!s_BootArmed || ++s_BootFrames < 1800)
+            return;
+        s_BootArmed = false;
+        nn::fs::DeleteFile(BootGuardPath);
+        LOG("loadguard: 30 s of menu frames: boot guard removed");
     }
 
     void PodiumGuardArm() {

@@ -468,6 +468,13 @@ namespace {
         static u32 Callback(s32 racer) { return hud::RowHighlight(racer, Orig(racer)); }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(IconCommitHook) {
+        static void Callback(u8* holder) {
+            selscreen::BeforeIconCommit(holder);
+            Orig(holder);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(PauseSwitchUpdateHook) {
         static void Callback(u8* sw, bool flag) { pause::SwitchUpdate(sw, flag, [](u8* s, bool f) { Orig(s, f); }); }
     };
@@ -892,6 +899,7 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
         static void Callback(u8* scene) {
             Orig(scene);
+            config::BootGuardTick();
             if (config::Get().rumble58)
                 drive::RumbleWatchdog();
             if (config::Get().pause58)
@@ -1310,6 +1318,25 @@ namespace {
     /* Kart::setViewMask (16F060: kart, mask): the menu UI (148540 / 148B20 / 149918) asks the director for its player's kart; a menu
      * controller of player -1 (podium58's karts 5-8) gets none and the call wrote to address 0x362 (emulator log: Unmapped Write8 @0x362;
      * a console would crash) */
+    /*
+     * podium58: the UI controllers of menu karts 5-8 belong to player -1: their first state (148444) reads the player's kart, null, at +0x362
+     * (emulator: 4 null reads at the start of the intermittent boot reads, docs/STATUS.md). They don't run; podium58 shows those karts itself
+     * (share.cpp MenuKartViews).
+     */
+    HOOK_DEFINE_TRAMPOLINE(MenuKartCtlHook) {
+        static void Callback(u8* ctl, u64 a, u64 b) {
+            if (*reinterpret_cast<s32*>(ctl + 0xC0) < 0) {
+                static bool s_Logged = false;
+                if (!s_Logged) {
+                    s_Logged = true;
+                    LOG("podium58: menu kart controller of player -1 (%p) not run", ctl);
+                }
+                return;
+            }
+            Orig(ctl, a, b);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(KartViewMaskHook) {
         static void Callback(u8* kart, u8 mask) {
             if (kart == nullptr)
@@ -1568,15 +1595,25 @@ namespace {
      * every frame until the race (emulator: Unmapped Write32 from 0 to 0x2C2000, then ~2500 reads a second; a console would crash).
      * Players 5-8's characters say nothing when picked.
      */
-    static bool SkipSe(u8* rec) {
-        s32 id = *reinterpret_cast<s32*>(rec + 0xD5C);
-        return config::Get().podium8chars && (s_Podium8 || s_KartHeapDiv > 1) && id >= 4 && id < 8;   /* the 8-kart menu director, never a race */
+    static bool SkipSe(u8* rec, u8* holder) {
+        if (!config::Get().podium8chars)
+            return false;
+        /* the racer: the record's slot in the racer manager (rm + k * 0x20 + 0x160 / 0x168), else its id (+0xD5C, which a load can come before) */
+        s32 id = -1;
+        if (u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)())
+            for (s32 k = 0; k < 12 && id < 0; k++)
+                if (*reinterpret_cast<u8**>(rm + k * 0x20 + 0x160) == rec || *reinterpret_cast<u8**>(rm + k * 0x20 + 0x168) == rec)
+                    id = k;
+        if (id < 0)
+            id = *reinterpret_cast<s32*>(rec + 0xD5C);
+        (void)holder;
+        return id >= 4 && id < 8 && (s_Podium8 || s_KartHeapDiv > 1);   /* the 8-kart menu director, never a race */
     }
     HOOK_DEFINE_TRAMPOLINE(DriverSeLoad) {
-        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x2C0) ? 0 : Orig(holder, picks, n); }
+        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x2C0, holder) ? 0 : Orig(holder, picks, n); }
     };
     HOOK_DEFINE_TRAMPOLINE(BodySeLoad) {
-        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x360) ? 0 : Orig(holder, picks, n); }
+        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x360, holder) ? 0 : Orig(holder, picks, n); }
     };
 
     HOOK_DEFINE_TRAMPOLINE(RacerLoadPhase) {
@@ -1653,6 +1690,8 @@ namespace {
         }
         if (f.drive58 && f.pause58)
             PauseSwitchUpdateHook::InstallAtOffset(game::PauseSwitchUpdate.offset);
+        if (f.dual8)
+            IconCommitHook::InstallAtOffset(game::IconCommit.offset);
         if (f.drive58 && f.wait58)
             RaceOverHook::InstallAtOffset(game::RaceOver.offset);
         if (f.view5 || f.viewprobe || f.hudalt || f.target58)
@@ -1720,6 +1759,7 @@ namespace {
             KartPlayerInfoHook::InstallAtOffset(game::KartPlayerInfo.offset);
             KartUiNotifyHook::InstallAtOffset(game::KartUiNotify.offset);
             KartViewMaskHook::InstallAtOffset(game::KartViewMask.offset);
+            MenuKartCtlHook::InstallAtOffset(game::MenuKartCtlUpdate.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
             BPageTick::InstallAtOffset(game::PageTick.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);

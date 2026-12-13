@@ -37,6 +37,8 @@ namespace mk8p::selscreen {
     void Swap();
     /* dual8: player 5+k's current character / body / tire (B's copy of the race settings' pick tables), false when unknown */
     bool BPick(s32 k, u32& chara, u32& body, u32& tire);
+    /* dual8: the parts icon holder's commit (40C29C): players 5-8's characters' colour icons are requested too (only players 1-4's were) */
+    void BeforeIconCommit(u8* holder);
     /* probe: log the pane tree of UI page `id` */
     void DumpPageTree(u32 id);
 }

@@ -17,7 +17,7 @@ esac
 mkdir -p "$MODDIR" "$SD/mk8dx-8p"
 cp "$ROOT/mod/deploy/subsdk9" "$ROOT/mod/deploy/main.npdm" "$MODDIR/"
 cp "$CONFIG" "$SD/mk8dx-8p/config.txt"
-[ "${KEEPGUARD:-0}" = 1 ] || rm -f "$SD/mk8dx-8p/loadguard.txt" "$SD/mk8dx-8p/guardstage.txt" "$SD/mk8dx-8p/podiumguard.txt" "$SD/mk8dx-8p/podiumoff.txt" "$SD/mk8dx-8p/bisect.txt" "$SD/mk8dx-8p/bisect-next.txt"   # KEEPGUARD=1: guard tests
+[ "${KEEPGUARD:-0}" = 1 ] || rm -f "$SD/mk8dx-8p/loadguard.txt" "$SD/mk8dx-8p/guardstage.txt" "$SD/mk8dx-8p/podiumguard.txt" "$SD/mk8dx-8p/podiumoff.txt" "$SD/mk8dx-8p/bootguard.txt" "$SD/mk8dx-8p/bootoff.txt" "$SD/mk8dx-8p/bisect.txt" "$SD/mk8dx-8p/bisect-next.txt"   # KEEPGUARD=1: guard tests
 echo "mod installed to $MODDIR"; ls -la "$MODDIR"
 echo "config: $(grep -v '^#' "$CONFIG" | tr '\n' ' ')"
 echo "log will be $SD/mk8dx-8p/log.txt (collect with emu/collect-logs.sh)"
