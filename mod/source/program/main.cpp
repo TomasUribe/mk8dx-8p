@@ -1282,8 +1282,12 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(KartPlayerInfoHook) {
         static u64 Callback(s32 kart) {
             uintptr_t from = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - exl::util::modules::GetTargetStart();
-            if (s_Podium8 && s_KartHeapDiv <= 1 && config::Get().podium8 && kart >= 4 && kart < 8 && from >= 0x16EDDC && from < 0x16EEF0)
-                return reinterpret_cast<u64>(share::PodiumPlayerInfo(kart, reinterpret_cast<u8*>(Orig(kart - 4))));   /* the character load (16EDDC) only */
+            (void)from;
+            /* podium8chars: Kart::playerInfo = the current record of the kart's racer (884B50); racer k's own record for every caller once it
+             * is loaded (given to the character load 16EDDC only, the new model was built from it but its bones were looked up by player
+             * k-4's character elsewhere: index -1, crash at E0284) */
+            if (s_Podium8 && s_KartHeapDiv <= 1 && config::Get().podium8 && config::Get().podium8chars && kart >= 4 && kart < 8)
+                return reinterpret_cast<u64>(share::PodiumPlayerInfo(kart, reinterpret_cast<u8*>(Orig(kart - 4))));
             if ((s_KartHeapDiv > 1 || (s_Podium8 && config::Get().podium8)) && kart >= 4 && kart < 8)
                 kart -= 4;
             return Orig(kart);
@@ -1323,7 +1327,22 @@ namespace {
                 *cnt = 8;   /* the menu's podium scene: 8 karts (players 5-8's podiums) */
                 s_KartHeapDiv = 2;
             }
+            /*
+             * podium8chars: racers 4-7 typed as humans during the init, so the record setup (884BD8, called with the director's kart count)
+             * gives them resource records of their own, as in a race (players 5-8's podium karts then load their own characters).
+             */
+            u32 savedType[4] = {};
+            bool own = config::Get().podium8chars && rc != nullptr && s_KartHeapDiv > 1;
+            if (own)
+                for (s32 k = 0; k < 4; k++) {
+                    u32* t = reinterpret_cast<u32*>(rc + game::RaceInfoRacers + (4 + k) * game::RacerConfigSize + 0x14);
+                    savedType[k] = *t;
+                    *t = 0;
+                }
             Orig(dir);
+            if (own)
+                for (s32 k = 0; k < 4; k++)
+                    *reinterpret_cast<u32*>(rc + game::RaceInfoRacers + (4 + k) * game::RacerConfigSize + 0x14) = savedType[k];
             s_Podium8 = s_KartHeapDiv > 1;
             s_KartHeapDiv = 0;
             if (cnt != nullptr)
@@ -1533,6 +1552,22 @@ namespace {
 
     /* ---- racers (character / kart parts for players 5-8) ---- */
 
+    /*
+     * podium8chars: menu racers 4-7's sound loads (the record's Driver SE +0x2C0 / Body SE +0x360 holders: the character's voice) are
+     * skipped: loaded, they wrote megabytes to address 0 (emulator log: Unmapped Write32 from 0 to 0x2C2000; a console would crash).
+     * Players 5-8's characters say nothing when picked.
+     */
+    static bool SkipSe(u8* rec) {
+        s32 id = *reinterpret_cast<s32*>(rec + 0xD5C);
+        return config::Get().podium8chars && sel::SelectUp() && id >= 4 && id < 8;
+    }
+    HOOK_DEFINE_TRAMPOLINE(DriverSeLoad) {
+        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x2C0) ? 0 : Orig(holder, picks, n); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(BodySeLoad) {
+        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x360) ? 0 : Orig(holder, picks, n); }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(RacerLoadPhase) {
         static void Callback(u8* mgr, s64 phase) {
             racers::BeforeLoadPhase(mgr, static_cast<s32>(phase));
@@ -1716,8 +1751,12 @@ namespace {
             CamBindViews::InstallAtOffset(game::CamBindViews.offset);   /* bind58 calls it either way */
         /* Config picks (p5=..p8=) go through the same setter hooks as copypicks. */
         bool picks58 = f.copypicks || f.randpicks58 || picks::For(0) || picks::For(1) || picks::For(2) || picks::For(3);
-        if (f.racerprobe || picks58)
+        if (f.racerprobe || picks58 || f.podium8chars)
             RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);
+        if (f.podium8chars) {
+            DriverSeLoad::InstallAtOffset(game::RecordDriverSeLoad.offset);
+            BodySeLoad::InstallAtOffset(game::RecordBodySeLoad.offset);
+        }
         if (picks58) {
             RacerSetInfo::InstallAtOffset(game::RacerSetInfo.offset);
             RacerSetInfoLoad::InstallAtOffset(game::RacerSetInfoLoad.offset);

@@ -10,6 +10,7 @@
 #include "layout.hpp"
 #include "select.hpp"
 #include "selscreen.hpp"
+#include "racers.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -597,68 +598,34 @@ namespace mk8p::share {
     PODIUM_UI_GUARD(430D5C)   /* 148444 -> 427654: the platform's settings for the kart's player */
 #undef PODIUM_UI_GUARD
 
-    static void InstallKartLoadHook();
     static u8* MenuKartEntry(s32 k);
 
     void InstallPodiumHooks() {
-        InstallKartLoadHook();
         UiGuard_430E58::InstallAtOffset(0x430E58);
         UiGuard_430D5C::InstallAtOffset(0x430D5C);
     }
 
     /*
-     * A menu kart loads its driver and parts from Kart::playerInfo(kart) (16EDDC -> 16DEF4: +0xD40 body, +0xD44 tire, +0xD48 glider,
-     * +0xD4C character), which only has players 1-4. Karts 4-7 get a copy of player k-4's record with player k+1's picks.
+     * podium8chars: players 5-8's podium karts (karts 4-7 of podium58's 8-kart menu director) show their own characters. As in a race,
+     * racers 4-7 have resource records of their own (the record setup gives them records when they are typed as humans while the director
+     * initialises, main.cpp) and the racer manager's load step fills them from players 5-8's picks (racers.cpp). A kart reads its character
+     * through Kart::playerInfo = the current record of its racer (884B50): karts 4-7 get racer k's own record once it is loaded, player
+     * k-4's before (the screen's first build: an empty record gives the menu's gold-coin placeholder, whose bone indices then broke the next
+     * load's animation code).
      */
-    /*
-     * The loader reads the record during 16EDDC only (16DEF4 copies +0xD40 / +0xD4C into the new set), so for that call player k-4's
-     * real record carries player k+1's picks and gets its own back afterwards (a copy of the record hung Eden a few seconds later).
-     */
-    static u32 s_PodiumChara[4] = { ~0u, ~0u, ~0u, ~0u };
-    static s32 s_Loading = -1;   /* kart 4-7 inside 16EDDC */
-    static u8* s_Patched = nullptr;
-    static u32 s_Saved[4];
-
-    u8* PodiumPlayerInfo(s32 kart, u8* base) {
-        u32 chara, body, tire;
-        if (base == nullptr || kart != s_Loading || s_Patched != nullptr || !selscreen::BPick(kart - 4, chara, body, tire))
-            return base;
-        std::memcpy(s_Saved, base + 0xD40, sizeof(s_Saved));
-        s_Patched = base;
-        At<u32>(base, 0xD4C) = chara;
-        if (body < 0x100) At<u32>(base, 0xD40) = body;
-        if (tire < 0x100) At<u32>(base, 0xD44) = tire;
-        return base;
+    static u8* RacerRecord(s32 k) {
+        u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
+        if (rm == nullptr || k < 0 || k >= 12)
+            return nullptr;
+        u8* r = rm + k * 0x20;
+        return At<u8*>(r, 0x160 + (At<s32>(r, 0x170) == 1 ? 8 : 0));
     }
 
-    HOOK_DEFINE_TRAMPOLINE(KartLoadHook) {
-        static void Callback(u8* entry) {
-            s32 k = entry != nullptr ? At<s32>(entry, 0x40) : -1;
-            s_Loading = k >= 4 && k < 8 ? k : -1;
-            Orig(entry);
-            if (s_Patched != nullptr)
-                std::memcpy(s_Patched + 0xD40, s_Saved, sizeof(s_Saved));
-            s_Patched = nullptr;
-            s_Loading = -1;
-        }
-    };
-
-    /*
-     * 16DC0C(entry, 30): 30 physics steps so a reloaded kart settles on its platform. For karts 4-7 (parked, no ground under them)
-     * it never returns (Eden at 0 fps); they only stand in their podium view, so it is skipped.
-     */
-    HOOK_DEFINE_TRAMPOLINE(KartSettleHook) {
-        static void Callback(u8* entry, s32 steps) {
-            s32 k = entry != nullptr ? At<s32>(entry, 0x40) : -1;
-            if (k >= 4 && k < 8 && config::Get().podium8chars)
-                return;
-            Orig(entry, steps);
-        }
-    };
-
-    static void InstallKartLoadHook() {
-        KartLoadHook::InstallAtOffset(0x16EDDC);
-        KartSettleHook::InstallAtOffset(0x16DC0C);
+    u8* PodiumPlayerInfo(s32 kart, u8* base) {
+        if (!config::Get().podium8chars || kart < 4 || kart >= 8)
+            return base;
+        u8* rec = RacerRecord(kart);
+        return rec != nullptr && At<u8*>(rec, 0xD38) != nullptr && rec[0xD60] != 0 && At<s32>(rec, 0xD4C) >= 0 ? rec : base;
     }
 
     constexpr f32 PodiumZoom = 0.75f;   /* camera distance of players 5-8's podium shots, relative to the game's */
@@ -683,18 +650,26 @@ namespace mk8p::share {
                 continue;
             if (k >= 4) {
                 /*
-                 * Karts 4-7's menu controllers (+0x30: player UI, camera, turntable) were never set up (player -1) and reach the presenter
-                 * with that index; the game skips all of it for a kart without one (16EF8C, 16E8D4), and these views have their own camera.
+                 * Player k+1's pick changed: the kart waits for its record (state 4, what the menu's 3DEF38 does for players 1-4) and the
+                 * racer manager's load step (618DD0: step 5) loads racer k's record from the configs; the director's own filter / swap /
+                 * load callbacks then reload the kart, once. Only with karts 4-7 idle (state 3): a step asked for while one of them was
+                 * still loading reloaded it into the set heap it was filling, which overflowed (1.5 MB): operator new gave null for its
+                 * Piranha Plant's effect user and the effect system was corrupted (the podium "freeze" of rounds 1-7).
                  */
-                if (config::Get().podium8chars)
-                    At<u8*>(kart, 0x30) = nullptr;
-                /* (re)load its character when player k+1's changes: 16F08C, what the director does for a player's kart */
                 u32 chara, body, tire;
-                if (config::Get().podium8chars && selscreen::BPick(k - 4, chara, body, tire) && chara != s_PodiumChara[k - 4] && At<s32>(kart, 0x358) == 3) {
-                    s_PodiumChara[k - 4] = chara;
-                    kart[0x362] = static_cast<u8>(1u << k);   /* the views its models are shown in (16E184 at the end of the load) */
-                    reinterpret_cast<void (*)(u8*)>(Base() + 0x16F08C)(kart);
-                    LOG("podium8: kart %d loads character %u (body %u tire %u)", k, chara, body, tire);
+                if (config::Get().podium8chars && selscreen::BPick(k - 4, chara, body, tire)) {
+                    static u32 s_Asked[4] = { ~0u, ~0u, ~0u, ~0u };
+                    static s32 s_State[4] = { 3, 3, 3, 3 };
+                    s_State[k - 4] = At<s32>(kart, 0x358);
+                    u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
+                    bool idle = s_State[0] == 3 && s_State[1] == 3 && s_State[2] == 3 && s_State[3] == 3;
+                    if (chara != s_Asked[k - 4] && rm != nullptr && idle) {
+                        s_Asked[k - 4] = chara;
+                        kart[0x362] = static_cast<u8>(1u << k);   /* the views its models are shown in (16E184 at the end of the load) */
+                        At<s32>(kart, 0x35C) = 0;
+                        At<s32>(kart, 0x358) = 4;
+                        reinterpret_cast<bool (*)(u8*, s64, s32)>(Base() + 0x618DD0)(rm, 5, 0);
+                    }
                 }
             }
             {   /* the kart's character models (its current set of two, entry +0x248 + set * 0x78, models at node +0x10): 113C88(model, on, view) */

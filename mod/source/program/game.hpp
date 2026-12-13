@@ -325,6 +325,8 @@ namespace mk8p::game {
     constexpr Site HeapCreate           { "sead::ExpHeap::create",     0x605128, 0x120000A5 };
     constexpr Site KartPlayerInfo       { "Kart::playerInfo",          0x89FC4C, 0xF81E0FF3 };
     constexpr Site KartViewVis          { "Kart::setModelViewVisible", 0x173448, 0x6DBB2BEB };
+    constexpr Site RecordDriverSeLoad   { "RacerRecord::loadDriverSe", 0x89708C, 0xD10183FF };   /* (record +0x2C0 holder, picks, flag) */
+    constexpr Site RecordBodySeLoad     { "RacerRecord::loadBodySe",   0x897FB4, 0xD10103FF };   /* (record +0x360 holder, picks, flag) */
     constexpr Site KartViewMask         { "Kart::setViewMask",         0x16F060, 0x394D8008 };   /* (kart, mask): +0x362, reloads the views if loaded */
     constexpr Site KartUiNotify         { "MenuUi::kartNotify",        0x427648, 0xF9403800 };
     constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
@@ -440,7 +442,7 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageUpdate, PageCalc, UiActivate, RankPartInit, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, LayerCalc, RendererCalc, FrameStep684EF0, JobListPrepare, JobListRun, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit,
     };
 

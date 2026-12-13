@@ -82,7 +82,8 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `dual8` | with `sel8`: players 5-8 pick on the same screens at the same time as players 1-4 (a second instance of the select pages, pads 5-8, Switch 2 colours red / blue / purple / orange); `configs/play-dual8.txt` |
 | `layers58`, `wide58` | eight real 3D views instead of time sharing (every cell drawn every frame); emulator-proven through a whole 8-player Grand Prix, VS races and Balloon Battle, console memory untested; `configs/play-dual8.txt` |
 | `widebattle58` | with `layers58 wide58` and the time-shared views58: battles drawn with eight real views, races time-shared |
-| `podium8` | with `layers58 wide58`: players 5-8's 3D podiums on the character screen (their karts still show the default character) |
+| `podium8` | with `layers58 wide58`: players 5-8's 3D podiums on the character screen |
+| `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash; their voices are not loaded there); in `configs/play-dual8.txt` |
 | `hudcol58` | with `hud58`: players 5 / 6's item box, coin and lap counter in red / blue (the game's team colours) |
 | `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, L / R switch their smart steering / auto-accelerate (auto-accelerate applied; smart steering not yet) |
 | `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |

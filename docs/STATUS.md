@@ -1,5 +1,27 @@
 # Status log (newest first)
 
+## 2026-12-13 (emulator): players 5-8's podium characters work; in the everyday config
+
+- Round 9, the last pieces after round 8's heap-overflow fix:
+  - Kart::playerInfo (89FC4C) is the current record of the kart's racer (884B50 with the Player's +0x230). Giving karts 4-7 racer k's
+    own record only inside the character load (16EDDC) built the new driver model from it while the rest of the build looked its bones
+    up by player k-4's character: index -1 into the model's table at +0x38 (crash at E0284 / F37AC, the "animation" crash). Now every
+    caller gets racer k's own record once it is loaded (+0xD60, character >= 0), player k-4's before.
+  - Karts 4-7 keep their menu controller (+0x30); detaching it left them on the menu's gold-coin placeholder.
+  - The settle / animation skips of rounds 1-4 are gone (they were workarounds for the corruption): karts 5-8 animate like 1-4.
+  - The load-step functor wrappers are gone: racers 4-7 get their own records at the director's init and go through the director's own
+    filter / swap / load callbacks (13E2AC / 13E2E8 / 13E30C) like players 1-4; a pick change sets the kart waiting (state 4) and asks
+    for step 5 with karts 4-7 idle.
+  - Still skipped: racers 4-7's sound loads (Driver / Body SE): loaded, they write megabytes to address 0 (a console crash); players
+    5-8's characters don't speak on the character screen.
+- Emulator: everyday config + podium58 podium8chars: 10-12 pick changes in a row (Mario ... Birdo), a heavy-character run (Yoshi, Metal
+  Mario, Wario, Waluigi, DK, Bowser, Dry Bones, Bowser Jr, Dry Bowser ...), each kart showing its player's character at 44-48 fps,
+  0 crashes, 0 unmapped accesses; the race after the screen starts normally (0 / 0). `podium58` + `podium8chars` are now in
+  configs/play-dual8.txt / play-dual8-wide.txt. emu/podtest.sh: the podium test (pick changes, screenshots, crash / unmapped counts).
+- Grand Prix regression (everyday config + autodrive58, MODE=gp): 4 races, standings, back to the character screen, 0 crashes. Eden
+  logged ~680k null reads (0x58 / 0x9C / 0x41 / 0x610 / 0x42C / 0x108) in that run, from autodrive58 (the test-only switch of the
+  players' karts to the CPU): the same GP without it, and the podium / VS runs, have none.
+
 ## 2026-12-12 (emulator): podium8chars round 8: the 7-round "freeze" found (a double load overflowing a kart heap); null accesses fixed
 
 - Root cause of rounds 1-7: with `own8`, the mod's load-step filter wrapper accepted racers 4-7 in every step (players 1-4 go through

@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "config.hpp"
+#include "selscreen.hpp"
 #include "game.hpp"
 #include "picks.hpp"
 #include "pause.hpp"
@@ -63,6 +64,28 @@ namespace mk8p::racers {
             u8* p0 = pm != nullptr && At<u8**>(pm, 0x58) != nullptr ? At<u8**>(pm, 0x58)[0] : nullptr;
             u8* pc = p0 != nullptr ? At<u8*>(p0, 0x200) : nullptr;
             LOG("stateprobe: load phase %d, controller 0 at %p, player 0 at %p (motion %d), its controller at %p", phase, c0, p0, p0 ? p0[0x208] : -1, pc);
+        }
+        /*
+         * podium8chars: on the 8-player character screen racers 4-7 (their own records, see main.cpp's director init) get players 5-8's
+         * current picks and an id, so the load step fills their records too; the menu director's own filter / swap / load callbacks then
+         * reload karts 4-7 like players 1-4's (share.cpp asks for the step and sets the kart waiting).
+         */
+        if (config::Get().podium8chars && AppliesConfigs(phase) && sel::SelectUp() && config::g_RequestedPlayers > 4) {
+            RacerConfig* cfg = Configs(mgr);
+            for (s32 s = 0; s < config::g_RequestedPlayers - 4 && s < 4; s++) {
+                u32 chara, body, tire;
+                if (!selscreen::BPick(s, chara, body, tire))
+                    continue;
+                RacerConfig& c = cfg[4 + s];
+                c.character = chara;
+                c.body = body < 0x100 ? body : cfg[0].body;
+                c.tire = tire < 0x100 ? tire : cfg[0].tire;
+                c.glider = cfg[0].glider < 0x100 ? cfg[0].glider : 0;
+                c.variant = 0;
+                c.type = 0;
+                c.extra = 0;
+                At<s32>(mgr, game::RacerIdMap + (4 + s) * 4) = 4 + s;
+            }
         }
         if (!AppliesConfigs(phase) || !config::Get().racerprobe)
             return;

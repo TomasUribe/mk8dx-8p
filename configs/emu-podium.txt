@@ -32,5 +32,24 @@ hide=2
 sel8
 dual8
 applet8
-selprobe
+
+# wide: 8 real 3D views instead of time sharing (every cell drawn every frame, no flicker by design; Eden ~27 fps) and players 5-8's
+# 3D podiums on the character screen. Emulator-proven: full 8-player Grand Prix, VS races and Balloon Battle (2026-12-12);
+# console memory untested. The time-shared setup is play-dual8-shared.txt.
+layers58
+wide58
+podium8
+# players 5 / 6: red / blue item box, coin and lap counter (the game's team colours = Switch 2's players 5 / 6); emulator-proven
+hudcol58
+# players 5-8's controllers rumble on hits, spins and boosts (emulator: no side effects; the feel is untested on a console)
+rumble58
+# the race waits for players 5-8 to finish too (they were cut off once players 1-4 were done); emulator-proven
+wait58
+# players 5-8 pause the race with Plus / Minus and run the pause menu from their controller (their assists: the menu owner uses
+# the usual switches; the others L = smart steering, R = auto-accelerate while paused); emulator-proven
+pause58
+# players 5-8's 3D podium karts on the character screen (an 8-kart menu director) show the characters they pick (emulator: 12 changes in a
+# row, no crash; their characters' voices are not loaded on that screen)
 podium58
+podium8chars
+selprobe
