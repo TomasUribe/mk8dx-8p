@@ -468,6 +468,10 @@ namespace {
         static u32 Callback(s32 racer) { return hud::RowHighlight(racer, Orig(racer)); }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(RowSet) {
+        static void Callback(u8* row, s32* chara, s32 racer, u8 flag, u64 e) { Orig(row, chara, racer, flag, e); hud::AfterRowSet(row, racer); }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(HumanFill) {
         static void Callback(u8* src, u8* input) {
             if (drive::FillInput(At<u8*>(src, game::HumanSourceUnit), input))
@@ -888,6 +892,8 @@ namespace {
                 drive::RumbleWatchdog();
             if (config::Get().pause58)
                 pause::Tick();
+            if (config::Get().hud58)
+                hud::RowsTick();
             if (config::Get().dual8)
                 selscreen::UpdateB(scene);
             if (config::Get().selprobe)
@@ -1584,8 +1590,10 @@ namespace {
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
-        if (f.drive58 && f.hud58)
+        if (f.drive58 && f.hud58) {
             RowHighlight::InstallAtOffset(game::RowHighlight.offset);
+            RowSet::InstallAtOffset(game::RowSet.offset);
+        }
         if (f.drive58 && f.wait58)
             RaceOverHook::InstallAtOffset(game::RaceOver.offset);
         if (f.view5 || f.viewprobe || f.hudalt || f.target58)
@@ -1709,7 +1717,7 @@ namespace {
             ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
-        if (f.dual8 || f.pause58 || f.rumble58)
+        if (f.dual8 || f.pause58 || f.rumble58 || f.hud58)
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
         if (f.dual8)
             PartsFillReelsHook::InstallAtOffset(game::PartsFillReels.offset);

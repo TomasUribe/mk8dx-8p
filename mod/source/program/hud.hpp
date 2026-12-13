@@ -58,6 +58,8 @@ namespace mk8p::hud {
     void GridDividers(s32 cols, s32 players);
     /* Results / ranking rows: racers 4..7 (players 5-8's karts) get a player highlight instead of the CPU's. */
     u32 RowHighlight(s32 racer, u32 frame);
+    void AfterRowSet(u8* row, s32 racer);
+    void RowsTick();
     /* views58 / grid58: view v's HUD layer is fitted into a cell nx x ny of the quadrant its pages were built for; elements keep
      * their shape (inverse squeeze per element, like Split). Every frame the layer follows the cell. */
     void KeepShape(s32 v, f32 nx, f32 ny);

@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-12-12 (emulator): results rows of players 7 / 8 are purple / orange
+
+- The results board's row bar is the window pane W_BG_00 (vtable 12BF8E8) of each row (RankingRow::set 5205CC: row, &character,
+  racer; layout at row +0x30 -> +0x10 -> root +0x18; ui::findPane on row +0x30 finds nothing, so the mod walks the tree). Its four
+  vertex colours (+0xF0, RGBA bytes, top two lighter, alpha 0xDC) are written each frame by the highlight animation: e.g. player 3's
+  coral ff6464 / ff1e1e, player 1's yellow ffff00 / ffaa00, the CPU's 000000 / 0a0a0a at alpha 0xB4. Frames 10 / 11 just repeat 8 / 9.
+- Players 7 / 8 now take frames 3 / 1 and hud::RowsTick (scene update) writes purple b450ff / 781ec8 and orange ffa032 / e66400 over
+  them, only for rows whose frame RowHighlight replaced (team races keep their team colours). Emulator: all eight rows in their own
+  colour (1-4 yellow / cyan / coral / green, 5-8 red / blue / purple / orange).
+
 ## 2026-12-12 (emulator): podium8chars round 7: the crash is in the karts' effect user setup during the reload
 
 - Round 6 rebuilt on f57a2d8 (docs/wip/podium8chars-round7.patch: round 6 + an ExpHeap::tryAlloc probe). On this base the boot-time

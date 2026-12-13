@@ -533,22 +533,93 @@ namespace mk8p::hud {
         }
     }
 
+    u32 s_Recolour = 0;   /* racers whose highlight frame RowHighlight replaced */
+
+    /* racer = index into the racer entries (8ACE28), not a kart index: players 5-8 are the entries of karts 4..7 */
+    static s32 KartOfRacer(s32 racer) {
+        u8* list = reinterpret_cast<u8* (*)()>(Base() + game::RacerEntries)();
+        if (list == nullptr || racer < 0 || static_cast<u32>(racer) >= At<u32>(list, 0x50))
+            return -1;
+        u8* e = At<u8**>(list, 0x58)[racer];
+        return e != nullptr ? At<s32>(e, game::EntryKart) : -1;
+    }
+
     u32 RowHighlight(s32 racer, u32 frame) {
         s32 extra = config::g_RequestedPlayers - 4;
+        if (racer >= 0 && racer < 32)
+            s_Recolour &= ~(1u << racer);
         if (frame != 5 || racer < 0 || extra <= 0)   /* 1-4 players 1-4, 5 a CPU, 6 / 7 team colours (run k) */
             return frame;
-        /* racer = index into the racer entries (8ACE28), not a kart index: players 5-8 are the entries of karts 4..7 */
-        u8* list = reinterpret_cast<u8* (*)()>(Base() + game::RacerEntries)();
-        if (list == nullptr || static_cast<u32>(racer) >= At<u32>(list, 0x50))
-            return frame;
-        u8* e = At<u8**>(list, 0x58)[racer];
-        s32 kart = e != nullptr ? At<s32>(e, game::EntryKart) : -1;
+        s32 kart = KartOfRacer(racer);
         if (kart < 4 || kart >= 4 + extra || kart >= 8)
             return frame;
         /* The row animation has team frames past the 4 player colours (emulator, run l): 6 red, 7 blue (Switch 2's players 5 and 6), 8 / 9
-         * another blue / red. Players 7 and 8 (purple, orange on Switch 2) get 8 / 9 until rows can be tinted. */
-        static const u32 Frame[4] = {6, 7, 8, 9};
+         * another blue / red, and nothing further (10 / 11 repeat them). Players 7 and 8 (purple, orange on Switch 2) take player 3's coral
+         * and player 1's yellow, and RowsTick multiplies their bar (P_Base_00, vertex colours white otherwise) into purple / orange. */
+        static const u32 Frame[4] = {6, 7, 3, 1};
+        if (racer < 32)
+            s_Recolour |= 1u << racer;   /* players 7 / 8: RowsTick paints the bar (not in team races: their frame isn't 5) */
         return Frame[kart - 4];
+    }
+
+    /* results board rows (RankingRow::set 5205CC): the racer of each row, for players 7 / 8's colours */
+    namespace {
+        struct Row { u8* row; uintptr_t vt; s32 racer; };
+        Row s_Rows[16] = {};
+        u8* FindIn(u8* parent, const char* name, s32 depth) {
+            if (parent == nullptr || depth > 6)
+                return nullptr;
+            u8* head = parent + 0x20;
+            u8* node = At<u8*>(head, 0);
+            s32 guard = 0;
+            while (node != nullptr && node != head && guard++ < 64) {
+                u8* p = node - 0x08;
+                node = At<u8*>(node, 0);
+                if (std::strncmp(reinterpret_cast<const char*>(p + game::PaneName), name, 24) == 0)
+                    return p;
+                if (u8* f = FindIn(p, name, depth + 1))
+                    return f;
+            }
+            return nullptr;
+        }
+        /* the row's layout root: row +0x30 -> +0x10 layout -> +0x18 root pane (ui::findPane on row +0x30 finds nothing here) */
+        u8* RowPane(u8* row, const char* name) {
+            u8* lay = At<u8*>(row + 0x30, 0x10);
+            return FindIn(lay != nullptr ? At<u8*>(lay, 0x18) : nullptr, name, 0);
+        }
+    }
+
+    void AfterRowSet(u8* row, s32 racer) {
+        if (row == nullptr)
+            return;
+        s32 free = -1;
+        for (s32 i = 0; i < 16; i++) {
+            if (s_Rows[i].row == row) { free = i; break; }
+            if (free < 0 && (s_Rows[i].row == nullptr || At<uintptr_t>(s_Rows[i].row, 0) != s_Rows[i].vt)) free = i;
+        }
+        if (free < 0)
+            free = 0;
+        s_Rows[free] = { row, At<uintptr_t>(row, 0), racer };
+    }
+
+    void RowsTick() {
+        for (auto& r : s_Rows) {
+            if (r.row == nullptr || At<uintptr_t>(r.row, 0) != r.vt)
+                continue;
+            /*
+             * Players 7 / 8: the bar is the window pane W_BG_00, whose four vertex colours (+0xF0, RGBA bytes, top two lighter, alpha
+             * 0xDC) the highlight animation writes each frame (player 3's coral ff6464 / ff1e1e, yellow ffff00 / ffaa00 ...): written over
+             * with purple / orange after the scene's update.
+             */
+            s32 kart = KartOfRacer(r.racer);
+            if ((kart != 6 && kart != 7) || kart - 4 >= config::g_RequestedPlayers - 4 || r.racer >= 32 || (s_Recolour & (1u << r.racer)) == 0)
+                continue;
+            if (u8* bar = RowPane(r.row, "W_BG_00")) {
+                static const u32 Top[2] = { 0xDCFF50B4u, 0xDC32A0FFu }, Bottom[2] = { 0xDCC81E78u, 0xDC0064E6u };
+                At<u32>(bar, 0xF0) = At<u32>(bar, 0xF4) = Top[kart - 6];
+                At<u32>(bar, 0xF8) = At<u32>(bar, 0xFC) = Bottom[kart - 6];
+            }
+        }
     }
 
     void ForgetUnsquish() { s_NKept = 0; }
