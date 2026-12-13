@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-12-13 (emulator): wide races with podium58 fixed (players 5-8 raced as players 1-4); load guard for wide mode and the podium
+
+- With podium58 in the config, a wide race showed players 1-4's pictures in players 5-8's cells and players 5-8 raced as players 1-4's
+  characters: the race director's init (12 karts) ran while s_Podium8 still held "the menu's 8-kart podium", so KartPlayerInfoHook gave
+  karts 4-7 players 1-4's info. s_Podium8 is now set before the init. Emulator: players 5-8 on their own grid places with their own
+  picks again (in a GP only the first race was affected).
+- Load guard (config.cpp), for the first console runs:
+  - race loads: with layers58 in the config, stage 1 switches wide mode off (layers58 wide58 podium8: back to the time-shared views
+    the config also has); the old stages follow one later. Emulator: simulated hang -> stage 1 -> the next race ran time-shared.
+  - podium guard (new): sd:/mk8dx-8p/podiumguard.txt is written while players 5-8's podium karts reload and removed when they are idle
+    again; still there at the next start -> podiumoff.txt, podium8chars off until scripts/deploy-sd.sh removes it. Emulator: a normal
+    podium test leaves no file; a planted one switched podium8chars off.
+  - emu/install-mod.sh also clears the podium files (KEEPGUARD=1 keeps all guard files, for guard tests).
+- GP regression (everyday config + autodrive58): 4 races to the menus, 0 crashes, 0 unmapped accesses.
+
 ## 2026-12-13 (emulator): null reads from boot to the race with podium8chars fixed (racers 5-8's sound loads)
 
 - A battle with the everyday config + podium8chars logged ~400k null reads (0x58 / 0x9C / 0x41 / 0x610 / 0x42C / 0x108, ~2500 a second)

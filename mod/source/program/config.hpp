@@ -51,7 +51,7 @@ namespace mk8p::config {
         bool xhide58 = false;
         bool podium8 = false;
         bool autodrive58 = false;   /* testing: every kart drives itself after the countdown (races finish without input) */
-        bool podium8chars = false;   /* podium8 (experimental): karts 5-8 reload with players 5-8's characters (hangs a few seconds later in Eden) */   /* layers58: players 5-8's character-screen podiums drawn by the extra 3D layers */
+        bool podium8chars = false;   /* podium58: karts 5-8 of the character screen's podium show players 5-8's characters (podium guard in config.cpp) */
         bool wide58 = false;   /* layers58: models get 8 real view slots */
         bool cap58 = false;    /* layers58 experiment: cap the model view calc count at 4 */  /* layers58 experiment: extra layers placed but never made visible */
         bool rateprobe = false; /* probe: scene calc rates */
@@ -94,6 +94,9 @@ namespace mk8p::config {
     /* Load guard (see ApplyGuard): arm when a 5-8 player race starts loading, disarm at its first frame. */
     void GuardArm();
     void GuardDisarm();
+    /* podium8chars: a podium kart reload is running (armed) / all done (disarmed); see config.cpp */
+    void PodiumGuardArm();
+    void PodiumGuardDisarm();
     s32 GuardStage();
     /*
      * Bisecting without the PC: if sd:/mk8dx-8p/bisect.txt exists, each boot takes its next non-comment line

@@ -208,6 +208,11 @@ namespace mk8p::config {
     namespace {
         constexpr const char* GuardPath = "sd:/mk8dx-8p/loadguard.txt";
         constexpr const char* GuardStagePath = "sd:/mk8dx-8p/guardstage.txt";
+        /* podium guard: written while players 5-8's podium karts reload on the character screen; still there at the next start (a hang or a
+         * crash mid-reload) -> podiumoff.txt, and podium8chars stays off until scripts/deploy-sd.sh removes it */
+        constexpr const char* PodiumGuardPath = "sd:/mk8dx-8p/podiumguard.txt";
+        constexpr const char* PodiumOffPath = "sd:/mk8dx-8p/podiumoff.txt";
+        bool s_PodiumArmed = false;
         s32 s_GuardStage = 0;
         bool s_GuardArmed = false;
     }
@@ -228,29 +233,48 @@ namespace mk8p::config {
         char mark[16];
         if (ReadSmall(GuardPath, mark, sizeof(mark)) >= 0) {
             nn::fs::DeleteFile(GuardPath);
-            if (stage < 3)
+            if (stage < 4)
                 stage++;
             s32 len = snprintf(buf, sizeof(buf), "%d\n", stage);
             WriteWhole(GuardStagePath, buf, static_cast<size_t>(len));
             LOG("loadguard: the last race load never finished -> stage %d", stage);
         }
         s_GuardStage = stage;
-        if (stage >= 1) {
+        char pm[16];
+        if (ReadSmall(PodiumGuardPath, pm, sizeof(pm)) >= 0) {
+            nn::fs::DeleteFile(PodiumGuardPath);
+            WriteWhole(PodiumOffPath, "1\n", 2);
+            LOG("loadguard: players 5-8's podium karts never finished reloading last time -> podium8chars off");
+        }
+        if (s_Flags.podium8chars && ReadSmall(PodiumOffPath, pm, sizeof(pm)) >= 0) {
+            s_Flags.podium8chars = false;
+            LOG("loadguard: podium8chars off (podiumoff.txt; scripts/deploy-sd.sh resets it)");
+        }
+        /* wide mode (layers58) is the newest and heaviest part of a 5-8 player race: the first thing to go (back to the time-shared views
+         * when the config has them) */
+        bool wide = s_Flags.layers58;
+        if (stage >= 1 && wide) {
+            s_Flags.layers58 = false;
+            s_Flags.wide58 = false;
+            s_Flags.podium8 = false;
+        }
+        if (stage >= (wide ? 2 : 1)) {
             s_Flags.hud58 = false;
             s_Flags.frametrace = false;
         }
-        if (stage >= 2) {
+        s32 base = wide ? 1 : 0;   /* the old stages, one later with wide mode */
+        if (stage >= 2 + base) {
             s_Flags.grid58 = false;
             s_Flags.steady58 = false;
             s_Flags.blank58 = false;
         }
-        if (stage >= 3) {
+        if (stage >= 3 + base) {
             s_Flags.views58 = false;
             s_Flags.bind58 = false;
         }
         if (stage > 0)
-            LOG("loadguard: stage %d: %s switched off (scripts/deploy-sd.sh resets it)", stage,
-                stage == 1 ? "hud58" : (stage == 2 ? "hud58, grid58, steady58, blank58" : "hud58 and every shared view"));
+            LOG("loadguard: stage %d: %s%s switched off (scripts/deploy-sd.sh resets it)", stage, wide ? (stage > base ? "wide mode (layers58 wide58 podium8), " : "wide mode (layers58 wide58 podium8)") : "",
+                stage - base <= 0 ? "" : (stage - base == 1 ? "hud58" : (stage - base == 2 ? "hud58, grid58, steady58, blank58" : "hud58 and every shared view")));
     }
 
     s32 GuardStage() { return s_GuardStage; }
@@ -259,8 +283,22 @@ namespace mk8p::config {
         if (s_GuardArmed)
             return;
         s_GuardArmed = true;
-        if (s_GuardStage < 3 && (s_Flags.hud58 || s_Flags.grid58 || s_Flags.views58))
+        if (s_GuardStage < 4 && (s_Flags.hud58 || s_Flags.grid58 || s_Flags.views58 || s_Flags.layers58))
             WriteWhole(GuardPath, "1\n", 2);
+    }
+
+    void PodiumGuardArm() {
+        if (s_PodiumArmed)
+            return;
+        s_PodiumArmed = true;
+        WriteWhole(PodiumGuardPath, "1\n", 2);
+    }
+
+    void PodiumGuardDisarm() {
+        if (!s_PodiumArmed)
+            return;
+        s_PodiumArmed = false;
+        nn::fs::DeleteFile(PodiumGuardPath);
     }
 
     void GuardDisarm() {

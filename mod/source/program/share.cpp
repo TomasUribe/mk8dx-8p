@@ -663,7 +663,13 @@ namespace mk8p::share {
                     s_State[k - 4] = At<s32>(kart, 0x358);
                     u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
                     bool idle = s_State[0] == 3 && s_State[1] == 3 && s_State[2] == 3 && s_State[3] == 3;
+                    /* the podium guard (config.cpp): armed from the request until karts 4-7 are idle again, checked once all four were seen */
+                    static s32 s_Seen = 0;
+                    s_Seen |= 1 << (k - 4);
+                    if (idle && s_Seen == 0xF && chara == s_Asked[k - 4])
+                        config::PodiumGuardDisarm();
                     if (chara != s_Asked[k - 4] && rm != nullptr && idle) {
+                        config::PodiumGuardArm();
                         s_Asked[k - 4] = chara;
                         kart[0x362] = static_cast<u8>(1u << k);   /* the views its models are shown in (16E184 at the end of the load) */
                         At<s32>(kart, 0x35C) = 0;

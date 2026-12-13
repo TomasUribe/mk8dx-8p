@@ -1327,6 +1327,10 @@ namespace {
                 *cnt = 8;   /* the menu's podium scene: 8 karts (players 5-8's podiums) */
                 s_KartHeapDiv = 2;
             }
+            /* before the init: a race's director (12 karts) was built while s_Podium8 still said "the menu's 8-kart podium", so
+             * KartPlayerInfoHook gave karts 4-7 players 1-4's info (wide mode: players 5-8 raced as players 1-4's characters, their cells
+             * showing players 1-4's pictures) */
+            s_Podium8 = s_KartHeapDiv > 1;
             /*
              * podium8chars: racers 4-7 typed as humans during the init, so the record setup (884BD8, called with the director's kart count)
              * gives them resource records of their own, as in a race (players 5-8's podium karts then load their own characters). Typing
