@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-12-13 (emulator): players 1-4's parts-screen karts with 5-7 players fixed; boot null reads narrowed down
+
+- **Fixed: players 1-4's karts missing on the parts screen with 5-7 players** (player k+1's kart when player k+5 isn't playing). Cause:
+  the UI controllers (1481C8, kart +0x30) of podium58's menu karts 5-8 belong to player -1; the one of an absent player's podium kart took
+  player k+1's kart off its platform when the parts screen came up (bisected: with every player -1 controller stopped the karts stayed in
+  every run; the earlier "skip B's reel fill / page show" bisect only looked like it, those runs had that hook). Now the controllers of the
+  podium karts of absent players don't run (8-kart menu director only); present players 5-8's run (stopping them all gave their podium
+  karts the menu's gold-coin placeholder). Emulator: 5, 6, 7, 8 players: every kart on its platform, players 5-8 in their characters;
+  a 7-player race after it clean.
+- **Boot null reads (still open, boot guard in place)**: not a regression (the last commit does it too, 1 of 8 boots); podium58 alone
+  2 of 10, podium58 without wide mode 2 of 12, without podium58 0 of 10; with Eden's GDB stub attached 0 of 14 (the stub slows the boot:
+  a timing race). Same state in good and bad boots: the menu karts' states, masks, controllers, player infos, the karts' and units' null
+  fields and their sub-objects (kart +0x10..+0x40, unit +0x50..+0x78); not the sound loads; not the extra layers' cameras. Static scans for
+  the read offsets found nothing kart-related. Stopping every player -1 menu controller only removed the 0x362 reads.
+
 ## 2026-12-13 (emulator): more Switch 2 comparisons: parts icons of players 5-8, empty slots, boot null reads
 
 Frames from three more Switch 2 videos (the 7/8-player GP video IMZ9pAVPI2s, the 8-player guide 0M7p36sg6rs, the update tour
@@ -18,7 +33,7 @@ apuW25CqRZs; contact sheets drawn in the in-app browser) against Eden screenshot
 - **Empty slots (5-7 players)**: Switch 2 keeps the absent player's panel as a grey "----" banner (character screen) and a grey empty
   strip + banner (parts screen); ours hid them. Now the game's empty slot shows (B's group not hidden), greyed (TintTree hue -1, the
   banner included), and the character screen's name text set to "----" (8ADC54 = TextBox SetString with a UTF-16 string).
-- **Open: players 1-4's karts on the parts screen with 5-7 players**: the kart of player k+1 whose B slot (player k+5) is empty shows
+- **Open (fixed: see the entry above): players 1-4's karts on the parts screen with 5-7 players**: the kart of player k+1 whose B slot (player k+5) is empty shows
   an empty platform on the parts screen (5 players: players 2-4; 7 players: player 4), also without podium58. Ruled out: kart state,
   view mask (+0x362), per-view switches (16D07C -> 173448, mode), menu controller states (14A31C), racer record loads (none at the
   switch), B's picks for those slots (mirroring player k+1's into B changed nothing). A new pick (any part) brings the kart back.
@@ -28,8 +43,8 @@ apuW25CqRZs; contact sheets drawn in the in-app browser) against Eden screenshot
   (right after the extra layers are bound to views 4-7) and go on in the menus: 0x58 x5, 0x9C x4, 0x41 x4, 0x610 / 0x42C / 0x108 / 0x48C
   x1 per frame (+ 0x362 x4 at the start). Not racers 5-8's sound loads (none happen in those boots before the title demo); not the
   extra layers' cameras. Eden takes no watchpoint on unmapped addresses (E01) and with the GDB stub the bad boots didn't happen in 8 tries.
-  Done so far: the 0x362 reads come from the menu karts 5-8's UI controllers (player -1: 148444 reads the null kart's +0x362): those no
-  longer run (MenuKartCtl::update 1481C8 hook). The sound skip identifies the racer by its record's slot too. **On a console these reads
+  The 0x362 reads come from the menu karts 5-8's UI controllers (player -1: 148444 reads the null kart's +0x362); see the entry above.
+  The sound skip identifies the racer by its record's slot too. **On a console these reads
   would crash**, so a boot guard (config.cpp): with podium58, bootguard.txt is written at the start and removed after ~30 s of menu
   frames; still there at the next start -> bootoff.txt, podium58 and podium8chars off until scripts/deploy-sd.sh / emu/install-mod.sh
   remove it. Emulator: a normal start removes it after 30 s; a planted one switched podium58 off.

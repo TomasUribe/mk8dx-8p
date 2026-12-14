@@ -437,8 +437,8 @@ namespace mk8p::game {
     constexpr u32 IconRequest             = 0x4104A8;
     constexpr u32 UiSetText               = 0x8ADC54;   /* (text box pane, const char16_t*): TextBox vtable +0x110 SetString(pane, s, 0, length) */
     constexpr u32 PartsVariant            = 0x41FFD8;
-    /* A menu kart's UI controller update (kart +0x30, from the kart's calc 16EACC): its state machine (+0x188) looks the player's kart up
-     * (13D540(director, +0xC0 player)), null for podium58's karts 5-8 (player -1). */
+    /* A menu kart's UI controller update (1481C8(ctl = kart +0x30, unit = kart +0x8, kart +0x10), from the kart's calc 16EACC): its state machine
+     * (+0x188) works on the kart of its player (+0xC0; -1 for podium58's karts 5-8) through the director and the menu presenter. */
     constexpr Site MenuKartCtlUpdate    { "MenuKartCtl::update",      0x1481C8, 0xA9BE4FF4 };
     constexpr Site LocalSlotPlayer      { "LocalSlot::getPlayer",     0x8BE068, 0xF81E0FF3 };
     constexpr Site HudColourIndex       { "HudColour::index",         0x420D18, 0xF81E0FF3 };

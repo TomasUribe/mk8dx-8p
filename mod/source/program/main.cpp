@@ -1319,21 +1319,27 @@ namespace {
      * controller of player -1 (podium58's karts 5-8) gets none and the call wrote to address 0x362 (emulator log: Unmapped Write8 @0x362;
      * a console would crash) */
     /*
-     * podium58: the UI controllers of menu karts 5-8 belong to player -1: their first state (148444) reads the player's kart, null, at +0x362
-     * (emulator: 4 null reads at the start of the intermittent boot reads, docs/STATUS.md). They don't run; podium58 shows those karts itself
-     * (share.cpp MenuKartViews).
+     * podium58 with 5-7 players: the UI controller of the podium kart of a player 5-8 who isn't playing took player k+1's kart off its platform
+     * on the parts screen (5 players: players 2-4's, 7 players: player 4's; emulator, every run); those controllers don't run. Players 5-8 who
+     * play keep theirs (without, their podium karts showed the menu's coin placeholder).
      */
     HOOK_DEFINE_TRAMPOLINE(MenuKartCtlHook) {
-        static void Callback(u8* ctl, u64 a, u64 b) {
-            if (*reinterpret_cast<s32*>(ctl + 0xC0) < 0) {
-                static bool s_Logged = false;
-                if (!s_Logged) {
-                    s_Logged = true;
-                    LOG("podium58: menu kart controller of player -1 (%p) not run", ctl);
+        static void Callback(u8* ctl, u8* unit, u64 b) {
+            if (*reinterpret_cast<s32*>(ctl + 0xC0) < 0 && unit != nullptr) {
+                u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
+                u8* a = sc != nullptr ? *reinterpret_cast<u8**>(sc + 0x1B0) : nullptr;
+                u8* dir = a != nullptr ? *reinterpret_cast<u8**>(a + 0x238) : nullptr;
+                s32 n = dir != nullptr ? *reinterpret_cast<s32*>(dir + game::DirectorKartCount) : 0;
+                for (s32 k = 4; n == 8 && k < 8; k++) {   /* podium58's 8-kart menu director only (a race has 12 karts) */
+                    u8* kart = (*reinterpret_cast<u8***>(dir + game::DirectorKarts))[k];
+                    if (kart != nullptr && *reinterpret_cast<u8**>(kart + 8) == unit) {
+                        if (k - 4 >= config::g_RequestedPlayers - 4)
+                            return;   /* player k+1 isn't in the game */
+                        break;
+                    }
                 }
-                return;
             }
-            Orig(ctl, a, b);
+            Orig(ctl, unit, b);
         }
     };
 
