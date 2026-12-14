@@ -13,7 +13,8 @@
   2 of 10, podium58 without wide mode 2 of 12, without podium58 0 of 10; with Eden's GDB stub attached 0 of 14 (the stub slows the boot:
   a timing race). Same state in good and bad boots: the menu karts' states, masks, controllers, player infos, the karts' and units' null
   fields and their sub-objects (kart +0x10..+0x40, unit +0x50..+0x78); not the sound loads; not the extra layers' cameras. Static scans for
-  the read offsets found nothing kart-related. Stopping every player -1 menu controller only removed the 0x362 reads.
+  the read offsets found nothing kart-related. Stopping every player -1 menu controller only removed the 0x362 reads. Failed heap
+  allocations (ExpHeap::tryAlloc 605BD4 returning null) are the same two in good and bad boots (0x10E0 / 0x10F0-0x1130 from 7524D8).
 
 ## 2026-12-13 (emulator): more Switch 2 comparisons: parts icons of players 5-8, empty slots, boot null reads
 
