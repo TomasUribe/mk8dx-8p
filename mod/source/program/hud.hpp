@@ -51,6 +51,13 @@ namespace mk8p::hud {
     s32 RaceLayerId();
 
     /*
+     * The minimap: a player's icon has a ring in the player's colour (pane P_ColorBG_00, icon +0xE0), shown for human racers only (50A644);
+     * players 5-8's karts are CPU racers. Its colour comes from RowHighlight like the results row's; MapIconsTick tints players 7 / 8's.
+     */
+    void AfterMapIconReset(u8* icon);
+    void MapIconsTick();
+
+    /*
      * grid58 (5-7 players): the 4-way vertical divider (P_Partition_y; _x is the horizontal one) runs down the
      * screen centre, through a view in every centred layout except 8 players, so it is hidden. Every frame of
      * a live race.
@@ -60,6 +67,20 @@ namespace mk8p::hud {
     void GridSides(s32 cols, s32 players, bool spare);
     /* Results / ranking rows: racers 4..7 (players 5-8's karts) get a player highlight instead of the CPU's. */
     u32 RowHighlight(s32 racer, u32 frame);
+    /*
+     * The race page's code handles five view objects by name; these do the same for players 5-8's: the frame update (finish: goal sound,
+     * item box and counters out), the end of the HUD before the results, "everyone finished", the last lap's music, Renegade Roundup's sides.
+     */
+    void WithExtras(u8* obj, void (*fn)(u8*));                    /* obj the first one: fn for players 5-8's */
+    void AfterViewObjUpdate(u8* obj, void (*update)(u8*));
+    void RacePageCalc(u8* page, void (*orig)(u8*));
+    void AfterRoundup(u8* page, bool show);
+    void AfterShowHud(bool show);   /* the pause hides / shows every HUD part of players 1-4's pages: 5-8's too */
+    /* the RaceViewFront pages ("FINISH!"): players 5-8's take their own view object; the root part is kept to fit it into the cell */
+    void FrontCreate(u8* page, void (*orig)(u8*));
+    void FrontBuilt(u8* part, u8* obj);
+    /* grid58: the side of a battle score's message ("You hit ..."); the game goes by the view index, even = right of the number. */
+    u8 BtMessageSide(u8* part, u8 left);
     void AfterRowSet(u8* row, s32 racer);
     void RowsTick();
     /* views58 / grid58: view v's HUD layer is fitted into a cell nx x ny of the quadrant its pages were built for; elements keep

@@ -12,8 +12,9 @@
   emu/xtest.py size <window id> <w> <h>            -> resize the window (Xlib XResizeWindow; the menu helpers in eden.sh
                                                       read pixel positions, so tests run at one size)
 
-Every sending command first checks that <window id> is the ACTIVE window (_NET_ACTIVE_WINDOW) and refuses
-otherwise, so keystrokes can never land in another application.
+`find` only returns Eden's windows (by window class: other programs can have the game's name in their title too), and every
+command that sends input or takes a picture checks the class again; input also needs <window id> to be the ACTIVE window
+(_NET_ACTIVE_WINDOW). So keystrokes can never land in another application, nor its window in a screenshot.
 """
 import ctypes
 import re
@@ -60,6 +61,11 @@ def geometry(win):
     return x, y, w, h
 
 
+def is_eden(win):
+    m = re.search(r"WM_CLASS\(STRING\) = (.*)", sh("xprop", "-id", str(win), "WM_CLASS"))
+    return m is not None and "eden" in m.group(1).lower()
+
+
 def need_active(win):
     if active_window() != win:
         sys.exit("refusing to send input: window 0x%x is not the active window (0x%x is)" % (win, active_window()))
@@ -99,11 +105,13 @@ def main():
         want = sys.argv[2].lower()
         for line in sh("xwininfo", "-root", "-tree").splitlines():
             m = re.match(r'\s+(0x[0-9a-f]+) "(.*?)":', line)
-            if m and want in m.group(2).lower() and "1x1" not in line and "10x10" not in line:
+            if m and want in m.group(2).lower() and "1x1" not in line and "10x10" not in line and is_eden(int(m.group(1), 16)):
                 print(m.group(1))
                 return 0
         return 2
     win = int(sys.argv[2], 16)
+    if not is_eden(win):
+        sys.exit("refusing: window 0x%x is not Eden's" % win)
     if cmd == "size":
         x11 = ctypes.CDLL("libX11.so.6")
         x11.XOpenDisplay.restype = ctypes.c_void_p

@@ -1,0 +1,23 @@
+#pragma once
+
+#include <common.hpp>
+
+/*
+ * Particle effects in players 5-8's views (layers58). Each frame the game lists the effect groups every view draws (drift sparks, boosts,
+ * dust and hits of the karts near it, its own screen effects such as the ink), for views 0-3 only; the rest were empty lists: no effects at all.
+ */
+namespace mk8p::effects {
+    void AfterKartGroups(u8* mgr);     /* after 108A2C(effect manager) */
+    void AfterScreenGroups(u8* mgr);   /* after 1093E4(effect manager) */
+
+    /* 2D effects (ink splashes) have a layer per view, for views 0-3 only: after view 0's was drawn, the same layer is drawn again in each
+     * of the cells of players 5-8 with their kart's group. */
+    using LayerDraw = void (*)(u8* layer, u8* ctx, u32 pass);
+    void AfterLayer2D(u8* layer, u8* ctx, u32 pass, LayerDraw draw);
+
+    /* A kart's own screen effects (speed lines) start only when its view is found in the game's 4-view table: the kart index to look for. */
+    s32 ViewKart(const u8* fx, s32 kart);
+    s32 OwnKart(const u8* fx, s32 kart);   /* and the real one, for the object ViewKart changed it on */
+
+    bool HasExtraView(s32 kart);   /* a kart of players 5-8 with a picture of its own: a Blooper inks it like players 1-4's */
+}

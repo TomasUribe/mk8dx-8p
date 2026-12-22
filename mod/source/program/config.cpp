@@ -29,81 +29,46 @@ namespace mk8p::config {
             "inputtrace\n"
             "crashlog\n";
 
+        struct Word { const char* name; bool Flags::* flag; };
+#define F(name) { #name, &Flags::name },
+        constexpr Word Words[] = {
+            F(unlock) F(split4) F(trace) F(ctrlfix) F(share) F(crashlog) F(cap4) F(npad8) F(probe) F(skipapplet) F(keep58)
+            F(inputtrace) F(drive58) F(view5) F(halfviews) F(viewprobe) F(racerprobe) F(copypicks) F(camprobe) F(cam58)
+            F(human58) F(items58) F(views58) F(bind58) F(hudalt) F(hudtest) F(sel58) F(sel8) F(dual8) F(showb) F(podium58)
+            F(rateprobe) F(layers58) F(occl58) F(xhide58) F(wide58) F(podium8) F(pause58) F(assist58) F(rumble58) F(padcpu58)
+            F(wait58) F(stateprobe) F(camhalf1) F(widebattle58) F(hudcol58) F(autodrive58) F(podium8chars) F(cap58)
+            F(drivemanual) F(padstack) F(applet8) F(slow58) F(phase58) F(ahead58) F(target58) F(noclip58) F(flip58)
+            F(frametrace) F(blank58) F(hud58) F(grid58) F(spare58) F(iconstress) F(vpad58) F(selprobe) F(vmirror58) F(steady58)
+            F(randpicks58) F(verbose)
+        };
+#undef F
+
+        /* words that are no flag (a typo switches a feature off without a trace otherwise): logged with the flags */
+        char s_Unknown[200];
+        size_t s_UnknownLen = 0;
+        bool s_Truncated = false;
+
         void Apply(std::string_view tok) {
-            if (tok == "unlock") s_Flags.unlock = true;
-            else if (tok == "split4") s_Flags.split4 = true;
-            else if (tok == "trace") s_Flags.trace = true;
-            else if (tok == "ctrlfix") s_Flags.ctrlfix = true;
-            else if (tok == "share") s_Flags.share = true;
-            else if (tok == "crashlog") s_Flags.crashlog = true;
-            else if (tok == "cap4") s_Flags.cap4 = true;
-            else if (tok == "npad8") s_Flags.npad8 = true;
-            else if (tok == "probe") s_Flags.probe = true;
-            else if (tok == "skipapplet") s_Flags.skipapplet = true;
-            else if (tok == "keep58") s_Flags.keep58 = true;
-            else if (tok == "inputtrace") s_Flags.inputtrace = true;
-            else if (tok == "drive58") s_Flags.drive58 = true;
-            else if (tok == "view5") s_Flags.view5 = true;
-            else if (tok == "halfviews") s_Flags.halfviews = true;
-            else if (tok == "viewprobe") s_Flags.viewprobe = true;
-            else if (tok == "racerprobe") s_Flags.racerprobe = true;
-            else if (tok == "copypicks") s_Flags.copypicks = true;
-            else if (tok == "camprobe") s_Flags.camprobe = true;
-            else if (tok == "cam58") s_Flags.cam58 = true;
-            else if (tok == "human58") s_Flags.human58 = true;
-            else if (tok == "items58") s_Flags.items58 = true;
-            else if (tok == "views58") s_Flags.views58 = true;
-            else if (tok == "bind58") s_Flags.bind58 = true;
-            else if (tok == "hudalt") s_Flags.hudalt = true;
-            else if (tok == "hudtest") s_Flags.hudtest = true;
-            else if (tok == "sel58") s_Flags.sel58 = true;
-            else if (tok == "sel8") s_Flags.sel8 = true;
-            else if (tok == "dual8") s_Flags.dual8 = true;
-            else if (tok == "showb") s_Flags.showb = true;
-            else if (tok == "podium58") s_Flags.podium58 = true;
-            else if (tok == "rateprobe") s_Flags.rateprobe = true;
-            else if (tok == "layers58") s_Flags.layers58 = true;
-            else if (tok == "occl58") s_Flags.occl58 = true;
-            else if (tok == "xhide58") s_Flags.xhide58 = true;
-            else if (tok == "wide58") s_Flags.wide58 = true;
-            else if (tok == "podium8") s_Flags.podium8 = true;
-            else if (tok == "pause58") s_Flags.pause58 = true;
-            else if (tok == "assist58") s_Flags.assist58 = true;
-            else if (tok == "rumble58") s_Flags.rumble58 = true;
-            else if (tok == "padcpu58") s_Flags.padcpu58 = true;
-            else if (tok == "wait58") s_Flags.wait58 = true;
-            else if (tok == "stateprobe") s_Flags.stateprobe = true;
-            else if (tok == "camhalf1") s_Flags.camhalf1 = true;
-            else if (tok == "widebattle58") s_Flags.widebattle58 = true;
-            else if (tok == "autodrive14") { s_Flags.autodrive58 = true; s_Flags.autodrive14 = true; }
-            else if (tok == "hudcol58") s_Flags.hudcol58 = true;
-            else if (tok == "autodrive58") s_Flags.autodrive58 = true;
-            else if (tok == "podium8chars") s_Flags.podium8chars = true;
-            else if (tok == "cap58") s_Flags.cap58 = true;
-            else if (tok == "drivemanual") s_Flags.drivemanual = true;
-            else if (tok == "padstack") s_Flags.padstack = true;
-            else if (tok == "applet8") s_Flags.applet8 = true;
-            else if (tok == "hudswap") s_Flags.hudswap = true;
-            else if (tok == "slow58") s_Flags.slow58 = true;
-            else if (tok == "phase58") s_Flags.phase58 = true;
-            else if (tok == "ahead58") s_Flags.ahead58 = true;
-            else if (tok == "target58") s_Flags.target58 = true;
-            else if (tok == "noclip58") s_Flags.noclip58 = true;
-            else if (tok == "flip58") s_Flags.flip58 = true;
-            else if (tok == "frametrace") s_Flags.frametrace = true;
-            else if (tok == "blank58") s_Flags.blank58 = true;
-            else if (tok == "hud58") s_Flags.hud58 = true;
-            else if (tok == "grid58") s_Flags.grid58 = true;
-            else if (tok == "spare58") s_Flags.spare58 = true;
-            else if (tok == "iconstress") s_Flags.iconstress = true;
-            else if (tok == "vpad58") s_Flags.vpad58 = true;
-            else if (tok == "selprobe") s_Flags.selprobe = true;
-            else if (tok == "randpicks58") { s_Flags.randpicks58 = true; picks::SetRandom(true); }
-            else if (tok == "vmirror58") s_Flags.vmirror58 = true;
-            else if (tok == "steady58") s_Flags.steady58 = true;
-            else if (tok.substr(0, 6) == "block=") s_Flags.block58 = static_cast<u32>(tok[6] - '0');
-            else if (tok.substr(0, 5) == "hide=") s_Flags.hide58 = static_cast<u32>(tok[5] - '0');
-            else picks::ParseToken(tok);   /* p5=.. p8= */
+            for (const Word& w : Words)
+                if (tok == w.name) {
+                    s_Flags.*w.flag = true;
+                    if (tok == "randpicks58")
+                        picks::SetRandom(true);
+                    return;
+                }
+            if (tok == "autodrive14") {
+                s_Flags.autodrive58 = true;
+                s_Flags.autodrive14 = true;
+            } else if (tok.size() == 7 && tok.substr(0, 6) == "block=" && tok[6] >= '0' && tok[6] <= '9') {
+                s_Flags.block58 = static_cast<u32>(tok[6] - '0');
+            } else if (tok.size() == 6 && tok.substr(0, 5) == "hide=" && tok[5] >= '0' && tok[5] <= '9') {
+                s_Flags.hide58 = static_cast<u32>(tok[5] - '0');
+            } else if (!picks::ParseToken(tok) && s_UnknownLen + tok.size() + 2 < sizeof(s_Unknown)) {   /* p5=.. p8= */
+                s_Unknown[s_UnknownLen++] = ' ';
+                std::memcpy(s_Unknown + s_UnknownLen, tok.data(), tok.size());
+                s_UnknownLen += tok.size();
+                s_Unknown[s_UnknownLen] = 0;
+            }
         }
 
         void Parse(const char* text, size_t len) {
@@ -126,6 +91,30 @@ namespace mk8p::config {
     }
 
     const Flags& Get() { return s_Flags; }
+
+    void LogFlags(bool hadConfig) {
+        char buf[400];
+        size_t n = 0;
+        auto flush = [&] {
+            LOG("config %s:%s", hadConfig ? "read" : "missing (defaults written)", n != 0 ? buf : " no flags");
+            n = 0;
+        };
+        for (const Word& w : Words) {
+            if (!(s_Flags.*w.flag))
+                continue;
+            if (n + std::strlen(w.name) + 4 > sizeof(buf))
+                flush();
+            n += static_cast<size_t>(snprintf(buf + n, sizeof(buf) - n, " %s=1", w.name));
+        }
+        if (n + 24 > sizeof(buf))
+            flush();
+        n += static_cast<size_t>(snprintf(buf + n, sizeof(buf) - n, " block=%u hide=%u", s_Flags.block58, s_Flags.hide58));
+        flush();
+        if (s_UnknownLen != 0)
+            LOG("config: unknown words (typos?):%s", s_Unknown);
+        if (s_Truncated)
+            LOG("config: the file is longer than 16 KB: its end was not read");
+    }
 
     namespace {
         constexpr const char* BisectPath = "sd:/mk8dx-8p/bisect.txt";
@@ -215,8 +204,8 @@ namespace mk8p::config {
         constexpr const char* PodiumGuardPath = "sd:/mk8dx-8p/podiumguard.txt";
         constexpr const char* PodiumOffPath = "sd:/mk8dx-8p/podiumoff.txt";
         bool s_PodiumArmed = false;
-        /* boot guard: with podium58, written at the start and removed after ~30 s of menu frames; still there at the next start (the game
-         * died early: the 8-kart menu's intermittent null reads, see docs/STATUS.md) -> bootoff.txt, podium58 / podium8chars off */
+        /* boot guard: with podium58, written at the start and removed after ~10 s of menu frames; still there at the next start (the game
+         * died early, as the 8-kart menu did now and then until its racer lists were 8 long too, docs/STATUS.md 2026-12-22) -> bootoff.txt, podium58 / podium8chars off */
         constexpr const char* BootGuardPath = "sd:/mk8dx-8p/bootguard.txt";
         constexpr const char* BootOffPath = "sd:/mk8dx-8p/bootoff.txt";
         bool s_BootArmed = false;
@@ -261,7 +250,7 @@ namespace mk8p::config {
         if (ReadSmall(BootGuardPath, pm, sizeof(pm)) >= 0) {
             nn::fs::DeleteFile(BootGuardPath);
             WriteWhole(BootOffPath, "1\n", 2);
-            LOG("loadguard: the last start never reached 30 s in the menus -> podium58 off");
+            LOG("loadguard: the last start never got through 10 s of menus -> podium58 off");
         }
         if (s_Flags.podium58 && ReadSmall(BootOffPath, pm, sizeof(pm)) >= 0) {
             s_Flags.podium58 = false;
@@ -311,11 +300,11 @@ namespace mk8p::config {
     }
 
     void BootGuardTick() {
-        if (!s_BootArmed || ++s_BootFrames < 1800)
+        if (!s_BootArmed || ++s_BootFrames < 600)
             return;
         s_BootArmed = false;
         nn::fs::DeleteFile(BootGuardPath);
-        LOG("loadguard: 30 s of menu frames: boot guard removed");
+        LOG("loadguard: 10 s of menu frames: boot guard removed");
     }
 
     void PodiumGuardArm() {
@@ -374,6 +363,7 @@ namespace mk8p::config {
         }
         long size = 0;
         nn::fs::GetFileSize(&size, h);
+        s_Truncated = size > static_cast<long>(sizeof(buf));
         size_t n = std::min<size_t>(size, sizeof(buf));
         nn::fs::ReadFile(h, 0, buf, n);
         nn::fs::CloseFile(h);

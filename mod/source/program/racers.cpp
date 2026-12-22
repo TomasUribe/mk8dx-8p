@@ -56,6 +56,52 @@ namespace mk8p::racers {
 
     }
 
+    void BeforeRaceCount(u8* setup) {
+        sel::OnRaceSetup();
+        const RacerConfig* r = reinterpret_cast<const RacerConfig*>(setup + game::RaceInfoRacers);
+        s32 n = 0;
+        while (n < 12 && r[n].type != 4)
+            n++;
+        LOG("race setup: mode %d, course %d, %s, %d racers, %d players picked", At<s32>(setup, game::RaceInfoKind), At<s32>(setup, 0x1A0),
+            setup[0x27] != 0 ? "teams" : "no teams", n, config::g_RequestedPlayers);
+    }
+
+    void BeforePlayersCommit(u8* players) {
+        s32 want = config::g_RequestedPlayers;
+        if (!config::Get().drive58 || want <= 4 || want > 8 || players == nullptr || At<u32>(players, 0x50) < 8)
+            return;
+        uintptr_t base = exl::util::modules::GetTargetStart();
+        u8** list = At<u8**>(players, 0x58);
+        auto pick = [&](s32 i) -> RacerConfig& { return At<RacerConfig>(list[i], game::EntryPick); };
+        auto racing = [&](s32 i) {   /* 869A14's own test */
+            const RacerConfig& c = pick(i);
+            return At<s32>(list[i], game::EntryState) != 2 && c.character != ~0u && c.body != ~0u && c.tire != ~0u && c.glider != ~0u && c.type != 4 &&
+                   list[i][game::EntryDisabled] == 0;
+        };
+        s32 team[2] = {};
+        for (s32 i = 0; i < 4; i++) {
+            if (!racing(i))
+                return;   /* players 1-4 haven't picked yet: not a race of theirs */
+            if (pick(i).extra < 2)
+                team[pick(i).extra]++;
+        }
+        for (s32 i = 4; i < want; i++) {
+            if (!racing(i)) {
+                s32 cpu = 1;
+                reinterpret_cast<void (*)(u8*, const s32*)>(base + game::PlayerSetState)(list[i], &cpu);
+                reinterpret_cast<void (*)(u8*)>(base + game::PlayerClearLocal)(list[i]);
+                pick(i) = pick(i - 4);
+                reinterpret_cast<void (*)(u8*, bool)>(base + game::PlayerDisable)(list[i], false);
+                pick(i).type = 1;
+                if (pick(i).extra < 2)   /* team race: the smaller team */
+                    pick(i).extra = team[0] <= team[1] ? 0 : 1;
+                LOG("no CPU racer for player %d (No COM): added, racer slot %d, team %u", i + 1, At<s32>(list[i], 0x230), pick(i).extra);
+            }
+            if (pick(i).extra < 2)
+                team[pick(i).extra]++;
+        }
+    }
+
     void BeforeLoadPhase(u8* mgr, s32 phase) {
         s_Mgr = mgr;
         if (config::Get().stateprobe) {   /* for a GDB watch on player 1's controller (smart steering at +0x394) before a race loads */
@@ -73,14 +119,14 @@ namespace mk8p::racers {
         if (config::Get().podium8chars && AppliesConfigs(phase) && sel::SelectUp() && config::g_RequestedPlayers > 4) {
             RacerConfig* cfg = Configs(mgr);
             for (s32 s = 0; s < config::g_RequestedPlayers - 4 && s < 4; s++) {
-                u32 chara, body, tire;
-                if (!selscreen::BPick(s, chara, body, tire))
+                u32 chara, body, tire, glider;
+                if (!selscreen::BPick(s, chara, body, tire, glider))
                     continue;
                 RacerConfig& c = cfg[4 + s];
                 c.character = chara;
                 c.body = body < 0x100 ? body : cfg[0].body;
                 c.tire = tire < 0x100 ? tire : cfg[0].tire;
-                c.glider = cfg[0].glider < 0x100 ? cfg[0].glider : 0;
+                c.glider = glider < 0x100 ? glider : 0;
                 c.variant = 0;
                 c.type = 0;
                 c.extra = 0;

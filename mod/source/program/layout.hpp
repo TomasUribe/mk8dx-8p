@@ -29,6 +29,9 @@ namespace mk8p::layout {
         out[3] = out[1] + h * 0.5f;
     }
 
+    /* A cell edge on a whole pixel: thirds of 1280 aren't (853.33), and neither neighbour drew the pixel column between them. */
+    inline float Snap(float px) { return static_cast<float>(static_cast<int>(px + 0.5f)); }
+
     /* Quadrant r (4 = bottom left, 5 = bottom right, 6 = top left, 7 = top right) of `full`, whole or its left half. */
     inline void Quadrant(const float (&full)[4], int r, bool half, float (&out)[4]) {
         float w = full[2] - full[0], h = full[3] - full[1];

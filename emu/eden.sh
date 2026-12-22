@@ -12,10 +12,23 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EMU="${MK8P_EMU:-/media/tomas/Crucial/dev/mk8dx-work/emu}"
+[ -w "$EMU/xdg" ] || { echo "$EMU is not writable: eval \"\$(emu/mirror.sh)\" first"; exit 1; }
 DATA="$EMU/xdg/data/eden"
 LOG="$DATA/sdmc/mk8dx-8p/log.txt"
 APP="$EMU/run/Eden-Linux-de7e6e01d4-amd64-gcc-standard.AppImage"
 X="python3 $ROOT/emu/xtest.py"
+
+# Strict mode (the default; STRICT=0 = Eden's own default): a bad memory access (null pointer ...) stops the game with a backtrace in Eden's log
+# ("Stopping execution due to unmapped memory access"), as a console would crash. Eden's default only logs "Unmapped Read..." and goes on.
+aborts() {    # aborts <true|false>: Eden's "ignore memory aborts". false = strict: its fast memory path goes off with it (settings that only count
+              # with CPU accuracy "Debugging", 4): with it on, the same null read stopped one run and passed silently in the next
+    local acc=4 fast=false def=false; [ "$1" = true ] && { acc=0; fast=true; def=true; }
+    local k v
+    for kv in "cpuopt_ignore_memory_aborts=$1" "cpu_accuracy=$acc" "cpuopt_fastmem=$fast" "cpuopt_fastmem_exclusives=$fast"; do
+        k="${kv%%=*}"; v="${kv#*=}"
+        sed -i "s/^$k\\\\default=.*/$k\\\\default=$def/; s/^$k=.*/$k=$v/" "$EMU/xdg/config/eden/qt-config.ini"
+    done
+}
 
 waitlog() {   # waitlog <regex> <seconds>: wait for a new matching line in the mod log
     local n; n=$(grep -c "$1" "$LOG" 2>/dev/null || true)
@@ -61,9 +74,19 @@ applet_ok() {   # click OK in the game's controller applet if it is open (OK sit
 }
 
 case "${1:-}" in
+strict)   # Eden must not be running (it rewrites its settings on exit)
+    "$0" stop >/dev/null || true
+    aborts "${2:-false}"; grep "^cpuopt_ignore_memory_aborts=" "$EMU/xdg/config/eden/qt-config.ini"
+    ;;
 start)
     CFG="${2:-$ROOT/configs/run22.txt}"
     "$0" stop || true
+    # Eden needs ~4 GB; started next to a big compile it was killed for lack of memory. Wait (up to 10 minutes) until that much is free
+    for i in $(seq 1 120); do
+        [ "$(awk '/^MemAvailable/{print int($2 / 1024)}' /proc/meminfo)" -ge "${MINMEM:-6000}" ] && break
+        [ "$i" = 1 ] && echo "waiting for ${MINMEM:-6000} MB of free memory"; [ "$i" = 120 ] && { echo "not enough free memory for Eden"; exit 1; }
+        sleep 5
+    done
     bash "$ROOT/emu/install-mod.sh" yuzu "$DATA" "$CFG" >/dev/null
     rm -f "$LOG"
     # the test save (no pending coin unlocks / presents, whose popups block the menu script); KEEPSAVE=1 keeps the current one
@@ -75,6 +98,7 @@ start)
     # `emu/eden.sh limit` toggles it live with Eden's own hotkey)
     if [ "${REALTIME:-1}" = 1 ]; then V=true; else V=false; fi   # real time by default: unlimited speed made menu key presses land erratically
     sed -i "s/^use_speed_limit\\\\default=.*/use_speed_limit\\\\default=$V/; s/^use_speed_limit=.*/use_speed_limit=$V/" "$EMU/xdg/config/eden/qt-config.ini"
+    [ "${STRICT:-1}" = 1 ] && aborts false || aborts true
     ( source "$EMU/env.sh"; cd "$EMU"; nohup "$APP" "$EMU/games/mk8dx-base.nsp" > "$EMU/xdg/eden-stdout.log" 2>&1 & )
     for i in $(seq 1 60); do sleep 2; [ -n "$(win)" ] && break; done
     $X size "$(win)" "${WINW:-1280}" "${WINH:-800}" >/dev/null 2>&1 || true   # menu_row and the screenshot tools assume this size
@@ -112,12 +136,13 @@ stop)
     P=$(ps -eo pid,comm | awk '$2=="eden"{print $1}')
     if [ -z "$P" ] && ! pgrep -f "Eden-Linux[^ ]*\.AppImage" >/dev/null; then echo "Eden is not running"; exit 0; fi
     [ -z "$P" ] || kill -TERM $P
-    for i in $(seq 1 20); do   # "Are you sure you want to close Eden?" -> Yes, as soon as the dialog is up
+    for i in $(seq 1 40); do   # "Are you sure you want to close Eden?" -> Yes, as soon as the dialog takes it (again until Eden is gone)
+        ps -eo comm | grep -q "^eden$" || break
         D=$(xwininfo -root -tree | grep -E '^\s+0x[0-9a-f]+ "Eden"' | grep -o '0x[0-9a-f]*' | head -1 || true)
-        if [ -n "$D" ]; then $X focus "$D" >/dev/null; $X click "$D" 245 50; break; fi
+        if [ -n "$D" ]; then $X focus "$D" >/dev/null 2>&1 && $X click "$D" 245 50 >/dev/null 2>&1 || true; sleep 1; fi
         sleep 0.25
     done
-    for i in $(seq 1 40); do ps -eo comm | grep -q "^eden$" || break; sleep 0.25; done
+    [ -z "$P" ] || ! ps -o comm= -p $P | grep -q "^eden$" || kill -KILL $P 2>/dev/null || true   # it never closed
     # leftovers of older runs (the AppImage wrapper outlives its eden, and its windows, e.g. the Controller Applet, with it): end them too
     for P in $(pgrep -f "^[^ ]*Eden-Linux[^ ]*\.AppImage" || true) $(pgrep -f "^/tmp/\.mount_Eden[^ ]*/bin/eden" || true); do kill -TERM "$P" 2>/dev/null || true; done
     sleep 1

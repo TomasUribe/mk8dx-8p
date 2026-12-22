@@ -62,7 +62,6 @@ namespace mk8p::config {
         bool sel8 = false;     /* 8-panel select screen (Switch 2 style), experimental */
         bool sel58 = false;    /* players 5-8 pick in a second round of the select screens (experimental) */
         bool hudtest = false;  /* experiment: hud58 shows only player v+5's HUD pane (does the extra page draw at all?) */
-        bool hudswap = false;  /* experiment: the real HUD page shows player v+5 on right-half frames (view object kart flips) */
         bool hudalt = false;   /* experiment: the shared quadrants' HUD alternates between both players too */
         bool blank58 = false;  /* views58 + slow58: shared views draw only on the second frame of each pair (Minus switches it) */
         bool grid58 = false;   /* 5-8 players: Switch 2's grids (3x2 for 5-6, 4x2 for 7-8) instead of split quarters */
@@ -84,6 +83,7 @@ namespace mk8p::config {
         bool assist58 = false; /* testing: players 5-8 start with smart steering and auto-accelerate on */
         bool pause58 = false;  /* players 5-8 can pause the race (Plus / Minus on their controller); that controller then runs the pause menu */
         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
+        bool verbose = false;  /* the periodic and per-button log lines too (each line is an SD card write on a game thread) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };
 
@@ -91,6 +91,7 @@ namespace mk8p::config {
     inline s32 g_RequestedPlayers = 0;
 
     const Flags& Get();
+    void LogFlags(bool hadConfig);   /* the flags that are on, and words the file has that are no flag */
     /* Reads the file (SD must be mounted). Returns false if the file was missing (defaults used). */
     bool Load();
     /* Load guard (see ApplyGuard): arm when a 5-8 player race starts loading, disarm at its first frame. */
@@ -98,7 +99,7 @@ namespace mk8p::config {
     void GuardDisarm();
     /* podium8chars: a podium kart reload is running (armed) / all done (disarmed); see config.cpp */
     void PodiumGuardArm();
-    /* every UI scene update: removes the boot guard after ~30 s */
+    /* every UI scene update: removes the boot guard after ~10 s */
     void BootGuardTick();
     void PodiumGuardDisarm();
     s32 GuardStage();

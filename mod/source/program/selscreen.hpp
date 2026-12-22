@@ -12,6 +12,7 @@
  */
 namespace mk8p::selscreen {
     bool On();
+    constexpr f32 RowStep2 = 316.0f;   /* two player rows apart, layout units: players 5-8's rows from players 1-4's */
     /* After the menu scene opened a UI page (8B3CB0). */
     void AfterOpen(u8* scene, s32 id, s32 layer);
     /* Before page 22's setup (4BE8D0) builds its panels: the copy gets page 22's kind (the layout choice). */
@@ -35,8 +36,9 @@ namespace mk8p::selscreen {
     void UpdateB(u8* scene);   /* after each scene page update: B's pages tick in B's context */
     /* sel58 round 2 starts or ends: live and frozen panel pages trade places. */
     void Swap();
-    /* dual8: player 5+k's current character / body / tire (B's copy of the race settings' pick tables), false when unknown */
-    bool BPick(s32 k, u32& chara, u32& body, u32& tire);
+    /* dual8: player 5+k's current character / body / tire / glider (B's copy of the race settings' pick tables), false when unknown */
+    s32 BColumn(s32 k);   /* the parts column player 5+k is on: 0 body, 1 tires, 2 glider; -1 not choosing parts */
+    bool BPick(s32 k, u32& chara, u32& body, u32& tire, u32& glider);
     /* dual8: the parts icon holder's commit (40C29C): players 5-8's characters' colour icons are requested too (only players 1-4's were) */
     void BeforeIconCommit(u8* holder);
     /* probe: log the pane tree of UI page `id` */

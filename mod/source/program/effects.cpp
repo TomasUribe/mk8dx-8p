@@ -1,0 +1,185 @@
+#include "effects.hpp"
+
+#include <cstring>
+
+#include "config.hpp"
+#include "drive58.hpp"
+#include "game.hpp"
+#include "sd_log.hpp"
+#include "lib.hpp"
+#include "share.hpp"
+
+namespace mk8p::effects {
+    namespace {
+        template<typename T>
+        T& At(void* base, ptrdiff_t offset) { return *reinterpret_cast<T*>(static_cast<u8*>(base) + offset); }
+        uintptr_t Base() { return exl::util::modules::GetTargetStart(); }
+        template<typename F>
+        F Fn(uintptr_t offset) { return reinterpret_cast<F>(Base() + offset); }
+
+        constexpr s32 Views = 4;
+        constexpr s32 Karts = 12;
+        constexpr f32 Far = 1000.0f;   /* the game's own limit for another kart's effects */
+        constexpr s32 Others = 1;      /* and its number of other karts per view with 3-4 players (108A2C) */
+
+        u8* Scene() {
+            u8* engine = Fn<u8* (*)()>(0x3C46D4)();
+            u8* scene = engine != nullptr ? At<u8*>(engine, 0x298) : nullptr;
+            return scene != nullptr && At<u32>(scene, 0xF0) >= 8 ? scene : nullptr;   /* made for 8 views */
+        }
+
+        u8* Kart(s32 k) {
+            u8* state = Fn<u8* (*)(s32)>(game::SceneState)(4);
+            u8* parts = state != nullptr ? At<u8*>(state, 0x1B0) : nullptr;
+            u8* director = parts != nullptr ? At<u8*>(parts, 0x238) : nullptr;
+            return director != nullptr ? At<u8*>(director, 0x50 + 8 * k) : nullptr;
+        }
+
+        const f32* Position(u8* kart) { return Fn<const f32* (*)(u8*)>(At<uintptr_t*>(kart, 0)[1] - Base())(kart); }
+
+        void Show(u8* scene, s32 group, s32 view) { Fn<void (*)(u8*, s32, s32)>(game::EffectGroupShow)(scene, group, view); }
+
+        /* The calc-skip flag of an effect user (set by the game on karts no view shows). */
+        void Run(u8* holder) {
+            u8* user = holder != nullptr ? At<u8*>(holder, 0x18) : nullptr;
+            if (user != nullptr)
+                At<u8*>(user, 0x120)[0xD0] &= 0xBF;
+        }
+
+        void RunKart(u8* mgr, s32 k, u8* kart) {
+            u8* own = Fn<u8* (*)(u8*)>(0x1426A0)(kart);
+            if (own != nullptr)
+                Fn<void (*)(u8*, bool)>(0x125FFC)(own, false);
+            for (u32 i = 0, n = At<u32>(mgr, 0x88 + 0x10 * k); i < n && i < 256; i++)
+                Run(At<u8**>(mgr, 0x90 + 0x10 * k)[i]);
+        }
+    }
+
+    void AfterKartGroups(u8* mgr) {
+        u8* scene = Scene();
+        if (scene == nullptr)
+            return;
+        s32 karts = At<s32>(mgr, 0x1A8);
+        for (s32 v = 0; v < Views; v++) {
+            Fn<void (*)(u8*, s32)>(game::EffectGroupsClear)(scene, 4 + v);   /* always: a list has 32 places and nothing else empties it */
+            const f32* eye;
+            s32 own = share::ExtraTarget(v, eye);
+            if (own < 0 || own >= karts || karts > Karts)
+                continue;
+            Show(scene, 0, 4 + v);
+            Show(scene, 5, 4 + v);
+            f32 dist[Karts];
+            for (s32 k = 0; k < karts; k++) {
+                dist[k] = -1.0f;
+                u8* kart = Kart(k);
+                u8* fx = kart != nullptr ? Fn<u8* (*)(u8*)>(0x1426A0)(kart) : nullptr;
+                if (fx == nullptr || fx[0x40] == 0)
+                    continue;
+                const f32* p = Position(kart);
+                f32 d[3], ahead = 0.0f, sq = 0.0f;
+                for (s32 i = 0; i < 3; i++) {
+                    d[i] = p[i] - eye[i];
+                    ahead += d[i] * (eye[3 + i] - eye[i]);
+                    sq += d[i] * d[i];
+                }
+                if (k == own)
+                    dist[k] = 0.0f;
+                else if (ahead > 0.0f && sq < Far * Far)
+                    dist[k] = sq;
+            }
+            for (s32 n = 0; n <= Others; n++) {
+                s32 best = -1;
+                for (s32 k = 0; k < karts; k++)
+                    if (dist[k] >= 0.0f && (best < 0 || dist[k] < dist[best]))
+                        best = k;
+                if (best < 0)
+                    break;
+                dist[best] = -1.0f;
+                Show(scene, 0xA + best, 4 + v);
+                RunKart(mgr, best, Kart(best));
+            }
+        }
+    }
+
+    void AfterScreenGroups(u8* mgr) {
+        u8* scene = Scene();
+        if (scene == nullptr)
+            return;
+        for (s32 v = 0; v < Views; v++) {
+            const f32* eye;
+            s32 own = share::ExtraTarget(v, eye);
+            u8* kart = own >= 0 && own < At<s32>(mgr, 0x1A8) && own < Karts ? Kart(own) : nullptr;
+            if (kart != nullptr && !Fn<bool (*)(u8*)>(0x142378)(kart))
+                Show(scene, game::EffectGroupScreen + own, 4 + v);
+        }
+    }
+
+    void AfterLayer2D(u8* layer, u8* ctx, u32 pass, LayerDraw draw) {
+        if (!share::IsFirstLayer2D(layer))
+            return;
+        constexpr ptrdiff_t Groups = 0x1080;   /* s32[8], -1 = none */
+        u8* fb = At<u8*>(ctx, 0x10);
+        u8* viewport = At<u8*>(ctx, 0x38);
+        void* cmd = At<void*>(ctx, 0x48);
+        if (fb == nullptr || viewport == nullptr || cmd == nullptr)
+            return;
+        s32 groups[8];
+        f32 rect[4];
+        std::memcpy(groups, layer + Groups, sizeof(groups));
+        std::memcpy(rect, viewport + 8, sizeof(rect));
+        auto apply = Fn<void (*)(u8*, void*, u8*)>(game::ViewportApply);
+        bool any = false;
+        for (s32 v = 0; v < Views; v++) {
+            const f32* eye;
+            s32 own = share::ExtraTarget(v, eye);
+            const f32* cell = share::ExtraRect(v);
+            if (own < 0 || own >= Karts || cell == nullptr)
+                continue;
+            static bool s_Logged = false;
+            if (!s_Logged) {
+                s_Logged = true;
+                LOG("effects: view 0's 2D layer at %d %d %d %d, extra cell %d %d %d %d", (s32)rect[0], (s32)rect[1], (s32)rect[2], (s32)rect[3],
+                    (s32)cell[0], (s32)cell[1], (s32)cell[2], (s32)cell[3]);
+            }
+            for (s32 i = 1; i < 8; i++)
+                At<s32>(layer, Groups + 4 * i) = -1;
+            At<s32>(layer, Groups) = game::EffectGroupScreen + own;
+            std::memcpy(viewport + 8, cell, sizeof(rect));
+            apply(viewport, cmd, fb);
+            draw(layer, ctx, pass);
+            any = true;
+        }
+        std::memcpy(layer + Groups, groups, sizeof(groups));
+        std::memcpy(viewport + 8, rect, sizeof(rect));
+        if (any)
+            apply(viewport, cmd, fb);
+    }
+
+    static const u8* s_ScreenFx[Views] = {};   /* by kart - 4; each entry is only used by that kart's own calc */
+
+    s32 ViewKart(const u8* fx, s32 kart) {
+        for (s32 v = 0; v < Views && kart >= Views && kart < 2 * Views; v++) {
+            const f32* eye;
+            if (share::ExtraTarget(v, eye) == kart) {
+                s_ScreenFx[kart - Views] = fx;
+                return 0;
+            }
+        }
+        for (const u8*& old : s_ScreenFx)   /* a new race may put this object where an earlier race had one of karts 5-8's */
+            if (old == fx)
+                old = nullptr;
+        return kart;
+    }
+
+    s32 OwnKart(const u8* fx, s32 kart) {
+        for (s32 v = 0; v < Views && kart == 0; v++)
+            if (s_ScreenFx[v] == fx)
+                return Views + v;
+        return kart;
+    }
+
+    bool HasExtraView(s32 kart) {
+        const f32* eye;
+        return kart >= Views && kart < 2 * Views && share::ExtraTarget(kart - Views, eye) == kart;
+    }
+}

@@ -28,6 +28,23 @@ emu/eden.sh stop
 
 While `race` runs, don't click in other windows: `xtest.py` refuses to send a key unless the Eden window is the active one.
 
+## Strict mode, regressions and the mirror (2026-12-22)
+
+- **Strict mode** is the default of `emu/eden.sh start` (`STRICT=0` for Eden's defaults): Eden stops at a bad memory access and logs a
+  backtrace, as a console would crash. It also turns Eden's fast memory path off (CPU accuracy "Debugging"): with it on, the same null
+  read stopped one run and passed silently in the next. Without strict mode such reads return 0, which hid real crashes for weeks.
+- `emu/regress.sh <players> [race seconds] [extra config words]`: the everyday config from the title through every menu into a race, strict,
+  with pictures in `$MK8P_EMU/shots`; exit 1 if the game stopped or a player 5-8 got no kart or HUD. `RACEKEYS="18 k p b h"` presses keys in the race (numbers wait). `RULES="Down Down Down Left Left"` presses keys on the rules page
+  (this one: "No COM"); `MODE=gp` / `MODE=battle` runs a Grand Prix / Balloon Battle instead of a VS race.
+- `emu/bootcheck.sh <config> [boots]`: strict boots only. Not enough by itself: one crash only came when a player count was picked.
+- `emu/mirror.sh`: a writable copy of the setup in the home folder, for when the work drive is read-only
+  (`export MK8P_EMU=$HOME/.cache/mk8dx-emu`).
+- `eden.sh start` waits for 6 GB of free memory (`MINMEM`): Eden killed by the kernel looks like a crash. Keys and pictures only go to a
+  window whose class is Eden's; a title search once matched another application. `eden.sh stop` retries until Eden is gone.
+- `STEP=2 emu/regress.sh ...`: seconds between the race's pictures (default 10; use 2 to catch the FINISH banners).
+- `emu/padtypes.py <qt-config.ini> <8 types>` (Eden closed): the kind of each pad: 0 Pro Controller, 1 Joy-Con pair, 2 left, 3 right Joy-Con.
+  For the button letters, controller pictures and the pause hand-over. The keys are kept in `<ini>.pads`; all zeros puts everything back.
+
 ## What is installed (all on the work drive, nothing in the repo)
 
 Everything lives under `/media/tomas/Crucial/dev/mk8dx-work/emu/` (override with `MK8P_EMU`):

@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 
 static int s_Fail = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); s_Fail++; } } while (0)
@@ -41,6 +42,17 @@ int main() {
         CHECK(Near(cells[0][0], 0) && Near(cells[0][3], 720));
         CHECK(Near(cells[players - 1][3], players > cols ? 360.0f : 720.0f));
     }
+
+    /* neighbours share a whole-pixel edge at every resolution scale */
+    for (float sc : { 0.5f, 0.75f, 1.0f, 1.5f })
+        for (int players = 5; players <= 8; players++)
+            for (int p = 0; p + 1 < GridColumns(players); p++) {
+                float l[4], r[4];
+                GridCell(full, players, p, l);
+                GridCell(full, players, p + 1, r);
+                CHECK(Snap(sc * l[2]) == Snap(sc * r[0]) && Snap(sc * l[2]) == std::floor(Snap(sc * l[2])));
+            }
+    CHECK(Snap(853.333f) == 853.0f && Snap(426.667f) == 427.0f && Snap(0.0f) == 0.0f && Snap(1280.0f) == 1280.0f);
 
     /* 5 players: three on top (players 1-3), two below (4-5) centred: half a cell of black on each side */
     float c[4];

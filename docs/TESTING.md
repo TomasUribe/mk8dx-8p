@@ -16,6 +16,30 @@ After any run: `python3 -I tools/analyze_run.py hardware-runs/<run folder> [capt
 (log: version, flags, load hang detection, hud58 / grid58 / load guard lines; capture: per-cell update rates and
 frozen stretches). For a stock 4-player capture add `4`. See PROTOTYPE.md.
 
+## Run 25 (0.10.0): the next run: eight real views
+
+```bash
+scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8.txt "/media/$USER/SWITCH SD"
+```
+
+The first console run with eight real views (no time sharing), players 5-8's 3D podiums and their own HUDs. Everything below works in the
+Eden emulator; memory and frame rate on the console are the open questions.
+
+1. Start the game and stay in the main menu for 15 seconds. If the game dies here, start it again: the boot guard switches the 3D podiums off.
+2. Multiplayer -> 5 players -> VS Race. Do players 1-5 each move their own cursor? Does player 5's kart stand on its podium?
+3. Race. Does it load? Are all five pictures live, with the leader's camera in the empty cell? How smooth is it? Player 5: drive, drift, use an
+   item, look back; then pause with Plus. Does every player have a panel in their column, and do L / Y / R change only their own?
+   Move to Resume with player 5's controller. Then pause again and quit, and start another race.
+4. The same with 8 players (or as many as there are controllers for).
+5. If there are single Joy-Cons: hold one sideways as player 5 or later and try the menus, the race and the pause menu
+   (their letters should be SL / d-pad / SR; the controller screen must not come up).
+6. Rules page: "No COM", then a race with 5 or more players.
+7. In players 5-8's pictures: drift sparks, boost flames, Lakitu's lap sign, the finish flag, and ink when a Blooper hits them. Do these slow the
+   race down?
+
+If a race never loads, close the game and start again: the load guard switches the eight real views off first. Bring back
+`sd:/mk8dx-8p/log.txt` whatever happens.
+
 ## Run 24 (dual8): all 8 players pick on one screen (the Switch 2 select screens)
 
 `scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8-60.txt "/media/$USER/SWITCH SD"` (the views switch every frame: ~30 pictures per player in the

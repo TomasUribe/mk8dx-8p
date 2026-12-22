@@ -1,5 +1,83 @@
 # Status log (newest first)
 
+## 2026-12-22 (emulator, 0.10.0): audit: boot null reads solved, "No COM" races, lap counters, Switch 2 HUD sides
+
+Everything in this entry is emulator-only; no build since 0.9.9 has run on a console.
+
+- **Strict mode found what weeks of runs hid.** Eden by default returns 0 for a bad read and goes on; with `cpuopt_ignore_memory_aborts`
+  off it stops there with a backtrace, as a console would crash. **That alone isn't reliable**: with Eden's fast memory path on, the same null
+  read (a debug log line in battles) stopped a 5-player battle and passed silently in 7- and 8-player ones. Strict mode now also turns
+  fast memory off (which needs CPU accuracy "Debugging"); the control run with the same build then stopped. It is the default of
+  `emu/eden.sh start` (`STRICT=0` = Eden's defaults).
+- **Boot null reads: two real causes** (the "timing race" conclusion below was wrong; "0 of 14 with the GDB stub" was misleading):
+  1. three lists of the menu scene parts (+0x218, +0x228, +0x240) have 4 entries, and podium58's karts 5-8 indexed past them;
+  2. the UI controllers of menu karts 5-8 belong to player -1; their first state (148444) looks up that player's kart, gets null and
+     reads +0x362. It only happens when a player count is picked before the state was entered: 20 strict boots in a row missed it, one
+     run into the race hit it. Those controllers never run now. The mod puts present players' karts on their platforms itself
+     (`share::PlatformKart`) and absent players' out of sight (`share::ParkKart`; kart 8 stood behind the rules page before).
+- **"No COM" races with 5-8 players**: players 5-8 drive karts the game makes for CPU racers, and with that rule it makes none: they had
+  no kart, then (first fix, in the race setup) one with player 1's character that nobody drove. Now the missing ones are enabled among
+  the game's 16 Players before the setup is written from them (869A14), the way the game adds its own CPU players, so setup, racer
+  records, icons and driver units all agree.
+- **Grand Prix and Battle: players 5-8 could lose their karts.** The mod took the character screens as open until a VS rules or course page
+  came; those modes use other pages, so the menu's podium setup (racers 5-8 typed human) could reach the race's load, depending on timing
+  (5-player battle: "kart[4] is not a CPU kart"). The race setup now ends that state. `emu/regress.sh` fails when a player 5-8 has no kart.
+- **Lap counters of players 5-8** showed 0/3 in lap 1, and the total stayed 3 on every course: the lap part's race reset (512A30) isn't run
+  for the extra HUD pages. It is now. (Same cause as the battle scores' "99" earlier.)
+- **HUD against Switch 2 frames** (xyrQfoJ_hqw 2:45, 1YMfV90srJQ 0:40): in the 4-column layout coins / lap are on the place number's side;
+  counters have a dark background for all; minimap icons of players 5-8 have rings in their colours; players 1-4 without a partner below
+  (5 and 7 players) no longer have a squashed HUD.
+- **Battle HUD**: scores, coin counts and prison counters follow the same sides (players 2 and 3's scores were behind the minimap), with the
+  "You hit ..." message on the inner side. No Switch 2 battle footage was compared.
+- **3-column grid**: cell edges are on whole pixels (a bright one-pixel column showed between columns 2 and 3).
+- **Podiums**: the gold-coin placeholder no longer covers players 5-8's karts.
+- **Controllers**: a single sideways Joy-Con is turned into the normal button layout in one place (`npad_layout.hpp`, unit-tested), so menus,
+  pause and race agree. Not tried with a real one.
+- **Pause**: quitting from a pause menu opened by player 5-8 gives player 1 their own assist settings back.
+- **Guards**: the boot guard is lifted after 10 s of menu frames (was 30). Unknown config words are reported in the log.
+- Dead code, unused code sites and the `hudswap` / `alt4` flags removed; per-frame and per-button log lines only with `verbose`.
+- **Tools**: `emu/regress.sh` (title to race in strict mode, any player count, `MODE=gp|battle`, `RULES=`), `emu/bootcheck.sh`, `emu/mirror.sh`
+  (writable copy when the work drive is read-only). `emu/xtest.py` now only talks to windows of Eden's class: its title search once matched
+  another application, so a few test key presses and screenshots went there. `eden.sh` waits for free memory: an Eden killed by the kernel
+  had looked like a crash.
+
+- **Pause menu as on Switch 2** (footage: TARGET-LAYOUT.md). Eight assist panels, one per column and row, in the players' colours. Players
+  5-8's are a second copy of the pause page (id 129). What it took: the scene's page update goes from the top page down and stops at the
+  first input owner, so a second pause page that owned input kept the game's own from ever opening: ours doesn't own any and is opened,
+  closed and ticked with page 111 (`pause::DrivePanels`). The layout has eight copies of each button letter, one per colour, and the game
+  animates copies 0-3: on our page copies k and k + 4 change names before the switches look them up, so SL / SR and the d-pad icon work.
+- **Pause menu run by another kind of controller**: with player 1 on a Pro Controller and player 5 on a sideways Joy-Con, controller No1
+  changed kind when the menu was handed over, and the game showed the controller screen over and over. No1 now keeps its own kind and
+  connection; only buttons and stick come from the menu player, turned back into No1's raw layout (`npad::HandOver`, unit-tested).
+- **HUD of players 5-8**: all HUD objects run for them now, FINISH banner included (extra FINISH pages; the game's page ids ran out, more are
+  taken from unused ones); hidden while paused. A next race is recognised as a new one.
+- **Podiums**: on the parts screen players 5-8's karts open their glider and turn like players 1-4's and show their own body, tires and
+  glider (each has a copy of the menu controller's state). Same size and spacing for all eight.
+- **Character / parts screens**: reels at Switch 2's measured place and width, button hints in the players' colours.
+
+- **Particle effects of players 5-8** (`effects.cpp`): their views showed none (no drift sparks, boosts, dust, hits). The game lists the effect
+  groups each view draws every frame, for views 0-3 only (108A2C, 1093E4); views 4-7 get their lists now: own kart and the nearest one ahead.
+  The lists hold 32 entries and must be emptied every frame, on the menus too (an overflow stopped the character screen once).
+- `scripts/build.sh` fails when the compile fails (it returned success and the old build was tested).
+
+- **Blooper ink and speed lines of players 5-8.** Ink is drawn by a 2D effect layer per view (3C8C1C), and there are four: view 0's is drawn
+  again in each extra cell with that kart's group (31 + kart). The Blooper itself (283A4) also inked only the karts of local players 1-4: in a
+  Grand Prix players 5 and 6 had black karts and a clean screen; karts 5-8 pass that check now (283F8). Seen on all eight screens by calling the
+  Blooper's own ink function in a race, stronger for the karts further ahead, as the game does. Speed lines start only for a kart found in the game's 4-view table (14E7D4), so karts 5-8 look themselves up as view 0's.
+- **Lakitu for players 5-8** (`lakitu.cpp`): start lights, lap sign, finish flag. One object per view, made from the view table (7E9D40);
+  players 5-8 get one each, tied to views 4-7. The game's own view setter (10F120) switches views above 3 off.
+
+- **Pause menu with 5 / 6 players**: player 4's panel lay on player 1's (their picture is in the bottom row of the 3-column grid); panels follow the
+  grid's rows now. `emu/podtest.sh` fails when it never reaches the character screen (it reported "0 crashes" from the title screen).
+
+Checked in the emulator in strict mode, with no stop and no bad access: VS races with 5, 6, 7 and 8 players, an 8-player one to the results with
+FINISH and Lakitu's flag for all eight; battles with 5, 6 and 8; 7 players with "No COM"; a 6-player Grand Prix into its second race; the pause
+menu with 5, 6, 7 and 8; quit by player 5, then a single-player Grand Prix; the podium test; repeated boots.
+
+Known gaps: nothing of this has run on a console (memory and frame rate with eight views and their effects are unknown); the Blooper
+itself floats in front of players 1-4 only (it has four models, one per view), players 5-8 just get the ink; the system's controller screen; players 5-8's voices on the character screen; motion
+steering and Miis for players 5-8; no Switch 2 footage for the battle HUD and for the pause menu with 5-7 players.
+
 ## 2026-12-13 (emulator): players 1-4's parts-screen karts with 5-7 players fixed; boot null reads narrowed down
 
 - **Fixed: players 1-4's karts missing on the parts screen with 5-7 players** (player k+1's kart when player k+5 isn't playing). Cause:
@@ -9,7 +87,7 @@
   podium karts of absent players don't run (8-kart menu director only); present players 5-8's run (stopping them all gave their podium
   karts the menu's gold-coin placeholder). Emulator: 5, 6, 7, 8 players: every kart on its platform, players 5-8 in their characters;
   a 7-player race after it clean.
-- **Boot null reads (still open, boot guard in place)**: not a regression (the last commit does it too, 1 of 8 boots); podium58 alone
+- **Boot null reads (SOLVED 2026-12-22, see the top entry; the "timing race" conclusion below was wrong)**: not a regression (the last commit does it too, 1 of 8 boots); podium58 alone
   2 of 10, podium58 without wide mode 2 of 12, without podium58 0 of 10; with Eden's GDB stub attached 0 of 14 (the stub slows the boot:
   a timing race). Same state in good and bad boots: the menu karts' states, masks, controllers, player infos, the karts' and units' null
   fields and their sub-objects (kart +0x10..+0x40, unit +0x50..+0x78); not the sound loads; not the extra layers' cameras. Static scans for
@@ -39,7 +117,7 @@ apuW25CqRZs; contact sheets drawn in the in-app browser) against Eden screenshot
   view mask (+0x362), per-view switches (16D07C -> 173448, mode), menu controller states (14A31C), racer record loads (none at the
   switch), B's picks for those slots (mirroring player k+1's into B changed nothing). A new pick (any part) brings the kart back.
   Re-requesting a load (state 4 + 618DD0) left it waiting for a record: reverted.
-- **Boot null reads, intermittent (open; already in the last commit)**: in some boots (same build: ~1 in 5-8; podium58 alone does it,
+- **Boot null reads, intermittent (SOLVED 2026-12-22, see the top entry)**: in some boots (same build: ~1 in 5-8; podium58 alone does it,
   2 of 10; without podium58 / podium8chars 0 of 10) about 2500 null reads a second start in the first frames of the menu's 8-view scene
   (right after the extra layers are bound to views 4-7) and go on in the menus: 0x58 x5, 0x9C x4, 0x41 x4, 0x610 / 0x42C / 0x108 / 0x48C
   x1 per frame (+ 0x362 x4 at the start). Not racers 5-8's sound loads (none happen in those boots before the title demo); not the
@@ -73,7 +151,7 @@ frame by frame). Differences found and what changed:
   for players in the game. Emulator: 5 players reach the race again (they didn't since podium8chars).
 - Matches already (checked): 4 x 2 / 3 x 2 grids, player order, colours (HUD, results rows, select banners), minimap at the centre,
   results board over the running views, 8-panel character / parts screens.
-- Not matchable: the 8-slot controller screen (Switch 1 uses the system applet). Unknown: Switch 2's pause menu with 5-8 players.
+- Not matchable: the 8-slot controller screen (Switch 1 uses the system applet). Unknown then: Switch 2's pause menu with 5-8 players (since found: see the top entry).
 - Eden: `configs/emu-spare.txt` (everyday + autodrive58 + selprobe + spare58); `podium58: menu karts` state line with selprobe; the
   stateprobe pause dump also lists pages 101-104.
 

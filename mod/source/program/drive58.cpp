@@ -30,25 +30,8 @@ namespace mk8p::drive {
         constexpr ptrdiff_t InStickX   = 0x14;
         constexpr ptrdiff_t InEnd      = 0x24;
 
-        /*
-         * Buttons per controller style. Single Joy-Con (R) sideways is measured (run 5); the others
-         * use the same button positions the game used there (A-position accelerates, B-position
-         * brakes, X-position looks back, Y-position also accelerates) and are verified by run 6.
-         */
-        struct Mapping {
-            u64 accelerate, brake, drift, item, lookBack;
-            bool rightStick;
-        };
-        constexpr Mapping FullKeyMap  { A | Y,     B,    R | ZR,  L | ZL,  X,     false };
-        constexpr Mapping JoyRightMap { X | B,     A,    RightSR, RightSL, Y,     true };
-        constexpr Mapping JoyLeftMap  { Down | Up, Left, LeftSR,  LeftSL,  Right, false };
-
-        const Mapping* MappingFor(u32 style) {
-            if (style & ((1 << 0) | (1 << 2))) return &FullKeyMap;  /* full key, Joy-Con pair */
-            if (style & (1 << 4)) return &JoyRightMap;
-            if (style & (1 << 3)) return &JoyLeftMap;
-            return nullptr;
-        }
+        /* The race's buttons (run 5: A and Y accelerate, B brakes, X looks back). npad::Read turns a sideways Joy-Con into the same layout. */
+        constexpr u64 AccelerateB = A | Y, BrakeB = B, DriftB = R | ZR, ItemB = L | ZL, LookBackB = X;
 
         u8* s_Unit[MaxExtra] = {};
         s32 s_Extra = 0;
@@ -73,8 +56,16 @@ namespace mk8p::drive {
         }
     }
 
+    namespace {
+        /* padcpu58 (PadWatch), per race: units can be rebuilt at the same address */
+        u32 s_Gone[MaxExtra] = {};
+        bool s_ByUs[MaxExtra] = {};
+    }
+
     void OnRaceStart(u8* director) {
         s_Extra = 0;
+        std::memset(s_Gone, 0, sizeof(s_Gone));
+        std::memset(s_ByUs, 0, sizeof(s_ByUs));
         std::memset(s_Unit, 0, sizeof(s_Unit));
         s32 extra = config::g_RequestedPlayers - 4;
         if (!config::Get().drive58 || extra <= 0)
@@ -159,21 +150,13 @@ namespace mk8p::drive {
      * Every race frame.
      */
     void PadWatch() {
-        static u32 s_Gone[MaxExtra] = {};
-        static bool s_ByUs[MaxExtra] = {};
-        static u8* s_For[MaxExtra] = {};
         for (s32 slot = 0; slot < s_Extra; slot++) {
             u8* unit = s_Unit[slot];
             if (unit == nullptr)
                 continue;
-            if (s_For[slot] != unit) {   /* a new race: new units */
-                s_For[slot] = unit;
-                s_Gone[slot] = 0;
-                s_ByUs[slot] = false;
-            }
             u32 style;
             StateRaw st;
-            bool here = Read(FirstPad + static_cast<u32>(slot), style, st) && MappingFor(style) != nullptr;
+            bool here = Read(FirstPad + static_cast<u32>(slot), style, st);
             s_Gone[slot] = here ? 0 : s_Gone[slot] + 1;
             u8* kart = At<u8*>(unit, 8);
             if (!s_ByUs[slot] && s_Gone[slot] == 180 && unit[game::KartInfoIsCpu] == 0 && kart != nullptr) {
@@ -223,16 +206,16 @@ namespace mk8p::drive {
         u32 style;
         StateRaw st;
         bool real = Read(FirstPad + slot, style, st);
-        const Mapping* m = real ? MappingFor(style) : nullptr;
+        bool have = real;
         /*
          * Virtual pads (0.9.8), for testing 5-8 players with the controllers at hand: a slot without a
          * connected controller is driven by `vmirror58` (the pad of player 1, copied) or `vpad58` (an
          * autopilot: accelerates, weaves, pulses the item button every ~6 s).
          */
-        if (!real && m == nullptr) {
+        if (!real) {
             const auto& f = config::Get();
             if (f.vmirror58 && Read(0, style, st)) {
-                m = MappingFor(style);
+                have = true;
             } else if (f.vpad58 || f.vmirror58) {
                 u32 t = s_VFrame[slot]++ + static_cast<u32>(slot) * 70;
                 s32 phase = static_cast<s32>(t % 260);
@@ -243,29 +226,29 @@ namespace mk8p::drive {
                     st.buttons |= L;
                 st.lx = (tri - 65) * (StickMax / 130);          /* about +-0.5 of the stick */
                 style = 1;
-                m = &FullKeyMap;
+                have = true;
             }
-            if (m != nullptr && !s_VLogged[slot]) {
+            if (have && !s_VLogged[slot]) {
                 s_VLogged[slot] = true;
                 LOG("drive58: player %d has no controller: %s", 5 + slot, f.vmirror58 ? "mirrors player 1's pad" : "virtual autopilot pad");
             }
         }
         u32 bits = 0;
-        if (m != nullptr) {
+        if (have) {
             u64 b = st.buttons;
-            if (b & m->accelerate) bits |= Accelerate;
-            if (b & m->brake)      bits |= Brake;
-            if (b & m->lookBack)   bits |= LookBack;
-            if (b & m->item) {
+            if (b & AccelerateB) bits |= Accelerate;
+            if (b & BrakeB)      bits |= Brake;
+            if (b & LookBackB)   bits |= LookBack;
+            if (b & ItemB) {
                 bits |= Item;
                 input[InItemHeld] = 1;
             }
-            bool drift = (b & m->drift) != 0;
+            bool drift = (b & DriftB) != 0;
             if (drift)
                 bits |= s_DriftHeld[slot] ? Drift : (Drift | Hop);
             s_DriftHeld[slot] = drift;
-            f32 x = Axis(m->rightStick ? st.rx : st.lx);
-            f32 y = Axis(m->rightStick ? st.ry : st.ly);
+            f32 x = Axis(st.lx);
+            f32 y = Axis(st.ly);
             At<f32>(input, InSteerX) = x;
             At<f32>(input, InSteerY) = y;
             At<f32>(input, InStickX) = x;
@@ -276,15 +259,15 @@ namespace mk8p::drive {
          * switched it off. Run it with the flag on whenever the unit's bit and the player's setting differ (race start, respawn, a switch).
          */
         {
-            bool want = pause::SmartSteering(slot), have = (At<u32>(unit, 0x1CC) & 0x2000u) != 0;
-            if (want != have) {
+            bool want = pause::SmartSteering(slot), on = (At<u32>(unit, 0x1CC) & 0x2000u) != 0;
+            if (want != on) {
                 struct Result { u32 w[8]; };
                 (void)reinterpret_cast<Result (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::UnitAssistSetup)(unit, true);
                 LOG("drive58: player %d's smart steering %s (unit bit now %d)", 5 + slot, want ? "on" : "off", (At<u32>(unit, 0x1CC) & 0x2000u) != 0);
             }
         }
         /* auto-accelerate from player 5 + slot's pause menu (pause58): Accelerate held unless braking */
-        if (m != nullptr && pause::AutoAccelerate(slot) && (bits & Brake) == 0)
+        if (have && pause::AutoAccelerate(slot) && (bits & Brake) == 0)
             bits |= Accelerate;
         if (real && config::Get().rumble58) {
             s_FillTicks = s_FillTicks + 1;
@@ -301,20 +284,21 @@ namespace mk8p::drive {
          * toggles the flicker off and on), Minus switches blank58 on and off. */
         /* pause58: Plus / Minus pause the race instead (the game's own pause button is either of them), for the player who pressed it. */
         bool pausing = config::Get().pause58;
-        if (real && m != nullptr && (st.buttons & (Plus | Minus)) != 0 && (s_LastButtons[slot] & (Plus | Minus)) == 0 && pausing)
+        if (real && (st.buttons & (Plus | Minus)) != 0 && (s_LastButtons[slot] & (Plus | Minus)) == 0 && pausing)
             pause::Request(slot);
         if (!pausing) {
-            if (real && m != nullptr && (st.buttons & Plus) != 0 && (s_LastButtons[slot] & Plus) == 0)
+            if (real && (st.buttons & Plus) != 0 && (s_LastButtons[slot] & Plus) == 0)
                 share::TogglePhase(5 + slot);
-            if (real && m != nullptr && (st.buttons & Minus) != 0 && (s_LastButtons[slot] & Minus) == 0)
+            if (real && (st.buttons & Minus) != 0 && (s_LastButtons[slot] & Minus) == 0)
                 share::ToggleBlank(5 + slot);
         }
-        s_LastButtons[slot] = m != nullptr ? st.buttons : 0;
+        s_LastButtons[slot] = have ? st.buttons : 0;
         s_StickY[slot] = At<f32>(input, InSteerY);
         At<u32>(input, 0) = bits;
         if (bits != s_LastBits[slot]) {
             s_LastBits[slot] = bits;
-            LOG("drive58: player %d style=%x buttons=%lx -> input %03x steer=%d", 5 + slot, m ? style : 0,
+            if (config::Get().verbose || config::Get().inputtrace)
+                LOG("drive58: player %d style=%x buttons=%lx -> input %03x steer=%d", 5 + slot, have ? style : 0,
                 st.buttons, bits, static_cast<s32>(At<f32>(input, InSteerX) * 1000.0f));
         }
         return true;
@@ -372,7 +356,7 @@ namespace mk8p::drive {
         u8 held = s_ItemHeld[slot] ? 1 : 0;
         if (held != owner[game::ItemOwnerUse]) {
             static s32 s_Logged = 0;
-            if (s_Logged++ < 40)
+            if (config::Get().verbose && s_Logged++ < 40)
                 LOG("items58: player %d item button %s (stick y %d)", 5 + slot, held ? "down" : "up",
                     static_cast<s32>(s_StickY[slot] * 1000.0f));
         }

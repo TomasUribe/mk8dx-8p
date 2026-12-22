@@ -42,6 +42,9 @@ namespace mk8p::sel {
     s32 Round();
     /* A character or kart parts select screen is up (sel58 probe window). */
     bool SelectUp();
+    /* A race is being set up: the select screens are over whatever page came last (only the VS rules and course pages say so themselves; in Grand
+     * Prix and Battle the menu's podium setup, racers 5-8 typed human, leaked into the race's load and players 5-8 could lose their karts). */
+    void OnRaceSetup();
 
     /* Round 2's picks for extra player s (0..3): {body, tire, glider, character}, or nullptr. */
     const u32* ExtraPick(s32 s);

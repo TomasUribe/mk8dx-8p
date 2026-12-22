@@ -134,8 +134,8 @@ namespace mk8p::views {
             s_CalcsAtStart = share::CameraCalcs();
             s_StepsAtStart = ftrace::Get();
         }
-        /* About once a second for the first ~40 ticks of a race (two lines per tick). */
-        if (s_Frames++ % 60 != 0 || s_Ticks >= 40 || config::g_RequestedPlayers < 5)
+        /* About once a second for the first ~40 ticks of a race (two lines per tick), with `verbose`. */
+        if (!config::Get().verbose || s_Frames++ % 60 != 0 || s_Ticks >= 40 || config::g_RequestedPlayers < 5)
             return;
         s_Ticks++;
         u8* mgr = CameraMgr();

@@ -1,4 +1,5 @@
 #include "hud.hpp"
+#include "pause.hpp"
 #include "selscreen.hpp"
 
 #include <cstring>
@@ -31,6 +32,11 @@ namespace mk8p::hud {
         constexpr s32 ListCap = 5 + MaxViews;
 
         u8* s_ViewObj[MaxViews] = {};
+        u8* s_First = nullptr;     /* the race page's first view object */
+        u8** s_List = nullptr;     /* hud58's longer view list, once the race page uses it */
+        u8* s_RacePage = nullptr;
+        struct BtSide { u8* part; bool left; };
+        BtSide s_BtSide[8] = {};   /* grid58, per player: the battle score part and the side of its message */
         u8* s_RealObj[MaxViews] = {};          /* player v+1's view object (its RaceView page's parts) */
         bool s_PaneLogged[MaxViews] = {};
         u8 s_LastReal[MaxViews] = { 0xFF, 0xFF, 0xFF, 0xFF };   /* the visible flag PerFrame last left on each root pane */
@@ -43,6 +49,7 @@ namespace mk8p::hud {
         s32 s_ShowArg[MaxViews] = {};
         u32 s_ExtraId[MaxViews] = {};          /* page id of view v's extra page, 0 = none */
         u8* s_ExtraPage[MaxViews] = {};
+        bool s_PartsInit[MaxViews] = {};       /* this race's lap / battle score parts of the extra page have been initialised */
         s32 s_Creating = -1;
         s32 s_SavedKind = 0;
         u32 s_Logged = 0;
@@ -89,8 +96,50 @@ namespace mk8p::hud {
             return layout != nullptr ? At<u8*>(layout, 0x18) : nullptr;
         }
 
+        /*
+         * "FINISH!" (RaceViewFront pages): players 5-8 get a page of their own like the HUD's. All its parts are centred, so the root pane's
+         * scale alone keeps the banner's shape in a narrow cell (its elements are animated: Unsquish would undo that).
+         */
+        u32 s_FrontId[MaxViews] = {};
+        u8* s_FrontPage[MaxViews] = {};
+        struct Front { u8* obj; u8* root; f32 sx, sy; };
+        Front s_Front[4 + MaxViews] = {};
+
+        u8* FrontPage(u8* mgr, s32 v) {
+            if (s_FrontId[v] == 0 || s_FrontPage[v] == nullptr)
+                return nullptr;
+            return PageById(mgr, s_FrontId[v]) == s_FrontPage[v] ? s_FrontPage[v] : nullptr;
+        }
+
+        /* cx, cy on top of the banner's own scale; at: its place on the full-screen layer (players 5-8's) */
+        void PlaceFront(u8* obj, f32 cx, f32 cy, const f32* at = nullptr) {
+            for (const Front& f : s_Front) {
+                if (obj == nullptr || f.obj != obj)
+                    continue;
+                f32* sc = reinterpret_cast<f32*>(f.root + game::PaneScale);
+                sc[0] = f.sx * cx;
+                sc[1] = f.sy * cy;
+                if (at != nullptr) {
+                    f32* t = reinterpret_cast<f32*>(f.root + game::PaneTranslate);
+                    t[0] = at[0];
+                    t[1] = at[1];
+                }
+                f.root[game::PaneFlags] |= game::PaneMtxDirty;
+            }
+        }
+
         void SetPaneVisible(u8* pane, bool on) {
             pane[game::PaneFlags] = static_cast<u8>((pane[game::PaneFlags] & ~1) | (on ? 1 : 0));
+        }
+
+        /* player v+1's FINISH page is shown / hidden: player v+5's too. true: page is one */
+        bool FrontFollows(u8* page, s32 arg, bool show) {
+            u32 id = At<u32>(page, game::PageId);
+            if (id < game::FrontPageId || id >= game::FrontPageId + MaxViews || !On())
+                return false;
+            if (u8* extra = FrontPage(Manager(), static_cast<s32>(id - game::FrontPageId)))
+                Fn<void (*)(u8*, s32)>(show ? game::PageShow : game::PageHide)(extra, arg);
+            return true;
         }
 
         /* The view a real RaceView page (0x65+v) belongs to, else -1. */
@@ -102,8 +151,24 @@ namespace mk8p::hud {
 
     void ForgetUnsquish();
 
+    void AfterShowHud(bool show) {
+        u8* mgr = Manager();
+        if (mgr == nullptr || !On())
+            return;
+        for (s32 v = 0; v < MaxViews; v++) {
+            if (u8* page = s_ExtraId[v] != 0 ? ExtraPage(mgr, v) : nullptr)
+                Fn<void (*)(u8*, u32)>(game::RaceViewPanes)(page, show);
+            if (u8* page = FrontPage(mgr, v))
+                Fn<void (*)(u8*, u32)>(game::FrontPanes)(page, show);
+        }
+    }
+
     void AfterViewList(u8* racePage) {
         ForgetUnsquish();
+        pause::ForgetPanels();
+        s_First = nullptr;
+        s_List = nullptr;
+        s_RacePage = nullptr;
         for (s32 v = 0; v < MaxViews; v++) {
             s_ViewObj[v] = nullptr;
             s_ListIndex[v] = -1;
@@ -112,9 +177,16 @@ namespace mk8p::hud {
             s_HidReal[v] = false;
             s_ExtraId[v] = 0;
             s_ExtraPage[v] = nullptr;
+            s_PartsInit[v] = false;
             s_RealObj[v] = nullptr;
+            s_FrontId[v] = 0;
+            s_FrontPage[v] = nullptr;
             s_PaneLogged[v] = false;
         }
+        for (auto& e : s_BtSide)
+            e = {};
+        for (auto& e : s_Front)
+            e = {};
         s_Logged = 0;
         if (!On() || racePage == nullptr)
             return;
@@ -162,6 +234,7 @@ namespace mk8p::hud {
             list[n] = obj;
             s_ListIndex[v] = n;
             s_ViewObj[v] = obj;
+            At<s32>(obj, game::ViewObjTagTimer) = -1;   /* no name tags: their code projects through players 1-4's cameras */
             LOG("hud58: view object %p for player %d (kart %d) at list index %d", obj, v + 5, At<s32>(obj, game::ViewObjKart), n);
             n++;
         }
@@ -169,6 +242,91 @@ namespace mk8p::hud {
         At<u8**>(racePage, game::RacePageViews + 8) = list;
         At<s32>(racePage, game::RacePageViews + 4) = ListCap;
         At<s32>(racePage, game::RacePageViews) = n;
+        s_First = list[0];
+        s_List = list;
+        s_RacePage = racePage;
+    }
+
+    void WithExtras(u8* obj, void (*fn)(u8*)) {
+        if (obj == nullptr || obj != s_First)
+            return;
+        for (u8* o : s_ViewObj)
+            if (o != nullptr)
+                fn(o);
+    }
+
+    void AfterViewObjUpdate(u8* obj, void (*update)(u8*)) {
+        if (obj == nullptr || obj != s_First || s_RacePage == nullptr)
+            return;
+        WithExtras(obj, update);
+        /* the race is over (time up after the last human): who hasn't finished gets the end of their HUD, as 53430C does for the first five */
+        u8* info = At<u8*>(s_RacePage, game::RacePageInfo);
+        if (At<s32>(s_RacePage, game::RacePageState) == 5 && info != nullptr && At<s32>(info, game::RaceInfoMode) == 7)
+            WithExtras(obj, [](u8* o) {
+                if (o[game::ViewObjActive] != 0 && o[game::ViewObjFinished] == 0)
+                    Fn<void (*)(u8*)>(game::ViewObjFinish)(o);
+            });
+        static u32 s_Seen = 0;   /* log: who has finished */
+        u32 seen = 0;
+        for (s32 v = 0; v < MaxViews; v++)
+            if (s_ViewObj[v] != nullptr && s_ViewObj[v][game::ViewObjFinished] != 0)
+                seen |= 1u << v;
+        if (seen != s_Seen) {
+            s_Seen = seen;
+            LOG("hud58: finished, players 5-8: %d %d %d %d", seen & 1, seen >> 1 & 1, seen >> 2 & 1, seen >> 3 & 1);
+        }
+    }
+
+    void RacePageCalc(u8* page, void (*orig)(u8*)) {
+        /*
+         * While racing (state 5) the race page asks its first five view objects: anyone finished / in the last lap (music), everyone
+         * finished for 3 s (then the results). The fifth is the spectator's and inactive in a split race: for this call one that
+         * stands for players 5-8 takes its place.
+         */
+        static u8 s_Stand[game::ViewObjSize];
+        static u8 s_Lap[0xD8];
+        u8* fifth = nullptr;
+        if (page != nullptr && page == s_RacePage && s_List != nullptr && At<u8**>(page, game::RacePageViews + 8) == s_List
+            && At<s32>(page, game::RacePageState) == 5 && s_List[4] != nullptr && s_List[4][game::ViewObjActive] == 0
+            && Fn<u8* (*)()>(game::RaceSceneGet)() != nullptr) {
+            bool some = false, any = false, all = true, last = false;
+            for (u8* o : s_ViewObj) {
+                if (o == nullptr || o[game::ViewObjActive] == 0)
+                    continue;
+                some = true;
+                bool fin = o[game::ViewObjFinished] != 0;
+                any |= fin;
+                all &= fin && At<u32>(o, game::ViewObjEndFrames) > 0xB3;
+                u8* lap = At<u8*>(o, game::ViewObjLapPart);
+                last |= lap != nullptr && lap[0xD1] == lap[0xD2];
+            }
+            if (some) {
+                std::memset(s_Stand, 0, sizeof(s_Stand));
+                s_Stand[game::ViewObjActive] = 1;
+                s_Stand[game::ViewObjFinished] = any;
+                At<u32>(s_Stand, game::ViewObjEndFrames) = all ? 0x1000 : 0;
+                At<s32>(s_Stand, game::ViewObjKart) = -1;   /* nobody's: the finish call does nothing for it */
+                At<u8*>(s_Stand, game::ViewObjLapPart) = s_Lap;
+                s_Lap[0xD1] = 1;
+                s_Lap[0xD2] = last ? 1 : 3;
+                fifth = s_List[4];
+                s_List[4] = s_Stand;
+            }
+        }
+        orig(page);
+        if (fifth != nullptr)
+            s_List[4] = fifth;
+    }
+
+    void AfterRoundup(u8* page, bool show) {
+        u8* setup = reinterpret_cast<u8* (*)()>(Base() + 0x86F7BC)();
+        u8* vc = Fn<u8* (*)()>(game::GetViewConfig)();
+        if (page == nullptr || page != s_RacePage || setup == nullptr || vc == nullptr || At<s32>(setup, 8) != 3 || At<s32>(setup, 0xC) != 2
+            || (At<s32>(vc, game::ViewSplit) != 1 && At<s32>(vc, game::ViewSplit) != 2))
+            return;
+        for (u8* o : s_ViewObj)
+            if (o != nullptr && o[game::ViewObjActive] != 0 && At<u8*>(o, game::ViewObjRootPart) != nullptr)
+                Fn<void (*)(u8*)>(show ? game::ViewObjRoundupShow : game::ViewObjRoundupHide)(o);
     }
 
     void AfterUiSetup(u8* scene) {
@@ -181,24 +339,26 @@ namespace mk8p::hud {
         if (reg == nullptr || mgr == nullptr)
             return;
         auto open = Fn<void (*)(u8*, s32*, s32)>(game::UiOpenPage);
-        u32 next = SpareLast, taken = 0;
+        /*
+         * Free page ids for up to nine more pages (4 HUDs, 4 FINISH, the pause panels): the online / wireless / trial pages' (63..100) that no
+         * scene has open, then the ids after the race's own pages (120..134, the end of the manager's table).
+         */
+        u32 free[16], count = 0, used = 0;
+        for (u32 i = 0; i < 15 + SpareLast - SpareFirst + 1 && count < 16; i++) {
+            u32 id = i <= SpareLast - SpareFirst ? SpareLast - i : 134 - (i - (SpareLast - SpareFirst + 1));
+            if (id < At<u32>(mgr, 0x28) && PageById(mgr, id) == nullptr && DrawTable(mgr, id) != nullptr)
+                free[count++] = id;
+        }
+        auto take = [&]() -> u32 { return used < count ? free[used++] : 0; };
+        LOG("hud58: %u free page ids", count);
         for (s32 v = 0; v < MaxViews; v++) {
             if (s_ViewObj[v] == nullptr)
                 continue;
             u32 rid = game::RaceViewPageId + v;
             u8* real = PageById(mgr, rid);
-            u32 sid = 0;
-            while (next >= SpareFirst) {
-                u32 id = next--;
-                if (id < At<u32>(mgr, 0x28) && PageById(mgr, id) == nullptr && DrawTable(mgr, id) != nullptr) {
-                    sid = id;
-                    break;
-                }
-                taken++;
-            }
+            u32 sid = take();
             if (real == nullptr || sid == 0) {
-                LOG("hud58: can't add player %d's HUD (real page %p, no free page id in %u..%u)", v + 5, real,
-                    SpareFirst, SpareLast);
+                LOG("hud58: can't add player %d's HUD (real page %p, page id %u)", v + 5, real, sid);
                 continue;
             }
             At<u64>(reg, 8 + sid * 8) = At<u64>(reg, 8 + rid * 8);
@@ -219,11 +379,75 @@ namespace mk8p::hud {
             /* Out of the UI's active-page set until the game shows player v+1's page (OnShow mirrors it). Run 20
              * left it in: the race never finished loading (the load waits for active pages to be ready). */
             *DrawTable(mgr, sid) = 0xFF;
-            LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, layer %d, shown %d; %u ids skipped)",
-                v + 5, extra, sid, layer, v + 1, real, real[game::PageLayer], s_RealShown[v], taken);
+            LOG("hud58: player %d's HUD page %p (id %u, layer %d; player %d's page %p, layer %d, shown %d)",
+                v + 5, extra, sid, layer, v + 1, real, real[game::PageLayer], s_RealShown[v]);
             if (s_RealShown[v])
                 Fn<void (*)(u8*, s32)>(game::PageShow)(extra, s_ShowArg[v]);
+            /* the "FINISH!" page, the same way */
+            u32 rf = game::FrontPageId + v;
+            u8* realFront = PageById(mgr, rf);
+            u32 fid = realFront != nullptr ? take() : 0;
+            if (realFront == nullptr || fid == 0) {
+                LOG("hud58: no FINISH page for player %d (real page %p, free id %u)", v + 5, realFront, fid);
+                continue;
+            }
+            At<u64>(reg, 8 + fid * 8) = At<u64>(reg, 8 + rf * 8);
+            At<u64>(reg, 0x448 + fid * 8) = At<u64>(reg, 0x448 + rf * 8);
+            s_FrontId[v] = fid;
+            s32 key = static_cast<s32>(fid);
+            open(scene, &key, layer);
+            s_FrontPage[v] = PageById(mgr, fid);
+            if (s_FrontPage[v] == nullptr)
+                s_FrontId[v] = 0;
+            else
+                *DrawTable(mgr, fid) = 0xFF;
+            LOG("hud58: player %d's FINISH page %p (id %u)", v + 5, s_FrontPage[v], fid);
         }
+        /* pause58: players 5-8's assist panels, a second pause page */
+        u8* realPause = config::Get().pause58 && Extra() > 0 ? PageById(mgr, game::PausePageId) : nullptr;
+        u32 pid = 0;
+        if (realPause != nullptr)
+            pid = take();
+        if (pid != 0) {
+            At<u64>(reg, 8 + pid * 8) = At<u64>(reg, 8 + game::PausePageId * 8);
+            At<u64>(reg, 0x448 + pid * 8) = At<u64>(reg, 0x448 + game::PausePageId * 8);
+            pause::PanelsId(pid);
+            s32 key = static_cast<s32>(pid);
+            open(scene, &key, realPause[game::PageLayer]);
+            u8* page = PageById(mgr, pid);
+            pause::PanelsOpened(page);
+            if (page != nullptr)
+                *DrawTable(mgr, pid) = 0xFF;
+            LOG("pause58: players 5-8's panels: page %p (id %u, layer %d)", page, pid, realPause[game::PageLayer]);
+        }
+    }
+
+    void FrontCreate(u8* page, void (*orig)(u8*)) {
+        u32 id = At<u32>(page, game::PageId);
+        for (s32 v = 0; v < MaxViews; v++) {
+            if (s_FrontId[v] == 0 || s_FrontId[v] != id || s_ViewObj[v] == nullptr)
+                continue;
+            s32 kind = At<s32>(page, game::PageKind);
+            At<s32>(page, game::PageKind) = static_cast<s32>(game::FrontPageId) + v;
+            s_Creating = v;   /* SlotOverride: its view object is player v + 5's */
+            orig(page);
+            s_Creating = -1;
+            At<s32>(page, game::PageKind) = kind;
+            return;
+        }
+        orig(page);
+    }
+
+    void FrontBuilt(u8* part, u8* obj) {
+        u8* layout = part != nullptr ? At<u8*>(part + 0x30, 0x10) : nullptr;
+        u8* root = layout != nullptr ? At<u8*>(layout, 0x18) : nullptr;
+        if (root == nullptr || obj == nullptr)
+            return;
+        for (Front& f : s_Front)
+            if (f.obj == nullptr || f.obj == obj) {
+                f = { obj, root, At<f32>(root, game::PaneScale), At<f32>(root, game::PaneScale + 4) };
+                return;
+            }
     }
 
     s32 BeforeCreate(u8* page) {
@@ -254,15 +478,21 @@ namespace mk8p::hud {
     s32 SlotOverride() { return s_Creating >= 0 ? s_ListIndex[s_Creating] : -1; }
 
     s32 ColourOverride() {
-        /* The game's own colours for players 1-4 are yellow, cyan, coral, green; the team frames are red (5) and blue (6): exactly Switch 2's
-         * players 5 and 6. Players 7 and 8 (purple, orange) have no frame to borrow and keep their partner's. */
+        /*
+         * The game has frames for its four player colours (1 yellow, 2 cyan, 3 coral, 4 green) and the teams' (5, 6: their coin counters are
+         * red / blue too, Switch 2's are dark for everyone). Players 5-8 take the nearest player colour; PerFrame tints the frames into red,
+         * blue, purple and orange.
+         */
         if (s_Creating < 0 || !config::Get().hudcol58)
             return 0;
-        static const s32 Frame[4] = { 5, 6, 0, 1 };   /* red, blue; player 7 keeps player 3's coral; player 8 starts from yellow (both tinted) */
+        static const s32 Frame[4] = { 3, 2, 3, 1 };
         return s_Creating < 4 ? Frame[s_Creating] : 0;
     }
 
     void OnShow(u8* page, s32 arg) {
+        pause::OnShow(page, arg, true);
+        if (FrontFollows(page, arg, true))
+            return;
         s32 v = RealView(page);
         if (v < 0 || v >= MaxViews || s_ViewObj[v] == nullptr || !On())
             return;
@@ -276,6 +506,9 @@ namespace mk8p::hud {
     }
 
     void OnHide(u8* page, s32 arg) {
+        pause::OnShow(page, arg, false);
+        if (FrontFollows(page, arg, false))
+            return;
         s32 v = RealView(page);
         if (v < 0 || v >= MaxViews || s_ViewObj[v] == nullptr || !On())
             return;
@@ -288,6 +521,11 @@ namespace mk8p::hud {
     }
 
     namespace {
+        bool TeamRace() {
+            u8* setup = reinterpret_cast<u8* (*)()>(Base() + 0x86F7BC)();
+            return setup != nullptr && setup[0x27] != 0;
+        }
+
         /* picture panes (class vtable 12BF298, name at +0xB8) whose name contains "Frame": vertex colours (+0xE8, 4 corners) = mul */
         void TintFrames(u8* parent, u32 mul, s32 depth) {
             if (parent == nullptr || depth > 5)
@@ -342,6 +580,10 @@ namespace mk8p::hud {
             s32 key = static_cast<s32>(s_ExtraId[v]);
             Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
             LOG("hud58: player %d's HUD page added to the active pages", v + 5);
+            if (FrontPage(mgr, v) != nullptr) {
+                key = static_cast<s32>(s_FrontId[v]);
+                Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
+            }
         }
         /*
          * The rank part caches its racer and rank when the game runs its init (5139 14, a vtable method) once the race
@@ -384,42 +626,37 @@ namespace mk8p::hud {
                             At<u32>(pic, 0xE8 + c * 4) = Mul[v];
             }
         }
-        {
-            static u32 s_Seen = 0;
-            if (v == 0 && (s_Seen++ % 240) == 0 && s_Seen < 1500) {
-                u8* rr = At<u8*>(real, 0x1F8);
-                u8* re = At<u8*>(extra, 0x1F8);
-                LOG("hud58: rank parts real %p extra %p: kart %d / %d, racer %p / %p, rank %d / %d, last %d / %d, +0x1D8 %d / %d, "
-                    "+0x1E0 %02x / %02x +0x1E1 %02x / %02x", rr, re, At<s32>(rr, 0x1D0), At<s32>(re, 0x1D0),
-                    At<u8*>(rr, 0x198), At<u8*>(re, 0x198), At<s16>(rr, 0x1D4), At<s16>(re, 0x1D4), At<s16>(rr, 0x1D6),
-                    At<s16>(re, 0x1D6), At<s32>(rr, 0x1D8), At<s32>(re, 0x1D8), rr[0x1E0], re[0x1E0], rr[0x1E1], re[0x1E1]);
-            }
-        }
         /*
-         * Battle score part (RaceView page +0x208, update 514804): it redraws its number only when the score differs from the last one
-         * shown (+0xCC, 0 at creation), and its init (514694, vtable +0x50) that draws the first "0" isn't run for the extra page: players
-         * 5-8 showed the layout's "99" until they scored (emulator, Balloon Battle). Run the init once.
+         * Parts the game resets when the race is set up; the extra page isn't in the list that does it, so do it once here.
+         * Lap / coin part (page +0x200): it redraws the lap only when it rises above the last one shown (+0xD1, 1 at creation), so lap 1
+         * stayed the layout's "0", and the number of laps (+0xD2) stayed 3 on every course.
+         * Battle score part (page +0x208, update 514804): it redraws only when the score differs from the last one shown (+0xCC, 0 at
+         * creation), so players 5-8 showed the layout's "99" until they scored.
          */
-        {
-            static u8* s_BtInit[MaxViews] = {};
-            u8* eb = At<u8*>(extra, 0x208);
-            if (eb != nullptr && s_BtInit[v] != eb && At<uintptr_t>(eb, 0) == Base() + game::BtScoreVtable && At<u8*>(eb, 0x70) != nullptr) {
-                s_BtInit[v] = eb;
-                Fn<void (*)(u8*)>(game::BtScoreInit)(eb);
+        if (!s_PartsInit[v]) {
+            s_PartsInit[v] = true;
+            u8* lap = At<u8*>(extra, 0x200);
+            if (lap != nullptr && At<uintptr_t>(lap, 0) == Base() + game::LapCoinVtable && At<u8*>(lap, 0xC0) != nullptr && At<u8*>(lap, 0xC8) != nullptr) {
+                Fn<void (*)(u8*)>(game::LapCoinReset)(lap);
+                LOG("hud58: player %d's lap counter initialised (%d laps)", v + 5, lap[0xD2]);
+            }
+            u8* bt = At<u8*>(extra, 0x208);
+            if (bt != nullptr && At<uintptr_t>(bt, 0) == Base() + game::BtScoreVtable && At<u8*>(bt, 0x70) != nullptr) {
+                Fn<void (*)(u8*)>(game::BtScoreInit)(bt);
                 LOG("hud58: player %d's battle score part initialised", v + 5);
             }
         }
         /*
-         * hudcol58, players 7 and 8: the item box and coin / lap parts have no purple / orange frame. Player 7 keeps player 3's coral
-         * frame and player 8 gets player 1's yellow one (ColourOverride); their frame pictures (names with "Frame": P_Frame_00,
-         * P_Slot2_Frame_00 / 01; picture panes, vertex colours +0xE8) are multiplied into purple / orange like the place numbers.
+         * hudcol58: the frame pictures of the item box and coin / lap parts (names with "Frame": P_Frame_00, P_Slot2_Frame_00 / 01; picture
+         * panes, vertex colours +0xE8) are multiplied into players 5-8's colours like the place numbers (ColourOverride: from coral, cyan,
+         * coral, yellow). Not in team races: their frames are the teams'.
          */
-        if (config::Get().hudcol58 && v >= 2) {
-            static const u32 Mul[2] = { 0xFFFF4D8Cu, 0xFF3FA0FFu };   /* RGBA bytes, little-endian: purple, orange */
+        if (config::Get().hudcol58 && !TeamRace()) {
+            static const u32 Mul[4] = { 0xFF4A4AFFu, 0xFFFF9C40u, 0xFFFF4D8Cu, 0xFF3FA0FFu };   /* RGBA bytes, little-endian: red, blue, purple, orange */
             for (ptrdiff_t po : { 0x1F0, 0x200 })
                 if (u8* part = At<u8*>(extra, po)) {
                     u8* lay = At<u8*>(part + 0x30, 0x10);
-                    TintFrames(lay != nullptr ? At<u8*>(lay, 0x18) : nullptr, Mul[v - 2], 0);
+                    TintFrames(lay != nullptr ? At<u8*>(lay, 0x18) : nullptr, Mul[v], 0);
                 }
         }
         /* Run 23 (emulator): the extra page's show request (+0xDD) was never consumed, i.e. the game's per-frame
@@ -439,7 +676,7 @@ namespace mk8p::hud {
          * approach needs a later hook), and what do the panes look like? A line every 30th call while the
          * view is on its kart camera, the first 24 times.
          */
-        if (s_RealShown[v] && active && (s_Calls[v]++ % 31) == 0 && s_Calls[v] / 31 < 24) {
+        if ((config::Get().verbose || config::Get().hudtest) && s_RealShown[v] && active && (s_Calls[v]++ % 31) == 0 && s_Calls[v] / 31 < 24) {
             f32* tr = reinterpret_cast<f32*>(realRoot + game::PaneTranslate);
             f32* te = reinterpret_cast<f32*>(extraRoot + game::PaneTranslate);
             LOG("hud58: view %d probe %u: flags seen real %02x (left %02x) extra %02x (left %02x); translate real "
@@ -497,8 +734,9 @@ namespace mk8p::hud {
          * inverse squeeze (cx, cy) on top of its own scale so elements keep their shape. Base scales are remembered per pane.
          */
         struct Kept { u8* pane; f32 sx, sy; };
-        Kept s_Kept[160];
-        s32 s_NKept = 0;
+        /* eight pages' elements (160 was too few: the item boxes of the last pages kept the squeeze) */
+        Kept s_Kept[640];
+        s32 s_NKept = 0, s_KeptNext = 0;   /* the walk visits the panes in the same order every frame: the next one is usually the one after the last */
 
         void Unsquish(u8* parent, f32 cx, f32 cy, s32 depth = 0) {
             if (parent == nullptr || depth > 5)
@@ -517,12 +755,22 @@ namespace mk8p::hud {
                     continue;
                 }
                 Kept* k = nullptr;
-                for (s32 i = 0; i < s_NKept && k == nullptr; i++)
-                    if (s_Kept[i].pane == p) k = &s_Kept[i];
+                for (s32 i = 0; i < s_NKept && k == nullptr; i++) {
+                    s32 j = (s_KeptNext + i) % s_NKept;
+                    if (s_Kept[j].pane == p) {
+                        k = &s_Kept[j];
+                        s_KeptNext = j + 1;
+                    }
+                }
                 f32* sc = reinterpret_cast<f32*>(p + game::PaneScale);
                 if (k == nullptr) {
-                    if (s_NKept >= 160)
+                    if (s_NKept >= static_cast<s32>(sizeof(s_Kept) / sizeof(s_Kept[0]))) {
+                        static bool s_Told = false;
+                        if (!s_Told)
+                            LOG("hud58: more HUD elements than the shape correction holds");
+                        s_Told = true;
                         continue;
+                    }
                     k = &s_Kept[s_NKept++];
                     *k = { p, sc[0], sc[1] };
                 }
@@ -602,7 +850,35 @@ namespace mk8p::hud {
         s_Rows[free] = { row, At<uintptr_t>(row, 0), racer };
     }
 
+    namespace {
+        struct MapIcon { u8* icon; uintptr_t vt; };
+        MapIcon s_MapIcons[4] = {};
+    }
+
+    void AfterMapIconReset(u8* icon) {
+        s32 k = At<s32>(icon, 0xB4) - 4;
+        if (k < 0 || k >= 4 || k >= config::g_RequestedPlayers - 4 || At<u8*>(icon, 0xE0) == nullptr)
+            return;
+        s_MapIcons[k] = { icon, At<uintptr_t>(icon, 0) };
+        reinterpret_cast<void (*)(u8*, u32)>(Base() + 0x8ADE74)(At<u8*>(icon, 0xE0), 1);   /* Pane::setVisible, as 50A644 for a human */
+    }
+
+    void MapIconsTick() {
+        if (!config::Get().hudcol58 || TeamRace())
+            return;
+        for (s32 k = 2; k < 4; k++) {
+            const MapIcon& m = s_MapIcons[k];
+            if (m.icon == nullptr || At<uintptr_t>(m.icon, 0) != m.vt || At<s32>(m.icon, 0xB4) != 4 + k)
+                continue;
+            u8* bg = At<u8*>(m.icon, 0xE0);
+            if (bg != nullptr && At<uintptr_t>(bg, 0) == Base() + game::PicturePaneVtable)   /* vertex colours */
+                for (s32 c = 0; c < 4; c++)
+                    At<u32>(bg, 0xE8 + 4 * c) = k == 2 ? 0xFFFF4D8Cu : 0xFF3FA0FFu;
+        }
+    }
+
     void RowsTick() {
+        MapIconsTick();
         for (auto& r : s_Rows) {
             if (r.row == nullptr || At<uintptr_t>(r.row, 0) != r.vt)
                 continue;
@@ -622,7 +898,14 @@ namespace mk8p::hud {
         }
     }
 
-    void ForgetUnsquish() { s_NKept = 0; }
+    void ForgetUnsquish() { s_NKept = s_KeptNext = 0; }
+
+    u8 BtMessageSide(u8* part, u8 left) {
+        for (const auto& e : s_BtSide)
+            if (e.part == part && part != nullptr)
+                return e.left;
+        return left;
+    }
 
     bool Split(s32 v, bool active, const f32 (&extra)[4]) {
         if (v < 0 || v >= MaxViews)
@@ -656,6 +939,9 @@ namespace mk8p::hud {
         if (nx > 0.0f && ny > 0.0f) {
             Unsquish(extraRoot, f / nx, f / ny);
             Unsquish(RootPane(s_RealObj[v]), f / nx, f / ny);
+            f32 fit = nx < ny ? nx : ny;
+            PlaceFront(s_ViewObj[v], fit * 0.5f, fit * 0.5f, &extra[2]);
+            PlaceFront(s_RealObj[v], fit / nx, fit / ny);
         }
         s_Split[v] = true;
         return true;
@@ -668,13 +954,16 @@ namespace mk8p::hud {
         f32 f = (nx < ny ? nx : ny) * 1.2f;
         Unsquish(RootPane(s_ViewObj[v]), f / nx, f / ny);
         Unsquish(RootPane(s_RealObj[v]), f / nx, f / ny);
+        f32 fit = nx < ny ? nx : ny;
+        PlaceFront(s_ViewObj[v], fit / nx, fit / ny);
+        PlaceFront(s_RealObj[v], fit / nx, fit / ny);
     }
 
     void GridSides(s32 cols, s32 players, bool spare) {
         /*
-         * Switch 2's HUD sides (TARGET-LAYOUT.md, 8-player footage xyrQfoJ_hqw / 5-player 1YMfV90srJQ): coins and lap bottom left in every
-         * cell; 3 columns: item box top left, place bottom right; 4 columns: item box and place on the screen's outer side (left in columns
-         * 1-2, right in 3-4). The game's quadrant HUDs put all three on the quadrant's outer side (players 1 / 3 left, 2 / 4 right), so
+         * Switch 2's HUD sides (TARGET-LAYOUT.md, 8-player footage xyrQfoJ_hqw / 5-player 1YMfV90srJQ): 4 columns: item box, place and coins / lap
+         * on the cell's side towards the screen's edge (left in columns 1-2, right in 3-4: frame 2:45); 3 columns: item box top left, place
+         * bottom right, coins / lap bottom left. The game's quadrant HUDs put all three on the quadrant's outer side (players 1 / 3 left, 2 / 4 right), so
          * players 2, 3, 6, 7 (4 columns) and the right column's coins had them the other way. Each RaceView page holds them in position
          * panes (N_ItemBoxPos_00 x -218 / 218, N_RankPos_00 -235 / 235, N_LapCoinPos_00 -201 / 223 in the left / right quadrant pages).
          */
@@ -692,7 +981,7 @@ namespace mk8p::hud {
         s32 n = At<s32>(race, game::RacePageViews);
         u8** objs = At<u8**>(race, game::RacePageViews + 8);
         for (s32 o = 0; o < 4 + MaxViews; o++) {
-            /* players 1-4 from the race page's list, 5-8 hud58's own objects (the list didn't hold player 8's: emulator, 8 players) */
+            /* players 1-4 from the race page's list, 5-8 hud58's own objects */
             u8* obj = o < 4 ? (o < n && objs != nullptr ? objs[o] : nullptr) : s_ViewObj[o - 4];
             s32 p = obj != nullptr ? At<s32>(obj, game::ViewObjKart) : -1;
             if (o < 4 && p >= 4)
@@ -702,12 +991,34 @@ namespace mk8p::hud {
                 continue;
             s32 row = p / cols, i = p % cols;
             f32 centre = (row == 1 ? indent : 0.0f) + (static_cast<f32>(i) + 0.5f) * cw;
+            pause::SetCell(p, (centre - 0.5f) * 1280.0f);
             bool right = centre > 0.5f;
-            struct { const char* name; f32 x; } set[3] = {
-                { "N_ItemBoxPos_00", (cols == 4 && right) ? 218.0f : -218.0f },
+            bool outer = cols == 4 && right;
+            struct { const char* name; f32 x; } set[] = {
+                { "N_ItemBoxPos_00", outer ? 218.0f : -218.0f },
                 { "N_RankPos_00", (cols == 3 || right) ? 235.0f : -235.0f },
-                { "N_LapCoinPos_00", -201.0f },
+                { "N_LapCoinPos_00", outer ? 223.0f : -201.0f },
+                /* battles (players 2 and 3's scores were behind the minimap); no Switch 2 battle footage to compare with */
+                { "N_BtScore_MlTeamPos_00", outer ? 235.0f : -235.0f },
+                { "L_BtCoinCount_00", outer ? 258.0f : -258.0f },
+                { "L_BtKeidoroCoin_00", outer ? 294.0f : -201.0f },
             };
+            /*
+             * Split / KeepShape correct the pairs (player k and k + 4). With 5-7 players some of players 1-4 have no partner; their HUD kept the
+             * squeeze of the narrow cell (7 players: player 4's, 6: 3-4's, 5: 2-4's). Same rule: the smaller axis fit, 1.2x.
+             */
+            if (p < 4 && p >= players - 4) {
+                f32 nx = cw * 2.0f, ny = 1.0f, f = (nx < ny ? nx : ny) * 1.2f;   /* the cell against the quadrant the page is laid out for */
+                Unsquish(root, f / nx, f / ny);
+                PlaceFront(obj, (nx < ny ? nx : ny) / nx, (nx < ny ? nx : ny) / ny);
+            }
+            /* the battle score's message ("You hit ...") has a pane on each side of the number: the one towards the cell's middle */
+            u8* page = p < 4 ? PageById(mgr, game::RaceViewPageId + static_cast<u32>(p)) : ExtraPage(mgr, p - 4);
+            u8* bt = page != nullptr ? At<u8*>(page, 0x208) : nullptr;
+            if (bt != nullptr && At<uintptr_t>(bt, 0) == Base() + game::BtScoreVtable)
+                s_BtSide[p] = { bt, !outer };
+            else
+                s_BtSide[p] = {};
             static u32 s_Logs = 0;
             if (s_Logs++ < 8)
                 LOG("grid58: player %d's HUD (view object %p) root %p (%s): item %p rank %p coins %p", p + 1, obj, root, right ? "right" : "left",

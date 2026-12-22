@@ -22,7 +22,7 @@ footage is stored in this repo.
   - item box (with second slot) at the top, on the **outer** side: top-left in
     columns 1–2, top-right in columns 3–4; ring in the player's colour;
   - position (1st, 2nd…) at the bottom, outer side;
-  - coins and lap (`09 2/3`) at the bottom.
+  - coins and lap (`09 2/3`) at the bottom, same side as the position, on a plain dark background for every player.
 - One small minimap with racer icons in the middle of the screen.
 
 So the 8-player layout = the 4-player layout with every quadrant split
@@ -40,7 +40,7 @@ vertically, the 4P HUD reused per half (outer-side placement per column).
 - **8 players: 4 × 2 grid**, all cells players.
 - HUD per cell, 3 columns: item box top-left, position bottom-right, coins
   and lap bottom-left in every cell. 4 columns: item box and position on the
-  outer side (left for columns 1–2, right for 3–4), coins and lap bottom-left.
+  outer side (left for columns 1–2, right for 3–4), coins and lap under the position.
 - The minimap stays at the screen centre in every layout.
 - Players 5–8 have their own colours (item box ring, position numbers).
 
@@ -50,12 +50,22 @@ vertically, the 4P HUD reused per half (outer-side placement per column).
   it (their karts drive on after the finish). Player rows are filled with the player colours, players 5-8 red / blue / purple /
   orange; CPU rows dark.
 - The post-race menu (Next Race / View Highlight Reel / Quit, X = the star count) is the stock one, centred over the grid.
-- No pause menu appears in either video, so how Switch 2 shows players 5-8's assist panels is still unknown.
+- The pause menu isn't in these two videos: see the next section.
+
+## Pause menu (8 players; YouTube 9EMv4FRLoIA, 1:26-1:29, checked 2026-12-22)
+
+- Every player has an assist panel centred in their column: players 1-4 at the top edge, 5-8 at the bottom edge.
+- Three buttons each: L smart steering, Y motion control (picture of the player's controller), R auto-accelerate, letters in the player's
+  colour; on a sideways Joy-Con SL, the d-pad icon, SR. Only player 1 has a fourth one, X (map).
+- Resume / Quit in the centre. All HUDs and the minimap are hidden while paused.
+- Not seen in footage: the menu with 5-7 players (ours keeps each panel centred in its player's cell).
 
 ## HUD sides, checked frame by frame (2026-12-13)
 
 - 8 players (xyrQfoJ_hqw 2:30): item box top left in columns 1-2, top right in 3-4; place bottom left in columns 1-2, bottom right
-  in 3-4; coins and lap bottom left in every cell; minimap at the screen centre.
+  in 3-4; minimap at the screen centre. Coins and lap: bottom left in columns 1-2, bottom **right** in 3-4 (2:45, checked 2026-12-22;
+  "bottom left in every cell" here before was wrong), dark background for all eight players. The minimap icons of all players have a
+  ring in the player's colour.
 - 5 players (1YMfV90srJQ 0:25): item box top left, place bottom right, coins and lap bottom left in every cell; the spare
   bottom-right cell is a chase camera on a kart (no HUD).
 

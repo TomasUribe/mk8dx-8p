@@ -1,6 +1,6 @@
 # mk8dx-8p
 
-> Where things stand, what is unproven and the next hardware session: [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
+> Where things stand and what is unproven: [docs/PROTOTYPE.md](docs/PROTOTYPE.md); the full log: [docs/STATUS.md](docs/STATUS.md).
 
 An experimental code mod that aims to bring **8-player local split screen** to
 **Mario Kart 8 Deluxe on the original Nintendo Switch** (Atmosphère CFW).
@@ -12,10 +12,10 @@ all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
 [docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
 mod has to build the missing pieces into the game, one milestone at a time.
 
-> **Status: milestone 3 done.** Picking 5–8 works, and on real hardware
-> controller 5 drives its own kart in a 12-kart race (0.4.0). Players 5–8 have
-> no screens yet: that's milestone 5. See the roadmap. See
-> [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/STATUS.md](docs/STATUS.md).
+> **Status (0.10.0): complete in the Eden emulator, not yet run on a console.** With `configs/play-dual8.txt`, 5–8 players pick
+> character and kart on one screen, race with eight real views and a HUD each in the Switch 2 layout, use items, pause and finish.
+> On real hardware only earlier, time-shared versions have run (up to 5 players, 0.9.9). Console memory and frame rate with eight
+> views are unknown.
 
 ## Requirements
 
@@ -73,7 +73,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `noclip58` | shared quarters ignore course clip areas (no track pieces hidden for players 5-8) |
 | `hudalt` | `target58` + a shared quarter's HUD alternates between its two players' halves |
 | `blank58` | `views58 slow58`: shared views drawn only on the second frame of each pair, so the pairing can't come out a frame off (Minus on controller 5 switches it; Plus shifts the pairs) |
-| `grid58` | the Switch 2 layouts: two rows of equal cells, 3 columns for 5–6 players and 4 for 7–8, players left to right, top row first (instead of split quarters); HUD sides as on Switch 2 (coins / lap bottom left; 3 columns: place bottom right; 4 columns: item box and place on the screen's outer side) |
+| `grid58` | the Switch 2 layouts: two rows of equal cells, 3 columns for 5–6 players and 4 for 7–8, players left to right, top row first (instead of split quarters); HUD sides as on Switch 2 (3 columns: item box and coins / lap left, place right; 4 columns: all of them on the screen's outer side) |
 | `spare58` | with wide mode (`layers58`), 5 / 7 players: the bottom row starts at the left and the spare bottom-right cell shows a chase camera on the leader, as on Switch 2 (otherwise the bottom row is centred with black sides) |
 | `vpad58` | players 5–8 without a controller are driven by a virtual autopilot pad (accelerates, weaves, pulses the item button): test 5–8 players with the controllers at hand |
 | `vmirror58` | ... or by a copy of player 1's pad |
@@ -81,19 +81,32 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `hud58` | `views58`: players 5-8 get a race HUD in their half (an extra RaceView page per shared quarter) |
 | `sel8` | the select screens in the Switch 2 arrangement: four rows of half-size player panels per side around the character grid |
 | `dual8` | with `sel8`: players 5-8 pick on the same screens at the same time as players 1-4 (a second instance of the select pages, pads 5-8, Switch 2 colours red / blue / purple / orange); `configs/play-dual8.txt` |
-| `layers58`, `wide58` | eight real 3D views instead of time sharing (every cell drawn every frame); emulator-proven through a whole 8-player Grand Prix, VS races and Balloon Battle, console memory untested; `configs/play-dual8.txt` |
+| `layers58`, `wide58` | eight real 3D views instead of time sharing (every cell drawn every frame), with particle effects, ink and Lakitu in all eight; emulator-proven through a whole 8-player Grand Prix, VS races and Balloon Battle, console memory untested; `configs/play-dual8.txt` |
 | `widebattle58` | with `layers58 wide58` and the time-shared views58: battles drawn with eight real views, races time-shared |
 | `podium8` | with `layers58 wide58`: players 5-8's 3D podiums on the character screen |
 | `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash; their voices are not loaded there); in `configs/play-dual8.txt` |
-| `hudcol58` | with `hud58`: players 5 / 6's item box, coin and lap counter in red / blue (the game's team colours) |
-| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, L / R switch their smart steering / auto-accelerate, and the panel of player 1-4 in the same column shows player 5-8's switches for ~3 s after each press |
+| `hudcol58` | with `hud58`: players 5-8's item box, place number and minimap ring in red / blue / purple / orange, as on Switch 2 |
+| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, all players have their assist panel in their own column in their own colour, players 1-4 at the top and 5-8 at the bottom (as on Switch 2), and L / Y / R (SL / d-pad / SR on a sideways Joy-Con) switch their own smart steering / motion control / auto-accelerate. Motion control has no effect in the race for players 5-8 |
 | `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
+| `sel58` | players 5-8 pick in a second round of the select screens (the older alternative to `dual8`) |
+| `applet8` | the controller screen is opened for up to 8 players, so controllers 5-8 stay connected |
+| `steady58` | time-shared views: three frames per half, so no pairing can freeze a view |
+| `wait58` | the race waits for players 5-8 to finish too |
+| `rumble58` | controllers 5-8 rumble like players 1-4's |
+| `padcpu58` | the CPU drives a player 5-8 whose controller is gone for 3 s, until it is back |
+| `assist58` | testing: players 5-8 start with smart steering and auto-accelerate on |
+| `autodrive14` | testing: `autodrive58` for players 1-4 only |
+| `verbose` | also write the periodic and per-button log lines (each one is an SD card write on a game thread) |
+
+Probes and dead ends, not for playing: `selprobe`, `stateprobe`, `rateprobe`, `padstack`, `hudtest`, `iconstress`, `showb`, `drivemanual`,
+`camhalf1`, `occl58`, `cap58`, `xhide58`, `skipapplet` (freezes the menu). Each is described in `mod/source/program/config.hpp`. A word the
+mod doesn't know is reported in the log (`config: unknown words`).
 
 ## Picks for players 5-8
 
-Without a character screen of their own (yet), players 5-8 either copy
-players 1-4 (`copypicks`) or take what the config file says, one token per
+With `dual8` players 5-8 pick on the select screens. Without it they either
+copy players 1-4 (`copypicks`) or take what the config file says, one token per
 player (it wins over `copypicks`; left-out parts keep the other value):
 
 ```
@@ -204,8 +217,8 @@ Connect a real controller No5.. and that player is driven by it again (Plus on i
 Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the next game
 start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
 view) and says so in `sd:/mk8dx-8p/log.txt` (`loadguard: ...`); `scripts/deploy-sd.sh` resets it.
-With `podium58`, a start that dies in its first ~30 s of menus (an intermittent problem seen in the emulator, see docs/STATUS.md)
-leaves `bootguard.txt`; the next start then switches `podium58` and `podium8chars` off (`bootoff.txt`, reset by `scripts/deploy-sd.sh`).
+With `podium58`, a start that dies in its first ~10 s of menus leaves `bootguard.txt`; the next start then switches `podium58` and
+`podium8chars` off (`bootoff.txt`, reset by `scripts/deploy-sd.sh`).
 
 A PC-side alternative exists as separate homebrew: [sys-hidplus](https://github.com/PaskaPinishkes/sys-hidplus)
 (a sysmodule that takes gamepads over the network; documented limit 3 controllers) and the

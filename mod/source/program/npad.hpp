@@ -1,6 +1,7 @@
 #pragma once
 
 #include <common.hpp>
+#include "npad_layout.hpp"
 
 namespace nn::hid {
     struct NpadFullKeyState;
@@ -41,17 +42,9 @@ namespace mk8p::npad {
         u32 pad;
     };
 
-    /* nn::hid::NpadButton bits (SDK 4.x). */
-    enum Button : u64 {
-        A = 1ul << 0, B = 1ul << 1, X = 1ul << 2, Y = 1ul << 3,
-        StickL = 1ul << 4, StickR = 1ul << 5, L = 1ul << 6, R = 1ul << 7,
-        ZL = 1ul << 8, ZR = 1ul << 9, Plus = 1ul << 10, Minus = 1ul << 11,
-        Left = 1ul << 12, Up = 1ul << 13, Right = 1ul << 14, Down = 1ul << 15,
-        LeftSL = 1ul << 24, LeftSR = 1ul << 25, RightSL = 1ul << 26, RightSR = 1ul << 27,
-    };
-
     constexpr s32 StickMax = 0x7FFF;
 
-    /* Reads controller `id` (0 = No1) in whatever style it is attached as. Returns true if connected. */
+    /* Reads controller `id` (0 = No1) in whatever style it is attached as; a single Joy-Con's state is turned to the
+     * full controller's buttons and left stick (npad_layout.hpp). Returns true if connected. */
     bool Read(u32 id, u32& style, StateRaw& st);
 }

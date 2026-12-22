@@ -1,6 +1,7 @@
 #pragma once
 
 #include <common.hpp>
+#include "npad.hpp"
 
 /*
  * `pause58`: players 5-8 can pause the race.
@@ -17,16 +18,27 @@ namespace mk8p::pause {
     void Request(s32 slot);
     /* Every UI scene update (UI thread): starts a requested pause, keeps the controller hand-over in step with the pause. */
     void Tick();
-    /* The game's read of controller `id` is answered with this controller (No1 while a player 5-8's pause menu is up). */
-    u32 PadFor(u32 id);
     /* A pause is up (the Race page's owner byte says so). */
     bool Paused();
     /* the race state word (race page +0x2E8 -> +0x38: 6 racing, 7 finished), or null */
     u8* RaceState();
     /* Player 5 + slot turned auto-accelerate on in their pause menu (the drive58 input then holds Accelerate). */
     bool AutoAccelerate(s32 slot);
-    /* A pause menu switch of player panel 1-4 updates: shows player 5-8's setting there for a while after they switched it. */
+    /* After a controller read of the game's (raw state in `style`): on the pausing player 5-8's controller L, R, X, Y stay player 1's own. */
+    void AfterPadRead(u32 id, u32 style, npad::StateRaw& st);
+
+    /* Players 5-8's assist panels: a second copy of the pause page (hud::AfterUiSetup opens it), see pause.cpp. */
+    void ForgetPanels();
+    void PanelsId(u32 id);            /* the page id it will be created under */
+    void PanelsOpened(u8* page);
+    void SetCell(s32 player, f32 x);  /* grid58: the centre of a player's cell, layout units from the screen's centre */
+    void PageCreate(u8* page, void (*orig)(u8*));
+    void PageSetup(u8* page, void (*orig)(u8*));
+    void PageTicked(u8* page);   /* (8BC378 ran for it) */
+    void OnShow(u8* page, s32 arg, bool show);
+    void BeforeSwitchNew();
     void SwitchUpdate(u8* sw, bool flag, void (*orig)(u8*, bool));
+    void ButtonIconUpdate(u8* icon, void (*orig)(u8*));
     /* ... smart steering (given to the game through Player 4 + slot's +0x208, racers.cpp) */
     bool SmartSteering(s32 slot);
 }

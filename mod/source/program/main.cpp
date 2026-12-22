@@ -11,13 +11,15 @@
 #include "select.hpp"
 #include "selscreen.hpp"
 #include "ftrace.hpp"
+#include "effects.hpp"
+#include "lakitu.hpp"
 #include "hud.hpp"
 #include "share.hpp"
 #include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.9.12"
+#define MK8P_VERSION "0.10.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -149,16 +151,29 @@ namespace {
         static nn::hid::NpadStyleSet Callback(u32 const& id) { return Orig(sel::PadId(id)); }
     };
     HOOK_DEFINE_TRAMPOLINE(NpadStateFullHook) {
-        static void Callback(nn::hid::NpadFullKeyState* st, u32 const& id) { LogPadChain(id); Orig(st, sel::PadId(id)); }
+        static void Callback(nn::hid::NpadFullKeyState* st, u32 const& id) {
+            LogPadChain(id);
+            Orig(st, sel::PadId(id));
+            pause::AfterPadRead(id, npad::StyleFullKey, *reinterpret_cast<npad::StateRaw*>(st));
+        }
     };
     HOOK_DEFINE_TRAMPOLINE(NpadStateDualHook) {
-        static void Callback(nn::hid::NpadJoyDualState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
+        static void Callback(nn::hid::NpadJoyDualState* st, u32 const& id) {
+            Orig(st, sel::PadId(id));
+            pause::AfterPadRead(id, npad::StyleJoyDual, *reinterpret_cast<npad::StateRaw*>(st));
+        }
     };
     HOOK_DEFINE_TRAMPOLINE(NpadStateLeftHook) {
-        static void Callback(nn::hid::NpadJoyLeftState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
+        static void Callback(nn::hid::NpadJoyLeftState* st, u32 const& id) {
+            Orig(st, sel::PadId(id));
+            pause::AfterPadRead(id, npad::StyleJoyLeft, *reinterpret_cast<npad::StateRaw*>(st));
+        }
     };
     HOOK_DEFINE_TRAMPOLINE(NpadStateRightHook) {
-        static void Callback(nn::hid::NpadJoyRightState* st, u32 const& id) { Orig(st, sel::PadId(id)); }
+        static void Callback(nn::hid::NpadJoyRightState* st, u32 const& id) {
+            Orig(st, sel::PadId(id));
+            pause::AfterPadRead(id, npad::StyleJoyRight, *reinterpret_cast<npad::StateRaw*>(st));
+        }
     };
 
     HOOK_DEFINE_TRAMPOLINE(ShowControllerSupport) {
@@ -364,6 +379,8 @@ namespace {
         }
     }
 
+    volatile bool s_NewDirector = false;   /* a kart director was (re)built: set by DirectorInitHook, taken by the next kart frame */
+
     HOOK_DEFINE_TRAMPOLINE(KartCalcAI) {
         static void Callback(u8* director) {
             static u8* s_Director = nullptr;
@@ -373,7 +390,9 @@ namespace {
             static u32 s_Frame = 0;
 
             s32 count = At<s32>(director, game::DirectorKartCount);
-            bool newRace = director != s_Director || count != s_Count;
+            /* "Next Race" keeps the director's address and its kart count: its init tells (players 5-8's karts are taken over once per race) */
+            bool newRace = director != s_Director || count != s_Count || s_NewDirector;
+            s_NewDirector = false;
             share::AutoDriveAll(director, newRace);
             if (newRace) {
                 s_Director = director;
@@ -479,6 +498,81 @@ namespace {
         static void Callback(u8* sw, bool flag) { pause::SwitchUpdate(sw, flag, [](u8* s, bool f) { Orig(s, f); }); }
     };
 
+    /* pause58: a panel for each of the 8 players (pause.cpp) */
+    HOOK_DEFINE_TRAMPOLINE(PauseCreateHook) {
+        static void Callback(u8* page) { pause::PageCreate(page, [](u8* p) { Orig(p); }); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(PauseSetupHook) {
+        static void Callback(u8* page) { pause::PageSetup(page, [](u8* p) { Orig(p); }); }
+    };
+    /* layers58: players 5-8's views get effect groups too (effects.hpp) */
+    HOOK_DEFINE_TRAMPOLINE(EffectKartGroupsHook) {
+        static void Callback(u8* mgr) {
+            Orig(mgr);
+            effects::AfterKartGroups(mgr);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(EffectScreenGroupsHook) {
+        static void Callback(u8* mgr) {
+            Orig(mgr);
+            effects::AfterScreenGroups(mgr);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(EffectLayer2DDrawHook) {
+        static void Callback(u8* layer, u8* ctx, u32 pass) {
+            Orig(layer, ctx, pass);
+            effects::AfterLayer2D(layer, ctx, pass, [](u8* l, u8* c, u32 p) { Orig(l, c, p); });
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(KartScreenFxCalcHook) {
+        static void Callback(u8* fx) {
+            s32& kart = *reinterpret_cast<s32*>(fx + 0x3A4);
+            s32 own = kart;
+            kart = effects::ViewKart(fx, own);
+            Orig(fx);
+            kart = own;
+        }
+    };
+    HOOK_DEFINE_INLINE(BlooperInkCheckHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            if (!effects::HasExtraView(ctx->W[20]))
+                return;
+            ctx->W[0] = ctx->W[20];
+            LOG("effects: a Blooper inks player %d", ctx->W[20] + 1);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(LakituCreateHook) {
+        static void Callback(u8* director) {
+            Orig(director);
+            lakitu::AfterCreate(director);
+        }
+    };
+    /* KartScreenFxCalc reads what the course has at its kart (87419C, by kart index): the kart's own, not the borrowed index. */
+    HOOK_DEFINE_INLINE(KartScreenFxAreaHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) { ctx->W[1] = effects::OwnKart(reinterpret_cast<const u8*>(ctx->X[19]), ctx->W[1]); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(LakituSetViewHook) {
+        static void Callback(u8* obj, u32 view) {
+            u32 v;
+            bool extra = lakitu::ViewToSet(view, v);
+            Orig(obj, v);
+            if (extra)
+                lakitu::AfterSetView(obj, view);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(PauseSwitchNewHook) {
+        static void* Callback(u8* sw, void* params) {
+            pause::BeforeSwitchNew();
+            return Orig(sw, params);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(ButtonIconHook) {
+        static void Callback(u8* icon) { pause::ButtonIconUpdate(icon, [](u8* i) { Orig(i); }); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(HudPanesHook) {
+        static void Callback(u8* page, u32 show) { Orig(page, show); hud::AfterShowHud((show & 1) != 0); }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(RowSet) {
         static void Callback(u8* row, s32* chara, s32 racer, u8 flag, u64 e) { Orig(row, chara, racer, flag, e); hud::AfterRowSet(row, racer); }
     };
@@ -545,46 +639,10 @@ namespace {
     };
 
     /* Once per shown frame (60/s like the race logic; run 11: views redraw every shown frame). */
-    /* layers58 trace: the frame stages of the first frames with an extra layer shown, one flushed line each (a hang stops after the last). */
-    s32 s_L58Frames = -1;
-    s32 L58Frame() { return s_L58Frames; }
-    void L58Job(const char* what, void* model, u32 tag);
-    void L58Stage(const char* what) {
-        if (s_L58Frames < 0 && share::LayersMode() && share::ExtraShown())
-            s_L58Frames = 0;
-        static s32 s_Lines = 0;
-        if (s_L58Frames >= 0 && s_L58Frames < 10 && s_Lines < 2000) {
-            s_Lines++;
-            LOG("l58trace: frame %d %s", s_L58Frames, what);
-        }
-    }
-
-    HOOK_DEFINE_TRAMPOLINE(LayerCalcTrace) {
-        static void Callback(u8* layer, u8* a2, s32 a3, u32 a4) {
-            char buf[80];
-            const char* name = layer != nullptr ? *reinterpret_cast<const char**>(layer + 0xD8) : nullptr;
-            snprintf(buf, sizeof(buf), "layer calc %s begin", name != nullptr ? name : "?");
-            L58Stage(buf);
-            Orig(layer, a2, a3, a4);
-            buf[std::strlen(buf) - 5] = 0;
-            std::strcat(buf, "end");
-            L58Stage(buf);
-        }
-    };
-
-    HOOK_DEFINE_TRAMPOLINE(RendererCalcTrace) {
-        static void Callback(u8* r) {
-            L58Stage("renderer calc begin");
-            Orig(r);
-            L58Stage("renderer calc end");
-        }
-    };
-
     HOOK_DEFINE_TRAMPOLINE(Layer3DPassHook) {
         static void Callback(u8* layer, u32* info) {
             u32 pass = info != nullptr ? *info : 99;
             s8 view = layer != nullptr ? static_cast<s8>(layer[0x1088]) : -9;
-            L58Job("pass begin", layer, pass << 8 | static_cast<u8>(view));
             /*
              * The extra layers' 3D draw passes run right after the game's 3D layer (view 0) on its worker and command buffer: each
              * job-list worker records into its own command buffer and the HUD's 2D layers follow the game's 3D layer on its worker,
@@ -625,61 +683,6 @@ namespace {
                         }
                 }
             }
-            L58Job("pass end", layer, pass << 8 | static_cast<u8>(view));
-        }
-    };
-
-    /* layers58 trace (temporary): pass 4's callees, begin / end with their 2nd and 3rd args (cmdbuf / view) in frame 1 */
-#define L58_PASS4_TRACE(addr) \
-    HOOK_DEFINE_TRAMPOLINE(P4_##addr) { \
-        static u64 Callback(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) { \
-            L58Job(#addr " begin", reinterpret_cast<void*>(c), static_cast<u32>(b)); \
-            u64 r = Orig(a, b, c, d, e, f, g, h); \
-            L58Job(#addr " end", reinterpret_cast<void*>(c), static_cast<u32>(b)); \
-            return r; \
-        } \
-    };
-    L58_PASS4_TRACE(6B5334)
-    L58_PASS4_TRACE(6A2160)
-    L58_PASS4_TRACE(6B4CA4)
-    L58_PASS4_TRACE(6D7524)
-    L58_PASS4_TRACE(6D092C)
-    L58_PASS4_TRACE(6B3BE8)
-    L58_PASS4_TRACE(6B50E8)
-    L58_PASS4_TRACE(6B4F0C)
-    L58_PASS4_TRACE(6B3D14)
-    L58_PASS4_TRACE(6B3E08)
-    L58_PASS4_TRACE(6B4A70)
-    L58_PASS4_TRACE(6B40DC)
-    L58_PASS4_TRACE(6B41B4)
-    L58_PASS4_TRACE(6B4298)
-    L58_PASS4_TRACE(6B4968)
-
-    HOOK_DEFINE_TRAMPOLINE(FrameStepTrace) {
-        static void Callback(u8* a, u32 b) {
-            L58Stage("684EF0 begin");
-            Orig(a, b);
-            L58Stage("684EF0 end");
-        }
-    };
-
-    HOOK_DEFINE_TRAMPOLINE(JobPrepareTrace) {
-        static void Callback(u8* list) {
-            char buf[64];
-            snprintf(buf, sizeof(buf), "job list %p prepare from main+%lx", list, Off(__builtin_return_address(0)));
-            L58Stage(buf);
-            Orig(list);
-        }
-    };
-
-    HOOK_DEFINE_TRAMPOLINE(JobRunTrace) {
-        static void Callback(u8* list, s32* core, u32 flag) {
-            char buf[64];
-            snprintf(buf, sizeof(buf), "job list %p run core %d begin", list, core != nullptr ? *core : -1);
-            L58Stage(buf);
-            Orig(list, core, flag);
-            snprintf(buf, sizeof(buf), "job list %p run core %d end", list, core != nullptr ? *core : -1);
-            L58Stage(buf);
         }
     };
 
@@ -687,11 +690,7 @@ namespace {
         static u64 Callback(u8* task, u8* ctx) {
             share::OnDrawTV();
             ftrace::Record(ftrace::DrawBegin, share::LastCameraHalf() | share::LastRectHalf() << 1);
-            L58Stage("drawTV begin");
             u64 r = Orig(task, ctx);
-            L58Stage("drawTV end");
-            if (s_L58Frames >= 0)
-                s_L58Frames++;
             ftrace::Record(ftrace::DrawEnd, r != 0 ? 1 : 0);
             return r;
         }
@@ -701,9 +700,7 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(CalcFrame) {
         static void Callback(u8* task) {
             ftrace::OnCalcFrame(true);
-            L58Stage("calcFrame begin");
             Orig(task);
-            L58Stage("calcFrame end");
             ftrace::OnCalcFrame(false);
         }
     };
@@ -711,7 +708,6 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(FrameCalc) {
         static void Callback(u8* sys, u32 flag) {
             Orig(sys, flag);
-            L58Stage("frame manager calc end");
             ftrace::OnFrameCalc(sys);
         }
     };
@@ -719,17 +715,13 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(CalcCommand) {
         static void Callback(u8* sys, u32 a, u32 b) {
             ftrace::OnCalcCommand();
-            L58Stage("calcCommand begin");
             Orig(sys, a, b);
-            L58Stage("calcCommand end");
         }
     };
 
     HOOK_DEFINE_TRAMPOLINE(DrawGate) {
         static u64 Callback(u8* sys, u8* ctx, u32 index) {
-            L58Stage("drawGate begin");
             u64 r = Orig(sys, ctx, index);
-            L58Stage("drawGate end");
             ftrace::OnDrawGate((r & 1) != 0);
             return r;
         }
@@ -765,6 +757,45 @@ namespace {
             s32 c = Orig(player);
             s32 o = hud::ColourOverride();
             return (o > 0 && c >= 1 && c <= 4) ? o : c;   /* c > 4: a team race already uses the team frames */
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(FrontCreateHook) {
+        static void Callback(u8* page) { hud::FrontCreate(page, [](u8* p) { Orig(p); }); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(FrontBuildHook) {
+        static void Callback(u8* page, u8* part, u8* obj) { Orig(page, part, obj); hud::FrontBuilt(part, obj); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(ViewObjUpdateHook) {
+        static void Callback(u8* obj) { Orig(obj); hud::AfterViewObjUpdate(obj, [](u8* o) { Orig(o); }); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(ViewObjHudOutHook) {
+        static void Callback(u8* obj) { Orig(obj); hud::WithExtras(obj, [](u8* o) { Orig(o); }); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RacePageStateHook) {
+        static void Callback(u8* page) { hud::RacePageCalc(page, [](u8* p) { Orig(p); }); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RoundupShowHook) {
+        static void Callback(u8* page) { Orig(page); hud::AfterRoundup(page, true); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RoundupHideHook) {
+        static void Callback(u8* page) { Orig(page); hud::AfterRoundup(page, false); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(BtScoreMessageHook) {
+        static void Callback(u8* part, s32* event, u8 left) { Orig(part, event, hud::BtMessageSide(part, left)); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(MapIconResetHook) {
+        static void Callback(u8* icon) {
+            Orig(icon);
+            hud::AfterMapIconReset(icon);
         }
     };
 
@@ -880,22 +911,6 @@ namespace {
     /* dual8: after the scene updated its active pages, tick instance B's pages. */
     bool s_Podium8 = false;  /* the menu's kart director holds 8 karts (podium58) */
 
-    /* selprobe + podium58: where the menu karts stand (unit +0x2A8) every 10 s */
-    void PodiumProbe() {
-        static s32 s_Frames = 0;
-        if (s_Podium8 && ++s_Frames % 600 == 300) {
-            u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
-            u8* dir = sc ? *reinterpret_cast<u8**>(*reinterpret_cast<u8**>(sc + 0x1B0) + 0x238) : nullptr;
-            s32 n = dir ? *reinterpret_cast<s32*>(dir + 0xC0) : 0;
-            for (s32 k = 0; k < n && k < 8; k++) {
-                u8* kt = (*reinterpret_cast<u8***>(dir + 200))[k];
-                u8* un = *reinterpret_cast<u8**>(kt + 8);
-                f32* p = reinterpret_cast<f32*>(un + 0x2A8);
-                LOG("podium58: kart %d unit %p pos %.1f %.1f %.1f flags1cc %x", k, un, p[0], p[1], p[2], *reinterpret_cast<u32*>(un + 0x1CC));
-            }
-        }
-    }
-
     HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
         static void Callback(u8* scene) {
             Orig(scene);
@@ -908,8 +923,6 @@ namespace {
                 hud::RowsTick();
             if (config::Get().dual8)
                 selscreen::UpdateB(scene);
-            if (config::Get().selprobe)
-                PodiumProbe();
         }
     };
 
@@ -1137,23 +1150,9 @@ namespace {
         }
     };
 
-    /* layers58 trace: per-model job steps in frames 1-2 (begin / end pairs; a hang leaves one begin open). */
-    s32 L58Frame();
-    void L58Job(const char* what, void* model, u32 tag) {
-        static s32 s_N = 0;
-        s32 fr = L58Frame();
-        if (fr < 4 || fr > 9 || s_N >= 8000)
-            return;
-        s_N++;
-        u64 tid;
-        asm volatile("mrs %0, tpidrro_el0" : "=r"(tid));
-        LOG("l58job: f%d t%lx %s %p %x", fr, tid & 0xFFFFF, what, model, tag);
-    }
-
     /* layers58: scene views 4-7 (the extra layers) draw with models' view slots 0-3, so models keep the game's 4 slots (game::ModelDrawLists). */
     HOOK_DEFINE_TRAMPOLINE(ModelDrawListsHook) {
         static void Callback(u8* model, u8* entries) {
-            L58Job("lists begin", model, 0);
             u16* moved[16];
             u32* masks[16];
             u32 saved[16];
@@ -1178,7 +1177,6 @@ namespace {
             (void)moved;
             for (s32 i = 0; i < nm; i++)
                 *masks[i] = saved[i];
-            L58Job("lists end", model, n);
             static bool s_Logged = false;
             if (n > 0 && !s_Logged) {
                 s_Logged = true;
@@ -1230,7 +1228,21 @@ namespace {
                     s_Seen[s_NSeen++] = b;
                     LOG("layers58: model view calc: view mask %lx (views %p, %lu, scene %p)", b, reinterpret_cast<void*>(c), d & 0xFFFF, reinterpret_cast<void*>(e));
                 }
-                L58Job("viewcalc begin", a, static_cast<u32>(b));
+                /*
+                 * podium8: the menu's gold coin (its placeholder for a kart that isn't there) stands at a platform's place with every view in its
+                 * mask (unit +0xC, bit v = view v); the menu keeps it out of its own five views (0-4) another way, so it showed in views 5-7.
+                 */
+                if (config::Get().podium8 && s_Podium8 && sel::SelectUp()) {
+                    u16& mask = *reinterpret_cast<u16*>(a + 0xC);
+                    if ((mask & 0xE0) == 0xE0) {   /* a menu model on in all of them: the scenery, and the coin (+0xC8 = its ResModel, +0x10 = name) */
+                        const u8* res = *reinterpret_cast<const u8* const*>(a + 0xC8);
+                        if (res != nullptr && *reinterpret_cast<const u32*>(res) == 0x4C444D46) {   /* "FMDL" */
+                            const char* name = *reinterpret_cast<const char* const*>(res + 0x10);   /* u16 length, then the text */
+                            if (name != nullptr && !std::strcmp(name + 2, "Coin"))
+                                mask &= ~0xE0;
+                        }
+                    }
+                }
                 if (config::Get().wide58 && share::LayersMode()) {
                     if ((d & 0xFFFF) == 8 && (b & 0x1E) == 0x1E)
                         b |= 0x1E0;   /* wide58: models have 8 slots; the scene's mask only names views 0-3, cull for 4-7 too */
@@ -1241,8 +1253,6 @@ namespace {
                     d = (d & ~0xFFFFull) | 4;   /* cap58: nor counted (needed before the draw list / context remaps; left views 6-7 empty) */
             }
             Orig(a, b, c, d, e, f, g, h);
-            if (config::Get().layers58)
-                L58Job("viewcalc end", a, 0);
         }
     };
 
@@ -1267,10 +1277,10 @@ namespace {
                 return;
             }
             Orig(page);
+            pause::PageTicked(page);
         }
     };
 
-    bool s_PastTitle = false;
     s32 s_KartHeapDiv = 0;   /* podium58: while the menu director builds more karts than its scene heap was sized for */
 
     /* the director's karts each get a parent heap of n*3 MB + 32 KB and n heaps of 3 MB (16E3DC); on the menu scene only 4 fit */
@@ -1315,34 +1325,36 @@ namespace {
         }
     };
 
-    /* Kart::setViewMask (16F060: kart, mask): the menu UI (148540 / 148B20 / 149918) asks the director for its player's kart; a menu
-     * controller of player -1 (podium58's karts 5-8) gets none and the call wrote to address 0x362 (emulator log: Unmapped Write8 @0x362;
-     * a console would crash) */
-    /*
-     * podium58 with 5-7 players: the UI controller of the podium kart of a player 5-8 who isn't playing took player k+1's kart off its platform
-     * on the parts screen (5 players: players 2-4's, 7 players: player 4's; emulator, every run); those controllers don't run. Players 5-8 who
-     * play keep theirs (without, their podium karts showed the menu's coin placeholder).
-     */
     HOOK_DEFINE_TRAMPOLINE(MenuKartCtlHook) {
         static void Callback(u8* ctl, u8* unit, u64 b) {
-            if (*reinterpret_cast<s32*>(ctl + 0xC0) < 0 && unit != nullptr) {
-                u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + 0x7E7434)(4);
+            /*
+             * The 8-kart menu director's karts 5-8: their controllers belong to player -1 and must never run. Nearly every state of theirs
+             * looks up the player's kart and UI object by number (148444, the first one, read [null + 0x362]: seen when a player count was
+             * picked before that state had been entered). share::PlatformKart does the part that shows: model reset, pose, size.
+             */
+            if (s_Podium8 && *reinterpret_cast<s32*>(ctl + 0xC0) < 0) {
+                u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + game::SceneState)(4);
                 u8* a = sc != nullptr ? *reinterpret_cast<u8**>(sc + 0x1B0) : nullptr;
                 u8* dir = a != nullptr ? *reinterpret_cast<u8**>(a + 0x238) : nullptr;
                 s32 n = dir != nullptr ? *reinterpret_cast<s32*>(dir + game::DirectorKartCount) : 0;
-                for (s32 k = 4; n == 8 && k < 8; k++) {   /* podium58's 8-kart menu director only (a race has 12 karts) */
-                    u8* kart = (*reinterpret_cast<u8***>(dir + game::DirectorKarts))[k];
-                    if (kart != nullptr && *reinterpret_cast<u8**>(kart + 8) == unit) {
-                        if (k - 4 >= config::g_RequestedPlayers - 4)
-                            return;   /* player k+1 isn't in the game */
-                        break;
-                    }
+                for (s32 k = 4; unit != nullptr && k < n && k < 8; k++) {
+                    u8** karts = *reinterpret_cast<u8***>(dir + game::DirectorKarts);
+                    if (karts[k] == nullptr || *reinterpret_cast<u8**>(karts[k] + 8) != unit)
+                        continue;
+                    if (k < config::g_RequestedPlayers)
+                        share::PlatformKart(k - 4, karts[k - 4], unit, b);
+                    else
+                        share::ParkKart(k - 4, unit);
                 }
+                return;
             }
             Orig(ctl, unit, b);
         }
     };
 
+    /* Kart::setViewMask (16F060: kart, mask): the menu UI (148540 / 148B20 / 149918) asks the director for its player's kart; a menu
+     * controller of player -1 (podium58's karts 5-8) gets none and the call wrote to address 0x362 (emulator log: Unmapped Write8 @0x362;
+     * a console would crash) */
     HOOK_DEFINE_TRAMPOLINE(KartViewMaskHook) {
         static void Callback(u8* kart, u8 mask) {
             if (kart == nullptr)
@@ -1350,6 +1362,55 @@ namespace {
             Orig(kart, mask);
         }
     };
+
+    /*
+     * podium58: the menu's 3D scene for 8 racers. Its parts are built one after the other from the racer count (86F7BC()->+0x180, 4 in the
+     * menu) and every kart reads its own entry of several of them each frame. With only the karts raised to 8, karts 5-8 read past the
+     * 4-entry racer states (junk that was a readable pointer in most boots: the "intermittent boot null reads" at 0x48C / 0x108) and got no
+     * entry of the +0x240 list (150C80 reads it without a check: 0x41 / 0x58). So the count is 8 while each of these parts is built.
+     */
+    static bool MenuScene() {   /* is the scene being built the menu's? (a race's racer states are another class) */
+        u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + game::SceneState)(4);
+        u8* parts = sc != nullptr ? *reinterpret_cast<u8**>(sc + 0x1B0) : nullptr;
+        u8* racers = parts != nullptr ? *reinterpret_cast<u8**>(parts + 0x218) : nullptr;
+        return racers != nullptr && *reinterpret_cast<uintptr_t*>(racers) == Base() + game::MenuRacersVtable;
+    }
+
+    struct EightRacers {   /* the racer count, 8 for as long as this lives (menu scene only) */
+        s32* count = nullptr;
+        EightRacers() {
+            if (!config::Get().podium58)
+                return;
+            u8* rc = reinterpret_cast<u8* (*)()>(Base() + game::RaceInfoCur)();
+            s32* c = rc != nullptr ? reinterpret_cast<s32*>(rc + 0x180) : nullptr;
+            if (c != nullptr && *c == 4 && MenuScene()) {
+                count = c;
+                *c = 8;
+            }
+        }
+        ~EightRacers() {
+            if (count != nullptr)
+                *count = 4;
+        }
+    };
+
+    /* vt: the part's class where the init is shared with other parts (4DD78 also builds the kart director), 0 = its own init */
+#define EIGHT_RACERS_HOOK(name, what, vt, list) \
+    HOOK_DEFINE_TRAMPOLINE(name) { \
+        static u64 Callback(u8* part, u8* arg) { \
+            if (vt != 0 && *reinterpret_cast<uintptr_t*>(part) != Base() + vt) \
+                return Orig(part, arg); \
+            EightRacers eight; \
+            u64 r = Orig(part, arg); \
+            if (eight.count != nullptr) \
+                LOG("podium58: the menu's %s: %d", what, *reinterpret_cast<s32*>(part + list)); \
+            return r; \
+        } \
+    };
+    EIGHT_RACERS_HOOK(CalcGroupInitHook, "racer states", game::MenuRacersVtable, 0x60)
+    EIGHT_RACERS_HOOK(KartAIInitHook, "+0x240 list", 0, 0xE0)
+    EIGHT_RACERS_HOOK(RacerSlotsInitHook, "+0x228 list", 0, 0x88)
+#undef EIGHT_RACERS_HOOK
 
     /* podium58: the menu's kart director (podium karts) is built from the racer count (86F7BC()->+0x180) */
     HOOK_DEFINE_TRAMPOLINE(DirectorInitHook) {
@@ -1359,7 +1420,7 @@ namespace {
                 config::g_RequestedPlayers, (int)sel::SelectUp(), Off(__builtin_return_address(0)));
             s32* cnt = rc ? reinterpret_cast<s32*>(rc + 0x180) : nullptr;
             s32 saved = cnt ? *cnt : 0;
-            if (cnt != nullptr && saved == 4 && config::Get().podium58)
+            if (cnt != nullptr && saved == 4 && config::Get().podium58 && MenuScene())
             {
                 *cnt = 8;   /* the menu's podium scene: 8 karts (players 5-8's podiums) */
                 s_KartHeapDiv = 2;
@@ -1386,9 +1447,11 @@ namespace {
                 for (s32 k = 0; k < 4; k++)
                     *reinterpret_cast<u32*>(rc + game::RaceInfoRacers + (4 + k) * game::RacerConfigSize + 0x14) = savedType[k];
             s_Podium8 = s_KartHeapDiv > 1;
+            share::NewKartDirector(s_Podium8);
             s_KartHeapDiv = 0;
             if (cnt != nullptr)
                 *cnt = saved;
+            s_NewDirector = true;
             LOG("podium58: kart director %p has %d karts", dir, *reinterpret_cast<s32*>(dir + 0xC0));
         }
     };
@@ -1497,8 +1560,6 @@ namespace {
                 LOG("ui: hide page %d (%s) arg %d", id, UiPageName(id, nm), arg);
             }
             hud::OnHide(page, arg);
-            if (*reinterpret_cast<s32*>(page + game::PageId) == 33)
-                s_PastTitle = true;   /* the title screen closed: the next 4-kart director is the menu's podium scene */
             sel::OnPageHidden(*reinterpret_cast<s32*>(page + game::PageId));
             selscreen::OnHide(page, arg);
         }
@@ -1601,7 +1662,7 @@ namespace {
      * every frame until the race (emulator: Unmapped Write32 from 0 to 0x2C2000, then ~2500 reads a second; a console would crash).
      * Players 5-8's characters say nothing when picked.
      */
-    static bool SkipSe(u8* rec, u8* holder) {
+    static bool SkipSe(u8* rec) {
         if (!config::Get().podium8chars)
             return false;
         /* the racer: the record's slot in the racer manager (rm + k * 0x20 + 0x160 / 0x168), else its id (+0xD5C, which a load can come before) */
@@ -1612,20 +1673,33 @@ namespace {
                     id = k;
         if (id < 0)
             id = *reinterpret_cast<s32*>(rec + 0xD5C);
-        (void)holder;
         return id >= 4 && id < 8 && (s_Podium8 || s_KartHeapDiv > 1);   /* the 8-kart menu director, never a race */
     }
     HOOK_DEFINE_TRAMPOLINE(DriverSeLoad) {
-        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x2C0, holder) ? 0 : Orig(holder, picks, n); }
+        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x2C0) ? 0 : Orig(holder, picks, n); }
     };
     HOOK_DEFINE_TRAMPOLINE(BodySeLoad) {
-        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x360, holder) ? 0 : Orig(holder, picks, n); }
+        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x360) ? 0 : Orig(holder, picks, n); }
     };
 
     HOOK_DEFINE_TRAMPOLINE(RacerLoadPhase) {
         static void Callback(u8* mgr, s64 phase) {
             racers::BeforeLoadPhase(mgr, static_cast<s32>(phase));
             Orig(mgr, phase);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(PlayersCommitHook) {
+        static void Callback(u8* players) {
+            racers::BeforePlayersCommit(players);
+            Orig(players);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(RaceSetupFinishHook) {
+        static void Callback(u8* setup) {
+            racers::BeforeRaceCount(setup);
+            Orig(setup);
         }
     };
 
@@ -1647,13 +1721,8 @@ namespace {
         bool logOpen = sdlog::Open();
         bool hadConfig = config::Load();
         const auto& f = config::Get();
-        LOG("sd log %s, config %s: unlock=%d split4=%d trace=%d ctrlfix=%d share=%d crashlog=%d cap4=%d npad8=%d probe=%d "
-            "skipapplet=%d keep58=%d inputtrace=%d drive58=%d view5=%d halfviews=%d viewprobe=%d racerprobe=%d copypicks=%d "
-            "camprobe=%d cam58=%d human58=%d items58=%d views58=%d bind58=%d flip58=%d slow58=%d phase58=%d ahead58=%d target58=%d noclip58=%d hudalt=%d frametrace=%d blank58=%d hud58=%d grid58=%d steady58=%d vpad58=%d vmirror58=%d randpicks58=%d selprobe=%d hudtest=%d hudswap=%d",
-            logOpen ? "open" : "FAILED", hadConfig ? "read" : "missing (defaults written)",
-            f.unlock, f.split4, f.trace, f.ctrlfix, f.share, f.crashlog, f.cap4, f.npad8, f.probe,
-            f.skipapplet, f.keep58, f.inputtrace, f.drive58, f.view5, f.halfviews, f.viewprobe, f.racerprobe, f.copypicks,
-            f.camprobe, f.cam58, f.human58, f.items58, f.views58, f.bind58, f.flip58, f.slow58, f.phase58, f.ahead58, f.target58, f.noclip58, f.hudalt, f.frametrace, f.blank58, f.hud58, f.grid58, f.steady58, f.vpad58, f.vmirror58, f.randpicks58, f.selprobe, f.hudtest, f.hudswap);
+        LOG("sd log %s", logOpen ? "open" : "FAILED");
+        config::LogFlags(hadConfig);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -1696,6 +1765,12 @@ namespace {
         }
         if (f.drive58 && f.pause58)
             PauseSwitchUpdateHook::InstallAtOffset(game::PauseSwitchUpdate.offset);
+        if (f.hud58 && f.views58 && f.pause58) {
+            PauseCreateHook::InstallAtOffset(game::PauseCreate.offset);
+            PauseSetupHook::InstallAtOffset(game::PauseSetup.offset);
+            PauseSwitchNewHook::InstallAtOffset(game::PauseSwitchNew.offset);
+            ButtonIconHook::InstallAtOffset(game::ButtonIconCalc.offset);
+        }
         if (f.dual8)
             IconCommitHook::InstallAtOffset(game::IconCommit.offset);
         if (f.drive58 && f.wait58)
@@ -1718,6 +1793,17 @@ namespace {
             ViewSlot::InstallAtOffset(game::ViewSlot.offset);
             if (f.hudcol58)
                 HudColourIndex::InstallAtOffset(game::HudColourIndex.offset);
+            MapIconResetHook::InstallAtOffset(game::MapIconReset.offset);
+            FrontCreateHook::InstallAtOffset(game::FrontCreate.offset);
+            FrontBuildHook::InstallAtOffset(game::FrontBuild.offset);
+            HudPanesHook::InstallAtOffset(game::HudPanes.offset);
+            ViewObjUpdateHook::InstallAtOffset(game::ViewObjUpdate.offset);
+            ViewObjHudOutHook::InstallAtOffset(game::ViewObjHudOut.offset);
+            RacePageStateHook::InstallAtOffset(game::RacePageStateCalc.offset);
+            RoundupShowHook::InstallAtOffset(game::RoundupShow.offset);
+            RoundupHideHook::InstallAtOffset(game::RoundupHide.offset);
+            if (f.grid58)
+                BtScoreMessageHook::InstallAtOffset(game::BtScoreMessage.offset);
         }
         if ((f.hud58 && f.views58) || f.selprobe || f.sel58 || f.sel8) {
             PageShow::InstallAtOffset(game::PageShow.offset);
@@ -1760,6 +1846,9 @@ namespace {
         if (f.sel8)
             SceneCloseHook::InstallAtOffset(game::SceneClose.offset);
         if (f.dual8) {
+            CalcGroupInitHook::InstallAtOffset(game::CalcGroupInit.offset);
+            KartAIInitHook::InstallAtOffset(game::KartAIInit.offset);
+            RacerSlotsInitHook::InstallAtOffset(game::RacerSlotsInit.offset);
             DirectorInitHook::InstallAtOffset(game::DirectorInit.offset);
             HeapCreateHook::InstallAtOffset(game::HeapCreate.offset);
             KartPlayerInfoHook::InstallAtOffset(game::KartPlayerInfo.offset);
@@ -1779,14 +1868,18 @@ namespace {
             UiCreatePageProbe::InstallAtOffset(game::UiCreatePage.offset);
         }
         if (f.layers58) {
-            LayerCalcTrace::InstallAtOffset(game::LayerCalc.offset);
-            RendererCalcTrace::InstallAtOffset(game::RendererCalc.offset);
-            FrameStepTrace::InstallAtOffset(game::FrameStep684EF0.offset);
-            Layer3DPassHook::InstallAtOffset(game::Layer3DPass.offset);
-            JobPrepareTrace::InstallAtOffset(game::JobListPrepare.offset);
-            JobRunTrace::InstallAtOffset(game::JobListRun.offset);
+            EffectKartGroupsHook::InstallAtOffset(game::EffectKartGroups.offset);
+            EffectScreenGroupsHook::InstallAtOffset(game::EffectScreenGroups.offset);
+            EffectLayer2DDrawHook::InstallAtOffset(game::EffectLayer2DDraw.offset);
+            KartScreenFxCalcHook::InstallAtOffset(game::KartScreenFxCalc.offset);
+            KartScreenFxAreaHook::InstallAtOffset(game::KartScreenFxArea.offset);
+            BlooperInkCheckHook::InstallAtOffset(game::BlooperInkCheck.offset);
+            LakituCreateHook::InstallAtOffset(game::LakituCreate.offset);
+            LakituSetViewHook::InstallAtOffset(game::LakituSetView.offset);
         }
-        if (f.frametrace || f.layers58) {
+        if (f.layers58)
+            Layer3DPassHook::InstallAtOffset(game::Layer3DPass.offset);
+        if (f.frametrace) {
             CalcFrame::InstallAtOffset(game::CalcFrame.offset);
             FrameCalc::InstallAtOffset(game::FrameCalc.offset);
             CalcCommand::InstallAtOffset(game::CalcCommand.offset);
@@ -1809,6 +1902,10 @@ namespace {
         if (f.camprobe)
             CamBindViews::InstallAtOffset(game::CamBindViews.offset);   /* bind58 calls it either way */
         /* Config picks (p5=..p8=) go through the same setter hooks as copypicks. */
+        if (f.drive58) {
+            RaceSetupFinishHook::InstallAtOffset(game::RaceSetupFinish.offset);
+            PlayersCommitHook::InstallAtOffset(game::PlayersCommit.offset);
+        }
         bool picks58 = f.copypicks || f.randpicks58 || picks::For(0) || picks::For(1) || picks::For(2) || picks::For(3);
         if (f.racerprobe || picks58 || f.podium8chars)
             RacerLoadPhase::InstallAtOffset(game::RacerLoadPhase.offset);

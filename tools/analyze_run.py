@@ -43,10 +43,10 @@ def summarise_log(run):
     text = "\n".join(log)
     m = re.search(r"mk8dx-8p (\S+) loaded", text)
     print("   version:", m.group(1) if m else "?")
-    m = re.search(r"config (?:read|missing[^:]*): (.*)", text)
-    if m:
-        flags = [w.split("=")[0] for w in m.group(1).split() if w.endswith("=1")]
-        print("   flags on:", " ".join(flags))
+    # one or more lines (the mod splits a long list)
+    words = " ".join(re.findall(r"config (?:read|missing[^:]*): ?(.*)", text)).split()
+    if words:
+        print("   flags on:", " ".join(w.split("=")[0] for w in words if w.endswith("=1")))
     for pat in ("loadguard:", "bisect", "grid58:", "hud58:", "picks: random", "drive58: player . has no controller"):
         hits = [l for l in log if re.search(pat, l)]
         if hits:

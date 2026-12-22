@@ -20,10 +20,24 @@ namespace mk8p::share {
     /* layers58: one of the four extra 3D layers. */
     bool IsExtraLayer(u8* layer);
     void InstallPodiumHooks();   /* podium8: the menu presenter's per-player calls drop players 5-8 */
+    /*
+     * podium58: the podium kart of player 5+v stands on kart v's platform, turning with it (instead of its UI controller's update, which can't
+     * run: its player is -1). What 14824C does for players 1-4's karts: pose the unit; `model` = the update's third argument.
+     * ParkKart: a kart whose player isn't in the game goes where the menu parks karts 1-4 (left at the scene's origin, on in every view, it
+     * showed behind the rules page).
+     */
+    void PlatformKart(s32 v, u8* kartV, u8* unit, u64 model);
+    void ParkKart(s32 v, u8* unit);
+    void NewKartDirector(bool menu8);   /* podium58: a kart director was built; the menu's 8-kart one? */
     /* autodrive58 (testing): per KartDirector::calcAI, the players' karts get the game's auto drive ~15 s in */
     void AutoDriveAll(u8* director, bool newRace);
     /* podium8: Kart::playerInfo for menu kart 4-7: player k-4's record with player k+1's character and parts */
     u8* PodiumPlayerInfo(s32 kart, u8* base);
+    /* layers58: the kart extra layer k follows in a race (the leader in the spare cell), or -1; `eye` = its camera's eye, then its target */
+    s32 ExtraTarget(s32 k, const f32*& eye);
+    /* Whether this is view 0's 2D layer, and the rect of extra layer k (nullptr while hidden). */
+    bool IsFirstLayer2D(const u8* layer);
+    const f32* ExtraRect(s32 k);
     u8* ExtraLayer(s32 k);   /* layers58: extra 3D layer k (scene view 4 + k) while it is shown, else nullptr */
 
     /* layers58: an extra layer is visible (placed on a player 5-8 cell). */

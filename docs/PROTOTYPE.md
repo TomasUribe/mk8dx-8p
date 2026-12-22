@@ -1,10 +1,31 @@
-# Where the prototype stands (2026-10-30)
+# Where the prototype stands (2026-12-22, mod 0.10.0)
 
-**Test this on the console now:** `scripts/build.sh && scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"`, play offline, pick 5-8 players in Multiplayer -> VS Race. Players 1-4
-pick, then pads 5-8 pick in a second round of the same screens (`sel58`), then the Switch 2 grid race (3 x 2 for 5-6 players, 4 x 2 for 7-8) with a HUD per cell and `vpad58` driving players
-without a pad. Verified end to end in the Eden emulator for 5, 6 and 8 players (STATUS.md, 2026-10-30). If a race load hangs the load guard drops features by itself; bring `sd:/mk8dx-8p/log.txt` back.
-**Switch 2 style select screens:** `configs/play-dual8.txt` (`sel8` + `dual8`): all 8 players pick character and kart on one screen at the same time, players 5-8 in the
-lower rows with their own cursors and Switch 2 colours. Emulator-verified for 5, 6 and 8 players; console untested (TESTING.md run 24).
+**Test this on the console:**
+
+```bash
+scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8.txt "/media/$USER/SWITCH SD"
+```
+
+Play offline, pick 5-8 players in Multiplayer -> VS Race. Bring `sd:/mk8dx-8p/log.txt` back whatever happens.
+
+## Proven in the Eden emulator only (strict mode: a bad memory access stops the game, as on a console)
+
+- 5-8 players pick character and kart on one screen at the same time; players 5-8's karts stand on their platforms.
+- Eight real views in the Switch 2 grids with a HUD each: item box, place, coins / lap on Switch 2's sides, player colours, minimap rings;
+  the leader camera in the spare cell with 5 / 7 players.
+- Items, pause menu, rumble calls, the finish and the results for all eight; "No COM" races.
+
+## Unknown until a console run
+
+- **Memory** for eight views and the 8-kart podium, and the **frame rate** (Eden says nothing about either).
+- What single sideways Joy-Cons feel like for players 5-8 (the mapping is unit-tested only).
+
+## If something goes wrong
+
+- The game dies in the menus: start it again. The boot guard switches the 3D podiums off (`bootoff.txt`).
+- A race never loads: start it again. The load guard first switches the eight real views off, then older features (`loadguard:` in the log).
+- `scripts/deploy-sd.sh` resets both guards. Stock game: `scripts/deploy-sd.sh --uninstall`.
+- If wide mode is too heavy: `configs/play.txt` is the time-shared setup that has run on the console in parts.
 
 ---
 
