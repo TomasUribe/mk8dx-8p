@@ -26,13 +26,17 @@ namespace mk8p::share {
      * ParkKart: a kart whose player isn't in the game goes where the menu parks karts 1-4 (left at the scene's origin, on in every view, it
      * showed behind the rules page).
      */
+    void PodiumReact(s32 v);   /* player 5 + v's character waves and speaks (the player has picked) */
     void PlatformKart(s32 v, u8* kartV, u8* unit, u64 model);
     void ParkKart(s32 v, u8* unit);
     void NewKartDirector(bool menu8);   /* podium58: a kart director was built; the menu's 8-kart one? */
     /* autodrive58 (testing): per KartDirector::calcAI, the players' karts get the game's auto drive ~15 s in */
     void AutoDriveAll(u8* director, bool newRace);
     /* podium8: Kart::playerInfo for menu kart 4-7: player k-4's record with player k+1's character and parts */
-    u8* PodiumPlayerInfo(s32 kart, u8* base);
+    u8* PodiumPlayerInfo(s32 kart);
+    /* is this kart of the character screen waiting for its files (state 4)? done with loading, its old set torn down (state 3)? */
+    bool MenuKartWaiting(s32 kart);
+    bool MenuKartIdle(s32 kart);
     /* layers58: the kart extra layer k follows in a race (the leader in the spare cell), or -1; `eye` = its camera's eye, then its target */
     s32 ExtraTarget(s32 k, const f32*& eye);
     /* Whether this is view 0's 2D layer, and the rect of extra layer k (nullptr while hidden). */
@@ -81,4 +85,5 @@ namespace mk8p::share {
     u8* TraceLayer();
     /* wait58: the game's "race over?" answer (86D17C) also waits for players 5-8 to finish (within the game's time limit). */
     bool RaceOver(bool over);
+    bool Finished(s32 k);   /* racer k (the players come first) is through */
 }

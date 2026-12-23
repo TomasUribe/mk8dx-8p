@@ -3,11 +3,13 @@
 #include <cstdio>
 
 #include "config.hpp"
+#include "hwtest.hpp"
 #include "selscreen.hpp"
 #include "game.hpp"
 #include "picks.hpp"
 #include "pause.hpp"
 #include "select.hpp"
+#include "share.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
 
@@ -58,6 +60,7 @@ namespace mk8p::racers {
 
     void BeforeRaceCount(u8* setup) {
         sel::OnRaceSetup();
+        hwtest::OnRaceSetup();
         const RacerConfig* r = reinterpret_cast<const RacerConfig*>(setup + game::RaceInfoRacers);
         s32 n = 0;
         while (n < 12 && r[n].type != 4)
@@ -102,6 +105,40 @@ namespace mk8p::racers {
         }
     }
 
+    /*
+     * What podium kart 4 + s shows: player 5 + s's pick, or, for a kart without a player (never shown), a fixed one. That kart
+     * needs a record of its own, too: built from racer s's it kept using files that racer s's second change of character gives back
+     * (use after free in 69D5F4, emulator, seen with 6 and with 4 players changing characters)
+     * The menu has its 8 karts with any player count, so this runs with 1-4 players, too.
+     */
+    bool PodiumPick(s32 s, u32& chara, u32& body, u32& tire, u32& glider) {
+        if (s < config::g_RequestedPlayers - 4)
+            return selscreen::BPick(s, chara, body, tire, glider);
+        chara = body = tire = glider = 0;
+        return true;
+    }
+
+    /*
+     * Character screen with 5-8 players: give back the files of the sets no kart uses. Each racer has two records, the kart's current one and
+     * the one before, which keeps its files until the racer's next load. The files live in a fixed number of slots (5 MB a character, 5.2 MB a
+     * body and character), enough for the game's 4 karts x 2; 8 players with a character and body each need up to 16. When they ran out a kart was
+     * built without its body (null model, crash in 68E9F4). An idle kart (state 3) has torn its old set down (16E8D4, states 7-10).
+     */
+    static void FreeSpareRecords(u8* mgr) {
+        auto record = [&](s32 k, bool spare) {
+            u8* r = mgr + k * 0x20;
+            return At<u8*>(r, 0x160 + ((At<s32>(r, 0x170) == 1) != spare ? 8 : 0));
+        };
+        auto loaded = [](u8* rec) { return rec != nullptr && At<u8*>(rec, 0xD38) != nullptr && rec[0xD60] != 0; };
+        for (s32 k = 0; k < 8; k++) {
+            if (!share::MenuKartIdle(k) || !loaded(record(k, false)) || !loaded(record(k, true)))
+                continue;
+            if (k < 4 && !loaded(record(k + 4, false)))
+                continue;   /* kart k + 4 is still built from racer k's files */
+            reinterpret_cast<void (*)(u8*)>(exl::util::modules::GetTargetStart() + 0x892018)(record(k, true));
+        }
+    }
+
     void BeforeLoadPhase(u8* mgr, s32 phase) {
         s_Mgr = mgr;
         if (config::Get().stateprobe) {   /* for a GDB watch on player 1's controller (smart steering at +0x394) before a race loads */
@@ -115,19 +152,26 @@ namespace mk8p::racers {
          * podium8chars: on the 8-player character screen racers 4-7 (their own records, see main.cpp's director init) get players 5-8's
          * current picks and an id, so the load step fills their records too; the menu director's own filter / swap / load callbacks then
          * reload karts 4-7 like players 1-4's (share.cpp asks for the step and sets the kart waiting).
+         * Step 5 loads one kart (88259C's mask; the other racers' ids are -1), so only the racer whose kart waits joins it.
          */
-        if (config::Get().podium8chars && AppliesConfigs(phase) && sel::SelectUp() && config::g_RequestedPlayers > 4) {
+        if (config::Get().podium8chars && AppliesConfigs(phase) && (sel::SelectUp() || sel::KartsUp())) {
+            /* 88259C sends the step first and fills in its racers after it, then sets +0x5048, which the step itself waits for */
+            for (s32 i = 0; i < 2000 && *reinterpret_cast<volatile u8*>(mgr + 0x5048) == 0; i++)
+                svcSleepThread(100000);
+            FreeSpareRecords(mgr);
             RacerConfig* cfg = Configs(mgr);
-            for (s32 s = 0; s < config::g_RequestedPlayers - 4 && s < 4; s++) {
+            for (s32 s = 0; s < 4; s++) {
+                if (phase == 5 ? !share::MenuKartWaiting(4 + s) : s >= config::g_RequestedPlayers - 4)
+                    continue;
                 u32 chara, body, tire, glider;
-                if (!selscreen::BPick(s, chara, body, tire, glider))
+                if (!PodiumPick(s, chara, body, tire, glider))
                     continue;
                 RacerConfig& c = cfg[4 + s];
                 c.character = chara;
                 c.body = body < 0x100 ? body : cfg[0].body;
                 c.tire = tire < 0x100 ? tire : cfg[0].tire;
                 c.glider = glider < 0x100 ? glider : 0;
-                c.variant = 0;
+                c.variant = selscreen::BColour(s, chara);
                 c.type = 0;
                 c.extra = 0;
                 At<s32>(mgr, game::RacerIdMap + (4 + s) * 4) = 4 + s;
@@ -145,6 +189,23 @@ namespace mk8p::racers {
             LOG("  racer %2d: id=%d char=%d body=%d tire=%d glider=%d variant=%x type=%d extra=%d", i,
                 At<s32>(mgr, game::RacerIdMap + i * 4), c.character, c.body, c.tire, c.glider, c.variant, c.type, c.extra);
         }
+    }
+
+    static bool IsMii(u32 character) { return character == 0x1D || character == 0x34; }
+
+    static const u8* UserMii() {
+        u8* user = reinterpret_cast<u8* (*)()>(exl::util::modules::GetTargetStart() + game::UserInfo)();
+        u8* own = user != nullptr ? At<u8*>(user, 0x488) : nullptr;
+        return own != nullptr && (At<u32>(own, 0x7C) & 0x10) != 0 ? own + 0x18 : nullptr;
+    }
+
+    static bool GiveMii(u8* entry) {
+        const u8* mii = UserMii();
+        if (mii == nullptr)
+            return false;
+        std::memcpy(entry + game::EntryMii, mii, game::MiiSize);
+        At<s32>(entry, game::EntryMiiKind) = 1;
+        return true;
     }
 
     /*
@@ -177,9 +238,9 @@ namespace mk8p::racers {
         out = cur;
         const char* from = "the CPU's";
         const RacerConfig& src = Configs(s_Mgr)[s];
-        /* 0x1D and 0x34 are the Mii (412B5C names both "Mii"), whose appearance data the CPU slot doesn't
-         * have: copypicks leaves those alone. */
-        if (f.copypicks && src.type == 0 && src.character != 0x1D && src.character != 0x34) {
+        /* 0x1D and 0x34 are the Mii (412B5C names both "Mii"): only when there is one to give */
+        bool mii = UserMii() != nullptr;
+        if (f.copypicks && src.type == 0 && (mii || !IsMii(src.character))) {
             out.body = src.body;
             out.tire = src.tire;
             out.glider = src.glider;
@@ -197,13 +258,14 @@ namespace mk8p::racers {
             out.tire = sp[1];
             out.glider = sp[2];
             out.character = sp[3];
+            if (!IsMii(sp[3]))
+                out.variant = static_cast<u16>(sp[4]);
             from = "the select screen's";
-            /* a Mii (0x1D / 0x34) needs the slot's Mii data, which CPU slots don't have: keep the slot's character instead */
-            if (sp[3] == 0x1D || sp[3] == 0x34) {
+            if (IsMii(sp[3]) && !mii) {
                 out.character = cur.character;
                 out.variant = cur.variant;
                 if (s_Logged < 24)
-                    LOG("racer %d (player %d): picked a Mii, which players 5-8 can't use; keeps character %d", slot, s + 5, cur.character);
+                    LOG("racer %d (player %d): picked a Mii, but the user has none; keeps character %d", slot, s + 5, cur.character);
             }
         }
         /* The config's p5=..p8= picks win over copypicks; fields they leave out keep the value above. */
@@ -247,6 +309,24 @@ namespace mk8p::racers {
         return reinterpret_cast<const u8*>(&out);
     }
 
+    bool MiiMissing(u32 character) { return IsMii(character) && UserMii() == nullptr; }
+
+    u8* DriverMii(s32 kart, u8* entry) {
+        if (entry != nullptr && At<s32>(entry, game::EntryMiiKind) == 1)
+            return entry;
+        /* the character screen's karts 5-8 have no racer entry: the game would read its Mii from address 0 */
+        alignas(8) static u8 s_Menu[game::EntryMii + game::MiiSize];
+        u8* e = entry != nullptr ? entry : s_Menu;
+        bool given = GiveMii(e);
+        if (!given) {   /* a blank Mii rather than a read from address 0 */
+            e = s_Menu;
+            At<s32>(e, game::EntryMiiKind) = 1;
+        }
+        LOG("kart %d: a Mii driver without a Mii (%s): %s", kart, entry != nullptr ? "racer entry" : "no racer entry",
+            given ? "gets the user's" : "the user has none");
+        return e;
+    }
+
     void SyncEntries() {
         const auto& f = config::Get();
         s32 extra = config::g_RequestedPlayers - 4;
@@ -265,10 +345,12 @@ namespace mk8p::racers {
             if (e == nullptr || At<u32>(e, game::EntryKart) != slot)
                 continue;
             /* players 5-8's assists (pause58 menu / L R, assist58) on their Player objects, where the game keeps players 1-4's (+0x20C smart
-             * steering, +0x209 auto-accelerate: the driver unit setup 1728A0 reads both; +0x208 motion steering, off: their pads give no gyro) */
-            e[0x208] = 0;
+             * steering, +0x209 auto-accelerate: the driver unit setup 1728A0 reads both; +0x208 motion steering, see motion.cpp) */
+            e[0x208] = pause::MotionSteering(s) ? 1 : 0;
             At<u32>(e, 0x20C) = pause::SmartSteering(s) ? 1 : 0;
             e[0x209] = pause::AutoAccelerate(s) ? 1 : 0;
+            if (IsMii(pick.character) && At<s32>(e, game::EntryMiiKind) != 1)
+                GiveMii(e);
             if (At<u32>(e, game::EntryCharacter) == pick.character && At<u16>(e, game::EntryVariant) == pick.variant)
                 continue;
             static s32 s_Logged = 0;

@@ -32,6 +32,7 @@ case "${MODE:-vs}" in                              # MODE=gp: Grand Prix, 50cc; 
     *) key Down c ;;                               # VS Race
 esac
 seen "show page 46 " 60 || seen "show page 45 " 4
+[ -n "${PICKS:-}" ] && { sleep "${PICKWAIT:-3}"; key $PICKS; sleep 3; }   # PICKS="2 3 3 ...": cursor moves on the character screen first (emu/solo-pads.py: a key per player)
 key c c $D                                         # character (the default), confirmed by all four pads
 seen "show page 49 " 60; sleep 1
 # kart parts: A confirms one column (body, tire, glider) at a time: three presses (PARTS_MOVE="Down" changes the choice first)
@@ -52,7 +53,10 @@ if [ "${2:-}" = "round2" ]; then
     fi
     for i in 1 2 3 4 5 6; do tail -40 "$L" | grep -a -q "round 2 ended" && break; key h c; done
 fi
+if [ -n "${CUP:-}${COURSE:-}" ]; then              # CUP="Right Right": moves on the cup screen, COURSE="Right": inside the cup (VS race; default Mario Kart Stadium)
+    key c; sleep 3; [ -n "${CUP:-}" ] && key $CUP; key c; sleep 1.5; [ -n "${COURSE:-}" ] && key $COURSE
+fi
 for i in $(seq 1 16); do                           # rules, course, "Start Race?"
-    key c; grep -a -q "menu asked for $N players" "$L" && break
+    key c; grep -a -q "menu asked for $N players\|race setup: mode .* $N players picked" "$L" && break
 done
-seen "menu asked for $N players" 240
+seen "menu asked for $N players\|race setup: mode .* $N players picked" 240

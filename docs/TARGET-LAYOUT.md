@@ -69,6 +69,21 @@ vertically, the 4P HUD reused per half (outer-side placement per column).
 - 5 players (1YMfV90srJQ 0:25): item box top left, place bottom right, coins and lap bottom left in every cell; the spare
   bottom-right cell is a chase camera on a kart (no HUD).
 
+Measured 2026-12-22 by fitting circles to the item ring in both (cell pixels at 1920x1080; "side" = the cell's outer edge):
+
+| | big ring centre | radius | small slot | place | coins and lap |
+|---|---|---|---|---|---|
+| 4 columns (480 x 540) | 116 from the side, 82 down | 40 | outer side: left in columns 1-2, right in 3-4 | 72-80 from the side, 452 down | 32 from the left / 52 from the right side, 510 down |
+| 3 columns (640 x 540) | 131 from the left, 89 down | 40 | left | 102 from the right, 467 down | 48 from the left, 488 down |
+
+A player without an item has no ring at all, on Switch 2 too.
+
+Colours sampled from the same frames (screen values; vertex colours in the game are linear light): item rings P5 (238,102,94),
+P6 (68,112,223), P7 (170,58,231), P8 (229,109,28); place numbers P5 (244,78,80), P6 (86,98,238), P7 (241,106,238), P8 (249,125,46);
+results bars, top to bottom, P5 (237,104,86)-(233,49,44), P6 (75,130,228)-(87,95,220), P7 (177,71,233)-(151,37,229),
+P8 (229,120,33)-(217,82,35), names dark. Minimap: two thirds of the 4-player one, about the screen centre. Place numbers appear about
+two seconds after GO.
+
 ## Our deviation for 5 and 7 players (0.9.9; `spare58` removes it in wide mode, 2026-12-13)
 
 With `spare58` and wide mode (`layers58`) the mod does what Switch 2 does: the bottom row starts at the left and the spare cell
@@ -104,6 +119,11 @@ hidden for 5-7 players because it would cut through a view.
 - **Fewer than 8 players** (7-player footage "7/8 Players Split Screen Mode", IMZ9pAVPI2s, 2:15-3:45, checked 2026-12-13): the
   absent player's panel stays in place as an empty slot: a light grey "----" name banner without a kart on the character screen,
   and on the parts screen an empty grey strip (three blank slots) with the same grey "----" banner.
+- **6 players** ("Mario Kart 8 Deluxe 6-Player Split Screen Gameplay! Switch 2 Update!", 4 Gamers Gaming, YFqs2kucoyE, 0:22-0:56, checked 2026-12-23): **three
+  rows, no empty slots**, over the full height. In 1280 x 720: banners at x 160 / 1120, y 194, 404, 612, about 207 x 25 (8 players: 183 x 22); part strips
+  about 256 x 178 at x 377-633 and 647-903. The character grid is the same. 5 players: no footage found; three rows with one empty slot assumed.
+- **Colour list** (E3PGUMdxj9o 0:47-0:60 with 8 players, YFqs2kucoyE 0:30-0:37 with 6): a dark grey box of 3 x 3 heads over the player's own kart, just above the
+  banner; about 118 x 110 with 8 players, 158 x 150 with 6. The banner names the colour under the cursor ("Green Shy Guy").
 - **Parts icons** of players 5-8 are in their characters' colours like players 1-4's (e.g. a Luigi body in green).
 - **Title menu**: Multiplayer offers 2p-8p in one row; **team races** sort all players into red / blue (4 / 3 with 7 players).
 

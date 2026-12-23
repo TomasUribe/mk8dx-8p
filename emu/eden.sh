@@ -68,6 +68,7 @@ applet_ok() {   # click OK in the game's controller applet if it is open (OK sit
     local A g
     A=$(xwininfo -root -tree | grep '"Controller Applet"' | grep -o '0x[0-9a-f]*' | head -1 || true)
     [ -n "$A" ] || return 1
+    if [ -n "${APPLETSHOT:-}" ]; then sleep 1.5; $X shot "$A" "$APPLETSHOT" || true; fi   # APPLETSHOT=<png>: a picture of it first
     g=$(xwininfo -id "$A" | awk '/Width/{w=$2} /Height/{h=$2} END{print w-56, h-28}')
     $X click "$A" $g
     sleep 2; $X focus "$W" >/dev/null
@@ -88,7 +89,7 @@ start)
         sleep 5
     done
     bash "$ROOT/emu/install-mod.sh" yuzu "$DATA" "$CFG" >/dev/null
-    rm -f "$LOG"
+    [ "${KEEPLOG:-0}" = 1 ] || rm -f "$LOG"   # KEEPLOG=1: the mod keeps it as log.prev.txt, as on a console
     # the test save (no pending coin unlocks / presents, whose popups block the menu script); KEEPSAVE=1 keeps the current one
     SAVEB="${SAVE_BACKUP:-$EMU/save-backup-2026-12-12}"
     if [ "${KEEPSAVE:-0}" != 1 ] && [ -d "$SAVEB/09CED1BF76C155CCCF5A1F97E6AC7CDC" ]; then

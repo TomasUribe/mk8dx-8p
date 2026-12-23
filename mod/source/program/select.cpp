@@ -30,8 +30,9 @@ namespace mk8p::sel {
         bool s_Remap = false;
         bool s_CharaUp = false;
         bool s_SelectUp = false;
+        bool s_KartsUp = false;
         u32 s_Wait = 0;
-        u32 s_Picks[4][4] = {};   /* per extra player: body, tire, glider, character */
+        u32 s_Picks[4][5] = {};   /* per extra player: body, tire, glider, character */
         /*
          * The select screens keep each slot's picks in the race settings, four u32 per kind, one per slot (emulator, round 1 diffs):
          * +0x1FB4 a copy of the characters, +0x1FC4 characters, +0x1FD4 bodies, +0x1FE4 tires, +0x1FF4 gliders. The four local
@@ -203,9 +204,13 @@ namespace mk8p::sel {
         }
     }
 
-    void OnRaceSetup() { s_SelectUp = false; }
+    void OnRaceSetup() { s_SelectUp = s_KartsUp = false; }
 
     void OnPageShown(s32 id) {
+        if (id >= 43 && id <= 50)   /* 44 / 47: single player's character and parts screens */
+            s_KartsUp = true;
+        else if ((id >= 52 && id <= 54) || id == 58)
+            s_KartsUp = false;
         if (id >= 45 && id <= 50)
             s_SelectUp = true;
         else if (id == 52 || id == 54)
@@ -227,6 +232,7 @@ namespace mk8p::sel {
     bool InRound2() { return s_Round == 1; }
     s32 Round() { return s_Round; }
     bool SelectUp() { return s_SelectUp; }
+    bool KartsUp() { return s_KartsUp; }
 
     static bool s_BContext = false;
     void SetBContext(bool on) { s_BContext = on; }
@@ -259,15 +265,19 @@ namespace mk8p::sel {
         return id;
     }
 
-    void SetExtraPick(s32 s, u32 body, u32 tire, u32 glider, u32 chara) {
+    /* only these have colours (41FFD8: Yoshi, Shy Guy, the Inklings, Birdo; the others in the lists are characters of their own); the pick's field keeps an old value for the rest */
+    bool HasColours(u32 chara) { return chara == 4 || chara == 0x10 || chara == 0x29 || chara == 0x2A || chara == 0x2C; }
+
+    void SetExtraPick(s32 s, u32 body, u32 tire, u32 glider, u32 chara, u32 variant) {
         if (s < 0 || s >= 4)
             return;
         s_Picks[s][0] = body;
         s_Picks[s][1] = tire;
         s_Picks[s][2] = glider;
         s_Picks[s][3] = chara;
+        s_Picks[s][4] = HasColours(chara) ? variant : 0;
         s_Have[s] = chara < 100;
-        LOG("dual8: player %d picked character %u, body %u, tire %u, glider %u", 5 + s, chara, body, tire, glider);
+        LOG("dual8: player %d picked character %u (colour %u), body %u, tire %u, glider %u", 5 + s, chara, s_Picks[s][4], body, tire, glider);
     }
 
     const u32* ExtraPick(s32 s) { return (s >= 0 && s < 4 && s_Have[s]) ? s_Picks[s] : nullptr; }

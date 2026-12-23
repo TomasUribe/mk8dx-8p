@@ -16,7 +16,34 @@ After any run: `python3 -I tools/analyze_run.py hardware-runs/<run folder> [capt
 (log: version, flags, load hang detection, hud58 / grid58 / load guard lines; capture: per-cell update rates and
 frozen stretches). For a stock 4-player capture add `4`. See PROTOTYPE.md.
 
-## Run 25 (0.10.0): the next run: eight real views
+## Automatic test (no 8 controllers needed)
+
+The mod plays by itself: eight virtual controllers walk through the menus, race, pause, quit and go on to the next test. One real controller
+(or the console in the hands) is enough, and nobody has to touch it.
+
+1. Back up the MK8DX save (JKSV or Checkpoint). Boot emuMMC, stay offline. Charger or dock connected.
+2. Put the test on the card, one of:
+   - card in the PC: `scripts/build.sh`, then `scripts/deploy-sd.sh --config configs/hwtest.txt "/media/$USER/SWITCH SD"`
+   - `scripts/pack-hwtest.sh` makes a zip: unpack it into the root of the card and overwrite.
+3. Start Mario Kart 8 Deluxe, pick the user if asked, and put the controller down. After about 20 seconds the title screen opens by itself.
+4. Watch (or film the screen). Capture saves a picture, held down the last 30 seconds. All eight tests take about 25 minutes:
+   4 players, 8 players, 5, 6, 7, Balloon Battle with 8, 2 players (after a look at the 8-player screen), a whole race with 8 and the next one.
+5. If the game crashes, or the picture stands still for more than 3 minutes: close the game and start it again. The test notes where it died and
+   goes on with the next one (after a hang in a race load the load guard switches the newest part of the mod off and the same test is tried again).
+6. It is over when the main menu stays still for a minute and your own controller works.
+
+Hold **+ and -** for 2 seconds to stop it at any time. To run it again, start the game anew and hold them on the title screen or in the main menu.
+
+Bring back everything in `sd:/mk8dx-8p/` that ends in `.txt` (`scripts/collect-run.sh` does it, with the crash reports). `hwtest-report.txt` is the
+result: PASSED / FAILED per test, pictures per second, memory, where it died. `hwtest-log-*.txt` are the logs of the starts that died.
+
+What it can't tell, and people have to look at: does it look right, does the sound fit, is it smooth enough to play, rumble (off in this test),
+motion steering, real controllers 5-8 (wireless, single Joy-Cons), the system's controller screen (the test skips it).
+
+Afterwards, back to normal play: `scripts/deploy-sd.sh --config configs/play-dual8.txt "/media/$USER/SWITCH SD"`, or delete the line `hwtest` from
+`sd:/mk8dx-8p/config.txt` and the `#` before `rumble58`. (Once the test is over the mod plays normally even without that.)
+
+## Run 25 (0.11.0): the next run: eight real views
 
 ```bash
 scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8.txt "/media/$USER/SWITCH SD"
@@ -36,6 +63,8 @@ Eden emulator; memory and frame rate on the console are the open questions.
 6. Rules page: "No COM", then a race with 5 or more players.
 7. In players 5-8's pictures: drift sparks, boost flames, Lakitu's lap sign, the finish flag, and ink when a Blooper hits them. Do these slow the
    race down?
+8. Character screen: do players 5-8's characters speak and wave when picked? Move one of players 5-8 onto the Mii cell and race with it.
+9. Pause, player 5 or later presses Y (motion control), resume, tilt the controller: does the kart steer the right way? Also on a mirrored course.
 
 If a race never loads, close the game and start again: the load guard switches the eight real views off first. Bring back
 `sd:/mk8dx-8p/log.txt` whatever happens.

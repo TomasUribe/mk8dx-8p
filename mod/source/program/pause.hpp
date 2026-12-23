@@ -41,4 +41,6 @@ namespace mk8p::pause {
     void ButtonIconUpdate(u8* icon, void (*orig)(u8*));
     /* ... smart steering (given to the game through Player 4 + slot's +0x208, racers.cpp) */
     bool SmartSteering(s32 slot);
+    /* ... motion steering (motion.cpp) */
+    bool MotionSteering(s32 slot);
 }

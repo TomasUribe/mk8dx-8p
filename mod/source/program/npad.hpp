@@ -15,6 +15,7 @@ namespace nn::hid {
     void GetNpadState(NpadJoyDualState* out, u32 const& id);
     void GetNpadState(NpadJoyLeftState* out, u32 const& id);
     void GetNpadState(NpadJoyRightState* out, u32 const& id);
+    void GetNpadState(NpadHandheldState* out, u32 const& id);
     void SetSupportedNpadIdType(u32 const* ids, unsigned long count);
     void DisconnectNpad(u32 const& id);
     /* rumble58 (imports of the game: SDK 4.x signatures) */

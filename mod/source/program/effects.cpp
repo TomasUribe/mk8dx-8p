@@ -114,6 +114,39 @@ namespace mk8p::effects {
         }
     }
 
+    InkShape::InkShape(u8* ctx) {
+        u8* viewport = At<u8*>(ctx, 0x38);
+        u8* projection = At<u8*>(ctx, 0x30);
+        const f32* eye;
+        if (viewport == nullptr || projection == nullptr || share::ExtraTarget(0, eye) < 0)
+            return;   /* players 5-8's cells in a live race only: the game's own split screens are 16:9 */
+        const f32* r = reinterpret_cast<const f32*>(viewport + 8);
+        f32 w = r[2] - r[0], h = r[3] - r[1];
+        f32* p = Fn<f32* (*)(u8*)>(game::ProjectionDevice)(projection);   /* 4 x 4, row by row: x scale [0], y scale [5] */
+        if (w < 1.0f || h < 1.0f || p[0] == 0.0f)
+            return;
+        f32 y = p[5] < 0.0f ? -p[5] : p[5], x = p[0] < 0.0f ? -p[0] : p[0];
+        f32 wider = y * h / w / x;
+        static bool s_Logged = false;
+        if (!s_Logged) {
+            s_Logged = true;
+            LOG("effects: 2D layer camera x %d y %d (/ 1e6), cell %d x %d: ink %d %% wider", (s32)(p[0] * 1e6f), (s32)(p[5] * 1e6f), (s32)w, (s32)h,
+                (s32)(wider * 100.0f) - 100);
+        }
+        if (wider < 1.01f || wider > 4.0f)
+            return;
+        m = p;
+        for (s32 i = 0; i < 4; i++) {
+            kept[i] = p[i];
+            p[i] *= wider;
+        }
+    }
+
+    InkShape::~InkShape() {
+        for (s32 i = 0; m != nullptr && i < 4; i++)
+            m[i] = kept[i];
+    }
+
     void AfterLayer2D(u8* layer, u8* ctx, u32 pass, LayerDraw draw) {
         if (!share::IsFirstLayer2D(layer))
             return;
@@ -146,7 +179,10 @@ namespace mk8p::effects {
             At<s32>(layer, Groups) = game::EffectGroupScreen + own;
             std::memcpy(viewport + 8, cell, sizeof(rect));
             apply(viewport, cmd, fb);
-            draw(layer, ctx, pass);
+            {
+                InkShape shape(ctx);
+                draw(layer, ctx, pass);
+            }
             any = true;
         }
         std::memcpy(layer + Groups, groups, sizeof(groups));

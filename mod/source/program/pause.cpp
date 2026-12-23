@@ -55,7 +55,7 @@ namespace mk8p::pause {
          * auto-accelerate, +0x20C smart steering (read by the driver unit setup 1728A0). racers.cpp / drive58.cpp give these to karts 5-8.
          */
         struct Assist { u8 tilt, accel; u32 smart; };
-        Assist s_Assist[4] = {};
+        Assist s_Assist[4] = { { 0, 0, 1 }, { 0, 0, 1 }, { 0, 0, 1 }, { 0, 0, 1 } };   /* like players 1-4: smart steering on */
 
         Assist Get(u8* pl) { return { pl[0x208], pl[0x209], At<u32>(pl, 0x20C) }; }
 
@@ -250,12 +250,13 @@ namespace mk8p::pause {
         return reinterpret_cast<uintptr_t>(info) >= 0x10000 ? info + game::RaceInfoMode : nullptr;
     }
 
-    static void Defaults() {   /* assist58 (testing): players 5-8 start with smart steering and auto-accelerate on */
+    static void Defaults() {   /* assist58 (testing): players 5-8 start with auto-accelerate on, too */
         static bool s_Done = false;
         if (s_Done || !config::Get().assist58)
             return;
         s_Done = true;
-        for (auto& a : s_Assist) { a.smart = 1; a.accel = 1; }
+        for (auto& a : s_Assist)
+            a.accel = 1;
     }
 
     void ForgetPanels() {
@@ -432,6 +433,7 @@ namespace mk8p::pause {
     }
 
     bool AutoAccelerate(s32 slot) { Defaults(); return slot >= 0 && slot < 4 && s_Assist[slot].accel != 0; }
+    bool MotionSteering(s32 slot) { Defaults(); return slot >= 0 && slot < 4 && s_Assist[slot].tilt != 0; }
     bool SmartSteering(s32 slot) { Defaults(); return slot >= 0 && slot < 4 && s_Assist[slot].smart != 0; }
 
     void AfterPadRead(u32 id, u32 style, npad::StateRaw& st) {

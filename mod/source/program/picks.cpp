@@ -16,12 +16,12 @@ namespace mk8p::picks {
             "wario", "waluigi", "rosalina", "metalmario", "pinkgoldpeach",                 /* 10-14: Rosetta PGoldPeach */
             "lakitu", "shyguy", "babymario", "babyluigi", "babypeach",                     /* Jugemu Heyho Bb* */
             "babydaisy", "babyrosalina", "larry", "lemmy", "wendy",                        /* 20-24 */
-            "ludwig", "iggy", "roy", "morton", "mii",                                      /* 25-29 (29: Mii, refused) */
+            "ludwig", "iggy", "roy", "morton", "mii",                                      /* 25-29 (29: Mii, the user's) */
             "tanookimario", "link", "villagerboy|villager", "isabelle", "catpeach",        /* 30-34: TanukiMario AnimalBoyA Shizue */
             "drybowser", "villagergirl", "goldmario", "drybones", "bowserjr",              /* HoneKoopa AnimalGirlA GoldMario Karon KoopaJr */
             "kingboo", "inklinggirl|inkling", "inklingboy", "linkbotw|championlink", "birdo", /* 40-44: KingTeresa Splatoon* LinkBotw Catherine */
             "kamek", "peteypiranha|petey", "wiggler", "diddykong|diddy", "funkykong|funky", /* Kameck BossPakkun Hanachan DiddyKong FK */
-            "peachette", "pauline", "mii2",                                                /* 50-52: Kinopeach Pauline Mii (refused) */
+            "peachette", "pauline", "mii2",                                                /* 50-52: Kinopeach Pauline Mii (the user's) */
         };
         constexpr const char* Bodies[] = {
             "standardkart", "pipeframe", "mach8", "steeldriver", "catcruiser",             /* K_Std K_Skl K_Ufo K_Sbm K_Cat */
@@ -148,10 +148,6 @@ namespace mk8p::picks {
                         part = Sub(part, 0, at);
                     }
                     id = Field(Characters, part);
-                    if (id == MiiA || id == MiiB) {
-                        Fail(s, "Miis can't be picked for players 5-8:", part);
-                        return true;
-                    }
                     if (id < 0) {
                         Fail(s, "unknown character", part);
                         return true;

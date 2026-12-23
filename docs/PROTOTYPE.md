@@ -1,4 +1,4 @@
-# Where the prototype stands (2026-12-22, mod 0.10.0)
+# Where the prototype stands (2026-12-23, mod 0.11.3)
 
 **Test this on the console:**
 
@@ -11,8 +11,10 @@ Play offline, pick 5-8 players in Multiplayer -> VS Race. Bring `sd:/mk8dx-8p/lo
 ## Proven in the Eden emulator only (strict mode: a bad memory access stops the game, as on a console)
 
 - 5-8 players pick character and kart on one screen at the same time; players 5-8's karts stand on their platforms.
+  All eight can choose a character's colour. With 5 or 6 players the screens have three rows, as on Switch 2.
 - Eight real views in the Switch 2 grids with a HUD each: item box, place, coins / lap on Switch 2's sides, player colours, minimap rings;
   the leader camera in the spare cell with 5 / 7 players.
+- Players 5-8: characters speak when picked, Miis, motion steering, the Blooper in front of their karts, an 8-slot controller screen.
 - Items, pause menu, rumble calls, the finish and the results for all eight; "No COM" races.
 
 ## Unknown until a console run

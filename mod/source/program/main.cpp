@@ -3,7 +3,9 @@
 #include "config.hpp"
 #include "drive58.hpp"
 #include "game.hpp"
+#include "hwtest.hpp"
 #include "npad.hpp"
+#include "motion.hpp"
 #include "pause.hpp"
 #include "sd_log.hpp"
 #include "picks.hpp"
@@ -12,6 +14,8 @@
 #include "selscreen.hpp"
 #include "ftrace.hpp"
 #include "effects.hpp"
+#include "gpupool.hpp"
+#include "blooper.hpp"
 #include "lakitu.hpp"
 #include "hud.hpp"
 #include "share.hpp"
@@ -19,7 +23,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.10.0"
+#define MK8P_VERSION "0.11.3"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -29,6 +33,11 @@ namespace nn::fs {
 /* nn::diag::detail::AbortImpl variants (bound by mangled name: exlaunch's nn::Result is a plain u32). */
 extern "C" void Mk8pAbortImplWithInfo() asm("_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_z");
 extern "C" void Mk8pAbortImpl() asm("_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultES3_z");
+
+extern "C" {
+    void _ZN2nn2la21CommonArgumentsWriterC1Ej(void* writer, u32 version);                                           /* nn::la::CommonArgumentsWriter(version) */
+    void _ZN2nn2la15PushToInChannelENS_6applet19LibraryAppletHandleEPKvm(void* handle, const void* data, size_t size);   /* nn::la::PushToInChannel */
+}
 
 namespace nn::hid {
     struct ControllerSupportResultInfo;
@@ -148,12 +157,19 @@ namespace {
 
     /* sel58: the game's controller reads answered with No5-No8's during round 2 (select.hpp). */
     HOOK_DEFINE_TRAMPOLINE(NpadStyleSetHook) {
-        static nn::hid::NpadStyleSet Callback(u32 const& id) { return Orig(sel::PadId(id)); }
+        static nn::hid::NpadStyleSet Callback(u32 const& id) {
+            u32 pad = sel::PadId(id);
+            return hwtest::Virtual(pad) ? nn::hid::NpadStyleSet{ hwtest::Style(pad) } : Orig(pad);
+        }
     };
     HOOK_DEFINE_TRAMPOLINE(NpadStateFullHook) {
         static void Callback(nn::hid::NpadFullKeyState* st, u32 const& id) {
             LogPadChain(id);
-            Orig(st, sel::PadId(id));
+            u32 pad = sel::PadId(id);
+            if (hwtest::Virtual(pad))
+                hwtest::State(pad, reinterpret_cast<npad::StateRaw*>(st));
+            else
+                Orig(st, pad);
             pause::AfterPadRead(id, npad::StyleFullKey, *reinterpret_cast<npad::StateRaw*>(st));
         }
     };
@@ -163,6 +179,23 @@ namespace {
             pause::AfterPadRead(id, npad::StyleJoyDual, *reinterpret_cast<npad::StateRaw*>(st));
         }
     };
+    /* hwtest: the buttons of the real controllers, whatever the game is told */
+    u64 RealButtons() {
+        u64 b = 0;
+        for (u32 id : { 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 0x20u }) {
+            u32 style = NpadStyleSetHook::Orig(id).bits;
+            npad::StateRaw st = {};
+            if (style & npad::StyleFullKey)
+                NpadStateFullHook::Orig(reinterpret_cast<nn::hid::NpadFullKeyState*>(&st), id);
+            else if (style & npad::StyleJoyDual)
+                NpadStateDualHook::Orig(reinterpret_cast<nn::hid::NpadJoyDualState*>(&st), id);
+            else if (style & 2)
+                nn::hid::GetNpadState(reinterpret_cast<nn::hid::NpadHandheldState*>(&st), id);
+            b |= st.buttons;
+        }
+        return b;
+    }
+
     HOOK_DEFINE_TRAMPOLINE(NpadStateLeftHook) {
         static void Callback(nn::hid::NpadJoyLeftState* st, u32 const& id) {
             Orig(st, sel::PadId(id));
@@ -176,11 +209,64 @@ namespace {
         }
     };
 
+    /*
+     * The console's controller screen for 5-8 players. The game's SDK (4.4) sends the 4-player question (applet version 4, 0x21C bytes: a colour and
+     * a text for four slots). Since firmware 8.0 the applet also takes version 7 with eight of each (0x430 bytes): the frame of every slot then has
+     * its player's colour, as on Switch 2.
+     */
+    bool s_WideApplet = false;   /* for the length of our ShowControllerSupport call */
+    constexpr size_t AppletPrivateSize = 0x14, AppletArg4 = 0x21C, AppletArg8 = 0x430;
+    constexpr size_t AppletText = 0x81;
+    /* the game's player colours (5-8: Switch 2's, docs/TARGET-LAYOUT.md) */
+    constexpr u8 AppletColours[8][4] = { { 0xFB, 0xCC, 0x48, 0xFF }, { 0x0E, 0xEE, 0xF1, 0xFF }, { 0xF4, 0x79, 0x7D, 0xFF }, { 0x76, 0xE9, 0x55, 0xFF },
+                                         { 0xE4, 0x39, 0x38, 0xFF }, { 0x12, 0x9C, 0xF9, 0xFF }, { 0xAB, 0x39, 0xF9, 0xFF }, { 0xF0, 0x7F, 0x56, 0xFF } };
+
+    HOOK_DEFINE_TRAMPOLINE(AppletVersionHook) {
+        static void Callback(void* writer, u32 version) { Orig(writer, s_WideApplet ? 7 : version); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(AppletPushHook) {
+        static void Callback(void* handle, const void* data, size_t size) {
+            static u8 s_Wide[AppletArg8];
+            auto in = static_cast<const u8*>(data);
+            if (s_WideApplet && size == AppletPrivateSize) {
+                u8 priv[AppletPrivateSize];
+                std::memcpy(priv, in, sizeof(priv));
+                *reinterpret_cast<u32*>(priv + 4) = AppletArg8;
+                Orig(handle, priv, sizeof(priv));
+                return;
+            }
+            if (s_WideApplet && size == AppletArg4) {
+                std::memset(s_Wide, 0, sizeof(s_Wide));
+                std::memcpy(s_Wide, in, 6);            /* min, max, take over, left-justify, pairs of Joy-Con, single */
+                s_Wide[6] = 1;                         /* colours */
+                std::memcpy(s_Wide + 7, AppletColours, sizeof(AppletColours));
+                if (in[6] != 0)
+                    std::memcpy(s_Wide + 7, in + 7, 16);
+                s_Wide[0x27] = in[0x17];               /* the texts */
+                std::memcpy(s_Wide + 0x28, in + 0x18, 4 * AppletText);
+                Orig(handle, s_Wide, sizeof(s_Wide));
+                LOG("  -> applet8: 8-player question sent (min %d max %d, own colours %d, texts %d)", s_Wide[0], s_Wide[1], in[6], in[0x17]);
+                return;
+            }
+            Orig(handle, data, size);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(ShowControllerSupport) {
         static Result Callback(nn::hid::ControllerSupportResultInfo* out, nn::hid::ControllerSupportArg const& arg) {
             auto a = reinterpret_cast<const u8*>(&arg);
             LOG("ShowControllerSupport(min=%d max=%d takeover=%d leftjust=%d dual=%d single=%d) from main+%lx",
                 static_cast<s8>(a[0]), static_cast<s8>(a[1]), a[2], a[3], a[4], a[5], Off(__builtin_return_address(0)));
+            if (hwtest::Active()) {
+                /* nobody is there to answer; the virtual controllers are all connected (hwtest::Tick does the rest) */
+                auto o = reinterpret_cast<u8*>(out);
+                o[0] = a[0];
+                *reinterpret_cast<u32*>(o + 4) = 0;
+                hwtest::ControllerScreenSkipped();
+                LOG("  -> hwtest: answered with %d players, not shown", static_cast<s8>(a[0]));
+                return 0;
+            }
             if (config::Get().skipapplet && config::g_RequestedPlayers > 4) {
                 /* The SDK 4.4 applet only knows 4 players and drops every other controller on close. */
                 auto o = reinterpret_cast<u8*>(out);
@@ -195,10 +281,17 @@ namespace {
             auto am = const_cast<u8*>(a);
             u8 savedMax = a[1];
             bool wide = config::Get().applet8 && config::g_RequestedPlayers > 4 && savedMax == 4;
-            if (wide)
-                am[1] = static_cast<u8>(config::g_RequestedPlayers > 8 ? 8 : config::g_RequestedPlayers);
-            Result rc = Orig(out, arg);
+            u8 savedMin = a[0];
             if (wide) {
+                am[1] = static_cast<u8>(config::g_RequestedPlayers > 8 ? 8 : config::g_RequestedPlayers);
+                if (!config::Get().vpad58 && !config::Get().vmirror58)
+                    am[0] = am[1];
+            }
+            s_WideApplet = wide;
+            Result rc = Orig(out, arg);
+            s_WideApplet = false;
+            if (wide) {
+                am[0] = savedMin;
                 am[1] = savedMax;
                 auto ow = reinterpret_cast<u8*>(out);
                 LOG("  -> applet8: called for %d players, got %d back, handing the game 4", config::g_RequestedPlayers,
@@ -433,6 +526,7 @@ namespace {
             }
 
             views::PerRaceFrame(newRace);
+            hwtest::RaceFrame(director);
 
             /* Only after a menu choice: the title-screen demo race has no human input. */
             if (config::Get().inputtrace && count > 0 && config::g_RequestedPlayers > 0)
@@ -484,7 +578,18 @@ namespace {
     };
 
     HOOK_DEFINE_TRAMPOLINE(RowHighlight) {
-        static u32 Callback(s32 racer) { return hud::RowHighlight(racer, Orig(racer)); }
+        static u32 Callback(s32 racer) {
+            bool map = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == exl::util::modules::GetTargetStart() + game::MapIconColourReturn;
+            return hud::RowHighlight(racer, Orig(racer), map);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(IconHolderInitHook) {
+        static void Callback(u8* holder, u32 pictures, u32 list, void* name, u32 bytes, s32 other) {
+            if (reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == exl::util::modules::GetTargetStart() + game::IconHolderCaller)
+                selscreen::IconHeapSize(bytes, list);
+            Orig(holder, pictures, list, name, bytes, other);
+        }
     };
 
     HOOK_DEFINE_TRAMPOLINE(IconCommitHook) {
@@ -520,7 +625,10 @@ namespace {
     };
     HOOK_DEFINE_TRAMPOLINE(EffectLayer2DDrawHook) {
         static void Callback(u8* layer, u8* ctx, u32 pass) {
-            Orig(layer, ctx, pass);
+            {
+                effects::InkShape shape(ctx);
+                Orig(layer, ctx, pass);
+            }
             effects::AfterLayer2D(layer, ctx, pass, [](u8* l, u8* c, u32 p) { Orig(l, c, p); });
         }
     };
@@ -533,6 +641,22 @@ namespace {
             kart = own;
         }
     };
+    HOOK_DEFINE_INLINE(DriverMiiEntryHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) { ctx->X[8] = reinterpret_cast<u64>(racers::DriverMii(static_cast<s32>(ctx->W[22]), reinterpret_cast<u8*>(ctx->X[8]))); }
+    };
+
+    u64 s_ItemBoxView = 0;
+    HOOK_DEFINE_INLINE(ItemBoxSideHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            s_ItemBoxView = ctx->X[25];
+            s32 right = hud::ItemBoxOnRight(*reinterpret_cast<s32*>(ctx->X[19] + 0xC0));
+            if (right >= 0)
+                ctx->X[25] = (ctx->X[25] & ~u64(1)) | static_cast<u64>(right);
+        }
+    };
+    HOOK_DEFINE_INLINE(ItemBoxBooHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) { ctx->X[25] = s_ItemBoxView; }
+    };
     HOOK_DEFINE_INLINE(BlooperInkCheckHook) {
         static void Callback(exl::hook::InlineCtx* ctx) {
             if (!effects::HasExtraView(ctx->W[20]))
@@ -540,6 +664,15 @@ namespace {
             ctx->W[0] = ctx->W[20];
             LOG("effects: a Blooper inks player %d", ctx->W[20] + 1);
         }
+    };
+    HOOK_DEFINE_TRAMPOLINE(BlooperCreateHook) {
+        static void Callback(u8* item) { Orig(item); blooper::AfterCreate(item); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(BlooperAttackStartHook) {
+        static void Callback(u8* item) { Orig(item); blooper::AfterAttackStart(item); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(BlooperCalcHook) {
+        static void Callback(u8* item) { Orig(item); blooper::AfterCalc(item); }
     };
     HOOK_DEFINE_TRAMPOLINE(LakituCreateHook) {
         static void Callback(u8* director) {
@@ -792,6 +925,10 @@ namespace {
         static void Callback(u8* part, s32* event, u8 left) { Orig(part, event, hud::BtMessageSide(part, left)); }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(MapParamsHook) {
+        static void Callback(u8* page) { Orig(page); hud::AfterMapParams(page); }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(MapIconResetHook) {
         static void Callback(u8* icon) {
             Orig(icon);
@@ -913,8 +1050,11 @@ namespace {
 
     HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
         static void Callback(u8* scene) {
+            if (config::Get().dual8)
+                selscreen::BeforeSceneUpdate();
             Orig(scene);
             config::BootGuardTick();
+            hwtest::Tick();
             if (config::Get().rumble58)
                 drive::RumbleWatchdog();
             if (config::Get().pause58)
@@ -1016,7 +1156,10 @@ namespace {
 
     HOOK_DEFINE_TRAMPOLINE(SceneCloseHook) {
         static void Callback(u8* scene, u64 flag) {
-            selscreen::OnSceneClose(scene);
+            hud::OnSceneClose(scene);
+            gpupool::SetRace(false);
+            if (config::Get().sel8)
+                selscreen::OnSceneClose(scene);
             Orig(scene, flag);
         }
     };
@@ -1268,8 +1411,16 @@ namespace {
             Orig(page, flag);
         }
     };
+    HOOK_DEFINE_TRAMPOLINE(GridPlaceCursorsHook) {
+        static void Callback(u8* grid) {
+            Orig(grid);
+            selscreen::AfterPlaceCursors(grid);
+        }
+    };
     HOOK_DEFINE_TRAMPOLINE(BPageTick) {
         static void Callback(u8* page) {
+            if (selscreen::IsBList(page) && !selscreen::InB())
+                return;   /* UpdateB's */
             if (selscreen::IsBPage(page) && !selscreen::InB()) {
                 selscreen::EnterB();
                 Orig(page);
@@ -1309,9 +1460,16 @@ namespace {
              * is loaded (given to the character load 16EDDC only, the new model was built from it but its bones were looked up by player
              * k-4's character elsewhere: index -1, crash at E0284) */
             if (s_Podium8 && s_KartHeapDiv <= 1 && config::Get().podium8 && config::Get().podium8chars && kart >= 4 && kart < 8)
-                return reinterpret_cast<u64>(share::PodiumPlayerInfo(kart, reinterpret_cast<u8*>(Orig(kart - 4))));
+                if (u8* own = share::PodiumPlayerInfo(kart))   /* first: single player has no player k-4 to ask (null + 0x230) */
+                    return reinterpret_cast<u64>(own);
             if ((s_KartHeapDiv > 1 || (s_Podium8 && config::Get().podium8)) && kart >= 4 && kart < 8)
+            {
                 kart -= 4;
+                /* what the game's own lookup (89FC4C) does, without its null: single player has only player 1 */
+                u8* pm = reinterpret_cast<u8* (*)()>(Base() + game::GetPlayerMgr)();
+                if (reinterpret_cast<u32 (*)(s32)>(Base() + 0x86E8E4)(kart) >= *reinterpret_cast<u32*>(pm + 0x50))
+                    kart = 0;
+            }
             return Orig(kart);
         }
     };
@@ -1322,6 +1480,34 @@ namespace {
             if (s_Podium8 && (kart < 0 || kart >= 4))
                 return;
             Orig(ui, kart, on, arg);
+        }
+    };
+
+    /*
+     * The character screen's "player has picked": the character waves and speaks. Players 5-8's copy of the screen means karts 4-7 (it made
+     * players 1-4's characters react). Taking a pick back changes nothing that shows: players 1-4's must not hear of players 5-8's.
+     */
+    static bool OfPlayers58(u8* ctl) { return s_Podium8 && selscreen::InB() && At<s32>(ctl, 0xC0) >= 0; }
+    HOOK_DEFINE_TRAMPOLINE(MenuKartPickedHook) {
+        static void Callback(u8* ctl) {
+            if (OfPlayers58(ctl))
+                share::PodiumReact(At<s32>(ctl, 0xC0));
+            else
+                Orig(ctl);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(MenuKartUnpickedHook) {
+        static void Callback(u8* ctl) {
+            if (!OfPlayers58(ctl))
+                Orig(ctl);
+        }
+    };
+
+    /* Players 5-8's copy of the parts screen asks this for its four slots, too: with 5-7 players an empty one took player k+1's kart away. */
+    HOOK_DEFINE_TRAMPOLINE(MenuKartShowHook) {
+        static void Callback(s32 player, u32 on) {
+            if (!selscreen::InB())
+                Orig(player, on);
         }
     };
 
@@ -1493,6 +1679,7 @@ namespace {
                 }
                 LOG("ui: show page %d (%s) arg %d vtable main+%lx size? layout %s", id, UiPageName(id, nm), arg, vt - Base(), lay);
             }
+            hwtest::OnPage(*reinterpret_cast<s32*>(page + game::PageId), true);
             hud::OnShow(page, arg);
             sel::OnPageShown(*reinterpret_cast<s32*>(page + game::PageId));
             selscreen::OnShow(page, arg);
@@ -1559,6 +1746,7 @@ namespace {
                 s32 id = *reinterpret_cast<s32*>(page + game::PageId);
                 LOG("ui: hide page %d (%s) arg %d", id, UiPageName(id, nm), arg);
             }
+            hwtest::OnPage(*reinterpret_cast<s32*>(page + game::PageId), false);
             hud::OnHide(page, arg);
             sel::OnPageHidden(*reinterpret_cast<s32*>(page + game::PageId));
             selscreen::OnHide(page, arg);
@@ -1629,8 +1817,33 @@ namespace {
 
     /* ---- items for players 5-8 ---- */
 
+    HOOK_DEFINE_TRAMPOLINE(PadsCreateHook) {
+        static void Callback(u8* owner, void* ids) {
+            Orig(owner, ids);
+            motion::AfterPadsCreate(owner);
+        }
+    };
+
+    /* testitem=N: player 1's item boxes always give item N (5 = Blooper) */
+    HOOK_DEFINE_TRAMPOLINE(ItemBoxGiveHook) {
+        static void Callback(u8* owner, u32 slot, s32* item, u32 flag) {
+            s32 mine = config::Get().testitem;
+            Orig(owner, slot, At<s32>(owner, game::ItemOwnerKart) == 0 ? &mine : item, flag);
+        }
+    };
+
+
     HOOK_DEFINE_TRAMPOLINE(ItemOwnerInput) {
         static void Callback(u8* owner) {
+            /* testitem=N: player 1 uses its item soon. Its kart takes the button from its unit's input object (+0x200: +0x14C bit 2). */
+            if (config::Get().testitem >= 0 && owner != nullptr && At<s32>(owner, game::ItemOwnerKart) == 0) {
+                static u32 s_Clock = 0;
+                bool use = s_Clock++ % 90 < 3;
+                owner[game::ItemOwnerUse] = use;
+                u8* unit = At<u8*>(owner, 0x50);
+                if (u8* in = unit != nullptr ? At<u8*>(unit, 0x200) : nullptr)
+                    in[0x14C] = use ? in[0x14C] | 4 : in[0x14C] & ~4;
+            }
             u8* unit = drive::BeforeItemInput(owner);
             Orig(owner);
             drive::AfterItemInput(unit);
@@ -1656,11 +1869,11 @@ namespace {
     /* ---- racers (character / kart parts for players 5-8) ---- */
 
     /*
-     * podium8chars: menu racers 4-7's sound loads (the record's Driver SE +0x2C0 / Body SE +0x360 holders: the character's voice) are
+     * podium8chars: menu racers 4-7's race sound loads (the record's Driver SE +0x2C0 / Body SE +0x360 holders: voice, engine) are
      * skipped whenever the 8-kart menu director is up (from the boot on, not only on the character screen): their sound heaps don't fit
      * in the racer manager's heap, and loaded they wrote megabytes to address 0 and then the sound update read through null pointers
      * every frame until the race (emulator: Unmapped Write32 from 0 to 0x2C2000, then ~2500 reads a second; a console would crash).
-     * Players 5-8's characters say nothing when picked.
+     * Only the small voice file of the character screen loads, so players 5-8's characters speak when picked.
      */
     static bool SkipSe(u8* rec) {
         if (!config::Get().podium8chars)
@@ -1676,7 +1889,10 @@ namespace {
         return id >= 4 && id < 8 && (s_Podium8 || s_KartHeapDiv > 1);   /* the 8-kart menu director, never a race */
     }
     HOOK_DEFINE_TRAMPOLINE(DriverSeLoad) {
-        static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x2C0) ? 0 : Orig(holder, picks, n); }
+        static u64 Callback(u8* holder, u8* picks, s32 n) {
+            bool menuFile = picks[8] != 0;   /* the character screen's voices, 30-60 KB: they fit */
+            return !menuFile && SkipSe(holder - 0x2C0) ? 0 : Orig(holder, picks, n);
+        }
     };
     HOOK_DEFINE_TRAMPOLINE(BodySeLoad) {
         static u64 Callback(u8* holder, u8* picks, s32 n) { return SkipSe(holder - 0x360) ? 0 : Orig(holder, picks, n); }
@@ -1723,6 +1939,7 @@ namespace {
         const auto& f = config::Get();
         LOG("sd log %s", logOpen ? "open" : "FAILED");
         config::LogFlags(hadConfig);
+        hwtest::Init(MK8P_VERSION, RealButtons);
         if (f.crashlog) {
             AbortImplWithInfo::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImplWithInfo));
             AbortImplPlain::InstallAtPtr(reinterpret_cast<uintptr_t>(&Mk8pAbortImpl));
@@ -1771,8 +1988,10 @@ namespace {
             PauseSwitchNewHook::InstallAtOffset(game::PauseSwitchNew.offset);
             ButtonIconHook::InstallAtOffset(game::ButtonIconCalc.offset);
         }
-        if (f.dual8)
+        if (f.dual8) {
             IconCommitHook::InstallAtOffset(game::IconCommit.offset);
+            IconHolderInitHook::InstallAtOffset(game::IconHolderInit.offset);
+        }
         if (f.drive58 && f.wait58)
             RaceOverHook::InstallAtOffset(game::RaceOver.offset);
         if (f.view5 || f.viewprobe || f.hudalt || f.target58)
@@ -1794,6 +2013,7 @@ namespace {
             if (f.hudcol58)
                 HudColourIndex::InstallAtOffset(game::HudColourIndex.offset);
             MapIconResetHook::InstallAtOffset(game::MapIconReset.offset);
+            MapParamsHook::InstallAtOffset(game::MapParams.offset);
             FrontCreateHook::InstallAtOffset(game::FrontCreate.offset);
             FrontBuildHook::InstallAtOffset(game::FrontBuild.offset);
             HudPanesHook::InstallAtOffset(game::HudPanes.offset);
@@ -1843,7 +2063,7 @@ namespace {
             if (f.selprobe)
                 ModelViewAllocProbe::InstallAtOffset(game::ModelViewAlloc.offset);
         }
-        if (f.sel8)
+        if (f.sel8 || f.hud58)
             SceneCloseHook::InstallAtOffset(game::SceneClose.offset);
         if (f.dual8) {
             CalcGroupInitHook::InstallAtOffset(game::CalcGroupInit.offset);
@@ -1854,8 +2074,12 @@ namespace {
             KartPlayerInfoHook::InstallAtOffset(game::KartPlayerInfo.offset);
             KartUiNotifyHook::InstallAtOffset(game::KartUiNotify.offset);
             KartViewMaskHook::InstallAtOffset(game::KartViewMask.offset);
+            MenuKartPickedHook::InstallAtOffset(game::MenuKartPicked.offset);
+            MenuKartUnpickedHook::InstallAtOffset(game::MenuKartUnpicked.offset);
+            MenuKartShowHook::InstallAtOffset(game::MenuKartShow.offset);
             MenuKartCtlHook::InstallAtOffset(game::MenuKartCtlUpdate.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
+            GridPlaceCursorsHook::InstallAtOffset(game::GridPlaceCursors.offset);
             BPageTick::InstallAtOffset(game::PageTick.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
         }
@@ -1873,12 +2097,22 @@ namespace {
             EffectLayer2DDrawHook::InstallAtOffset(game::EffectLayer2DDraw.offset);
             KartScreenFxCalcHook::InstallAtOffset(game::KartScreenFxCalc.offset);
             KartScreenFxAreaHook::InstallAtOffset(game::KartScreenFxArea.offset);
+            DriverMiiEntryHook::InstallAtOffset(game::DriverMiiEntry.offset);
             BlooperInkCheckHook::InstallAtOffset(game::BlooperInkCheck.offset);
+            BlooperCreateHook::InstallAtOffset(game::BlooperCreate.offset);
+            BlooperAttackStartHook::InstallAtOffset(game::BlooperAttackStart.offset);
+            BlooperCalcHook::InstallAtOffset(game::BlooperCalc.offset);
             LakituCreateHook::InstallAtOffset(game::LakituCreate.offset);
             LakituSetViewHook::InstallAtOffset(game::LakituSetView.offset);
         }
-        if (f.layers58)
+        if (f.hud58 && f.grid58) {
+            ItemBoxSideHook::InstallAtOffset(game::ItemBoxSide.offset);
+            ItemBoxBooHook::InstallAtOffset(game::ItemBoxBoo.offset);
+        }
+        if (f.layers58) {
             Layer3DPassHook::InstallAtOffset(game::Layer3DPass.offset);
+            gpupool::Install();
+        }
         if (f.frametrace) {
             CalcFrame::InstallAtOffset(game::CalcFrame.offset);
             FrameCalc::InstallAtOffset(game::FrameCalc.offset);
@@ -1899,6 +2133,10 @@ namespace {
             AudioHumanReg::InstallAtOffset(game::AudioHumanReg.offset);
         if (f.items58)
             ItemOwnerInput::InstallAtOffset(game::ItemOwnerInput.offset);
+        if (f.drive58 && f.npad8)
+            PadsCreateHook::InstallAtOffset(game::PadsCreate.offset);   /* motion steering for players 5-8 */
+        if (f.testitem >= 0)
+            ItemBoxGiveHook::InstallAtOffset(game::ItemBoxGive.offset);
         if (f.camprobe)
             CamBindViews::InstallAtOffset(game::CamBindViews.offset);   /* bind58 calls it either way */
         /* Config picks (p5=..p8=) go through the same setter hooks as copypicks. */
@@ -1920,8 +2158,12 @@ namespace {
         }
         if (f.keep58)
             DisconnectNpad::InstallAtFuncPtr(nn::hid::DisconnectNpad);
-        if (f.skipapplet && !f.trace)
+        if (f.trace || f.skipapplet || f.applet8)
             ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
+        if (f.applet8) {
+            AppletVersionHook::InstallAtFuncPtr(&_ZN2nn2la21CommonArgumentsWriterC1Ej);
+            AppletPushHook::InstallAtFuncPtr(&_ZN2nn2la15PushToInChannelENS_6applet19LibraryAppletHandleEPKvm);
+        }
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
         if (f.dual8 || f.pause58 || f.rumble58 || f.hud58)
@@ -1940,7 +2182,6 @@ namespace {
         if (f.trace) {
             TitleSelectOnEvent::InstallAtOffset(game::TitleSelectOnEvent.offset);
             PlayerMgrSetup::InstallAtOffset(game::PlayerMgrSetup.offset);
-            ShowControllerSupport::InstallAtFuncPtr(nn::hid::ShowControllerSupport);
         }
         if (f.sel58 || f.trace || f.dual8)
             PageTransition::InstallAtOffset(game::PageTransition.offset);

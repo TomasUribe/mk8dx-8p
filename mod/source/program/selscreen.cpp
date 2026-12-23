@@ -39,7 +39,7 @@ namespace mk8p::selscreen {
 
         /* dual8: page ids whose copies make instance B: panels, the four CharaList pages, the select flow. */
         /* panels, CharaList0..3, the character cursor page (table index 13), the character flow, the parts flow, the parts cursor page */
-        constexpr u32 BIds[] = { 22, 41, 42, 43, 44, 13, 46, 49, 14 };
+        constexpr u32 BIds[] = { 22, 40, 41, 42, 43, 13, 46, 49, 14 };   /* a page finds its slot from its id: CharaList0 = 0x28 */
         constexpr s32 BCount = 9;
         constexpr s32 KCursor = 5, KChara = 6, KParts = 7, KPCursor = 8;
         s32 s_Phase = 0;            /* 0 character screen, 1 kart parts */
@@ -49,13 +49,18 @@ namespace mk8p::selscreen {
         u8* s_ASaved[BCount] = {};
         u8 s_BPicks[0x40] = {};
         u8 s_APicks[0x40] = {};
+        /* the colour each local player last chose per character (settings +0x2014: Yoshi, Shy Guy, Metal/Gold, Inkling, Link, Birdo, Villager; 4 words
+         * each): without copies players 5-8 got players 1-4's colours and changed them */
+        u8 s_BColours[0x70] = {};
+        u8 s_AColours[0x70] = {};
+        bool s_HaveColours = false;
         bool s_BReady = false;
         bool s_InB = false;
         u32 s_BEdge[4] = {}, s_BRep[4] = {};     /* pads 5-8 as the game's UI input words (LocalSlot +0x10 press, +0x14 press or repeat) */
         u32 s_ASlotIn[4][2] = {};
         /* the four local Player objects' picks (+0x20C .. +0x21F: flag, body, tire, glider, character): players 5-8's while B is switched in */
         constexpr ptrdiff_t PlPick = 0x20C;
-        constexpr size_t PlPickSize = 0x14;
+        constexpr size_t PlPickSize = 0x18;   /* flag, body, tire, glider, character, colour variant (Yoshi, Birdo, Shy Guy ...) */
         u8 s_BPlayer[4][PlPickSize] = {};
         u8 s_APlayer[4][PlPickSize] = {};
 
@@ -68,7 +73,61 @@ namespace mk8p::selscreen {
         }
         s32 s_Depth = 0;
         bool s_BStarted = false;
+
+        /*
+         * The menu scene and its pages stay in memory for the whole session, also during a race, and so do the copies: the race only needs
+         * their ids. They are kept and put back at the next character screen; made anew for each race (5 MB from the menu's heap, never
+         * given back) the third screen ran out of memory. The flow state they had when new is put back with them.
+         */
+        struct KeptPages {
+            u8* scene;
+            u8* orig;
+            u8* page[BCount];
+            uintptr_t vtable[BCount];
+        };
+        KeptPages s_Kept = {};
+
+        struct NewState {
+            s32 state[BCount];
+            u8 running[BCount];
+            u32 flags18c[BCount], flags190[BCount], flags1a8[BCount];
+            u8 charaInit;
+            u64 charaSlot[4], partsSlot[4];
+            u32 charaGrid[4], partsGrid[4];
+        };
+        NewState s_New = {};
+
+        /* the select flows' own objects have the grid at +0x1B0; the other pages only have the common part up to +0x1A8 */
+        void CopyNewState(bool save) {
+            auto move = [save](auto& kept, auto& live) {
+                if (save)
+                    kept = live;
+                else
+                    live = kept;
+            };
+            for (s32 k = 0; k < BCount; k++) {
+                u8* p = s_BPages[k];
+                move(s_New.state[k], At<s32>(p, 0x120));
+                move(s_New.running[k], At<u8>(p, 0x158));
+                move(s_New.flags18c[k], At<u32>(p, 0x18C));
+                move(s_New.flags190[k], At<u32>(p, 0x190));
+            }
+            u8* chara = s_BPages[KChara];
+            u8* parts = s_BPages[KParts];
+            move(s_New.flags1a8[KChara], At<u32>(chara, 0x1A8));
+            move(s_New.flags1a8[KParts], At<u32>(parts, 0x1A8));
+            move(s_New.charaInit, At<u8>(chara, 0x8C5));
+            for (s32 k = 0; k < 4; k++) {
+                move(s_New.charaSlot[k], At<u64>(chara, 0x904 + 8 * k));
+                move(s_New.partsSlot[k], At<u64>(parts, 0x460 + 8 * k));
+                if (u8* grid = At<u8*>(chara, 0x1B0))
+                    move(s_New.charaGrid[k], At<u32>(grid, 0x28 + 0x20 * k));
+                if (u8* grid = At<u8*>(parts, 0x1B0))
+                    move(s_New.partsGrid[k], At<u32>(grid, 0x28 + 0x20 * k));
+            }
+        }
         constexpr ptrdiff_t PicksOff = 0x1FB4;
+        constexpr ptrdiff_t ColoursOff = 0x2014;
 
         u8* Manager() { return Fn<u8* (*)()>(game::UiManager)(); }
 
@@ -220,6 +279,8 @@ namespace mk8p::selscreen {
     static void SetSrt(u8* pane, f32 x, f32 y, f32 scale) {
         if (pane == nullptr)
             return;
+        if (At<f32>(pane, game::PaneTranslate) != x || At<f32>(pane, game::PaneTranslate + 4) != y || At<f32>(pane, 0x48) != scale)
+            pane[game::PaneFlags] |= 0x10;   /* its matrices have to be worked out again */
         At<f32>(pane, game::PaneTranslate) = x;
         At<f32>(pane, game::PaneTranslate + 4) = y;
         At<f32>(pane, 0x48) = scale;
@@ -294,7 +355,7 @@ namespace mk8p::selscreen {
 
 
     /* Cursor frames: Picture panes P_BtnCursorBase_0n / P_BtnCursorGlw_0n (the four corners) carry the slot colour as four vertex colours at +0xE8 (P1 FFC800, P2 00FFFF). */
-    constexpr u8 Cursor58[4][3] = { { 0xFF, 0x20, 0x20 }, { 0x10, 0x90, 0xFF }, { 0xA8, 0x30, 0xFF }, { 0xFF, 0x78, 0x30 } };
+    constexpr u8 Cursor58[4][3] = { { 0xFF, 0x18, 0x18 }, { 0x10, 0x50, 0xFF }, { 0x78, 0x14, 0xFF }, { 0xFF, 0x38, 0x0C } };
 
     static void ColourCursorTree(u8* p, s32 k, s32 depth) {
         if (p == nullptr || depth > 8)
@@ -338,7 +399,7 @@ namespace mk8p::selscreen {
      * by ColourBanners58.
      */
     constexpr uintptr_t VtPicture = 0x12BF298, VtWindow = 0x12BF8E8;
-    constexpr s32 Hue58[4] = { 0, 206, 279, 14 };   /* degrees: #E43938, #129CF9, #AB39F9, #F07F56 */
+    constexpr s32 Hue58[4] = { 2, 231, 265, 6 };   /* degrees in linear light (what vertex colours are): on screen Switch 2's frames, (237,58,18), (68,112,223), (153,25,224), (235,92,39) */
 
     static void Rehue(u8* rgb, s32 hue) {
         s32 r = rgb[0], g = rgb[1], b = rgb[2];
@@ -412,14 +473,56 @@ namespace mk8p::selscreen {
     /*
      * The holder's request list (+0x38 capacity 64, +0x40 entries, +0x48 count) is full with players 1-4 (16 colour icons a character), and 4104A8
      * past the end overwrote entry 0 (emulator: 64 -> 112 of 64). It now points at a list of 128 here (the holder lives as long as the game; 40C360
-     * only clears it). Its texture heap (+0x10, 7.1 MB) holds ~64 of them (100-115 KB each, measured): what 4 different characters need. So players
-     * 5-8's characters are added one by one while the distinct icons stay within 64 (shared characters / colour groups cost nothing); the others
+     * only clears it). Its texture heap (+0x10, 7.1 MB) holds 57 of them; it is made larger when the game creates it (IconHeapSize). Players
+     * 5-8's characters are added one by one while the distinct icons fit (shared characters / colour groups cost nothing); the others
      * show the part in another loaded colour (FallbackIcons) instead of an empty box.
      */
     constexpr u32 IconListCap = 128;
-    constexpr u32 IconBudget = 64;
+    constexpr u32 IconBytes = 126000;   /* one icon at most (57 fit into 7.1 MB, 58 did not: player 8's boxes stayed empty) */
     alignas(8) u32 s_IconList[IconListCap] = {};
     u32 s_IconOk = 0xF;   /* players 5-8 whose colour icons were requested */
+    u32 s_IconOf[4][56];  /* the icons of players 5-8, to look at what was really loaded */
+    u32 s_IconNum[4] = {};
+    bool s_IconCheck = false;
+
+    void IconHeapSize(u32& size, u32& list) {
+        uintptr_t base = exl::util::modules::GetTargetStart();
+        u8** mgr = *reinterpret_cast<u8***>(base + game::HeapMgrRef);
+        u8* heap = mgr != nullptr && *mgr != nullptr ? reinterpret_cast<u8* (*)(u8*)>(base + game::HeapCurrent)(*mgr) : nullptr;
+        if (heap == nullptr)
+            return;
+        constexpr u32 Wanted = 0xD80000, Keep = 0x1000000;   /* 112 icons (8 characters); what has to stay free in one piece */
+        u64 most = reinterpret_cast<u64 (*)(u8*, s32)>((*reinterpret_cast<uintptr_t**>(heap))[0x80 / 8])(heap, 8);
+        u32 now = most >= static_cast<u64>(Wanted) + Keep ? Wanted : size;
+        LOG("dual8: parts icon memory %x (the game's %x; its heap has %lx free in one piece)", now, size, static_cast<unsigned long>(most));
+        if (now > size) {
+            size = now;
+            list = IconListCap;   /* also the number of loaded icons it can hold (+8: 24 bytes each) */
+        }
+    }
+
+    u32 s_IconShown = 1000, s_EmptyBoxes = 0;
+
+    u32 EmptyBoxes() { return s_EmptyBoxes; }
+
+    /* after loading: an icon that did not fit has no entry in the holder's table (+0x20): that player's parts show in a loaded colour */
+    static void CheckIcons() {
+        u8* h = s_IconHolder;
+        if (!s_IconCheck || h == nullptr || h[0x70] != 0 || At<u32>(h, 0x48) != 0)
+            return;
+        s_IconCheck = false;
+        for (s32 k = 0; k < 4; k++) {
+            u32 missing = 0;
+            for (u32 i = 0; i < s_IconNum[k]; i++)
+                missing += s_IconOf[k][i] < At<u32>(h, 0x18) && At<void**>(h, 0x20)[s_IconOf[k][i]] == nullptr;
+            if (missing != 0) {
+                s_IconOk &= ~(1u << k);
+                LOG("dual8: %u of %u parts icons of player %d did not load", missing, s_IconNum[k], k + 5);
+            }
+        }
+        LogIconHeap("loaded");
+        s_IconShown = 0;
+    }
 
     static u32 DropRepeats(u8* holder) {
         u32 n = At<u32>(holder, 0x48), m = 0;
@@ -452,6 +555,12 @@ namespace mk8p::selscreen {
         uintptr_t base = exl::util::modules::GetTargetStart();
         s32 added = 0;
         s_IconOk = 0;
+        std::memset(s_IconNum, 0, sizeof(s_IconNum));
+        s_IconCheck = true;
+        auto free = [](u8* heap) { return reinterpret_cast<u64 (*)(u8*)>((*reinterpret_cast<uintptr_t**>(heap))[0x78 / 8])(heap); };
+        u32 budget = 56;
+        if (u8* entries = At<u8*>(holder, 0x8), *heap = At<u8*>(holder, 0x10); entries != nullptr && heap != nullptr)
+            budget = static_cast<u32>(std::min(free(heap) / IconBytes, free(entries) / 24));
         for (s32 k = 0; k < 4 && k < extra; k++) {
             /* B's pick fields: live in the Player objects while B is switched in, else B's copy */
             u8 pick[PlPickSize];
@@ -467,14 +576,17 @@ namespace mk8p::selscreen {
             if (n0 + 56 > IconListCap)   /* 4104A8 asks for up to 41 bodies + 15 gliders */
                 break;
             reinterpret_cast<void (*)(u8*, u32*, u32)>(base + game::IconRequest)(holder, &chara, variant);
-            if (DropRepeats(holder) > IconBudget) {
+            u32 num = std::min<u32>(At<u32>(holder, 0x48) - n0, 56);
+            std::memcpy(s_IconOf[k], s_IconList + n0, num * sizeof(u32));
+            if (DropRepeats(holder) > budget) {
                 At<u32>(holder, 0x48) = n0;   /* doesn't fit: this player's parts show in a loaded colour (FallbackIcons) */
             } else {
                 added++;
                 s_IconOk |= 1u << k;
+                s_IconNum[k] = num;
             }
         }
-        LOG("dual8: parts icons: %u for players 1-4, %u with %d of players 5-%d (at most %u)", before, At<u32>(holder, 0x48), added, 4 + extra, IconBudget);
+        LOG("dual8: parts icons: %u for players 1-4, %u with %d of players 5-%d (at most %u)", before, At<u32>(holder, 0x48), added, 4 + extra, budget);
         LogIconHeap("commit");
     }
 
@@ -484,6 +596,21 @@ namespace mk8p::selscreen {
      * every refill, so it is put back each frame); a change redraws the reel's items (+0x14).
      */
     static void FallbackIcons() {
+        CheckIcons();
+        /* once the strips are filled: each player's kart and glider picture has to be a loaded one, else its box is empty */
+        if (s_IconShown < 90 && ++s_IconShown == 90 && s_Phase == 1 && s_PartsStarted && s_BPages[KParts] != nullptr)
+            for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++)
+                for (ptrdiff_t off : { 0x3D0, 0x3F0 }) {
+                    u8* r = k < static_cast<s32>(At<u32>(s_BPages[KParts], off)) ? At<u8**>(s_BPages[KParts], off + 8)[k] : nullptr;
+                    if (r == nullptr)
+                        continue;
+                    u32 c = At<u32>(r, 0x278), v = At<u32>(r, 0x27C);
+                    u32 idx = reinterpret_cast<u32 (*)(u8*, s32, s32, u32*, u32)>(Base() + game::IconIndex)(s_IconHolder, At<u32>(r, 0x274), 0, &c, v);
+                    if (idx < At<u32>(s_IconHolder, 0x18) && At<void**>(s_IconHolder, 0x20)[idx] == nullptr) {
+                        s_EmptyBoxes++;
+                        LOG("dual8: player %d's %s picture %x (character %u, colour %u) is not loaded", k + 5, off == 0x3D0 ? "kart" : "glider", idx, c, v);
+                    }
+                }
         if (s_Phase != 1 || !s_PartsStarted || s_BPages[KParts] == nullptr)
             return;
         u8* b = s_BPages[KParts];
@@ -515,11 +642,28 @@ namespace mk8p::selscreen {
         return cell >= 0 && cell < 3 ? cell : -1;
     }
 
+    u32 BColour(s32 k, u32 chara) {
+        if (k < 0 || k >= 4 || At<u32>(s_BPlayer[k], 0x10) != chara || !sel::HasColours(chara))
+            return 0;
+        return s_BPlayer[k][0x14];
+    }
+
+    /* Characters that share a cell of the grid; their list decides between them (4BBD18's kinds 5, 6, 7, 9). */
+    static bool SameCell(u32 a, u32 b) {
+        static constexpr u32 Pairs[][2] = { { 0x0D, 0x25 }, { 0x1F, 0x2B }, { 0x20, 0x24 }, { 0x29, 0x2A } };
+        for (auto& p : Pairs)
+            if ((a == p[0] || a == p[1]) && (b == p[0] || b == p[1]))
+                return true;
+        return false;
+    }
+
     bool BPick(s32 k, u32& chara, u32& body, u32& tire, u32& glider) {
         if (k < 0 || k >= 4)
             return false;
         /* s_BPicks mirrors settings +0x1FB4: the characters under the cursors (+0x00), characters (+0x10), bodies (+0x20), tires (+0x30) */
         chara = At<u32>(s_BPicks, 4 * k);
+        if (SameCell(chara, At<u32>(s_BPlayer[k], 0x10)))
+            chara = At<u32>(s_BPlayer[k], 0x10);
         body = At<u32>(s_BPicks, 0x20 + 4 * k);
         tire = At<u32>(s_BPicks, 0x30 + 4 * k);
         /* on the parts screen the Player object has all three as the player goes through them (what the menu reloads players 1-4's karts from) */
@@ -655,13 +799,24 @@ namespace mk8p::selscreen {
      * left, P4 bottom right; layout space 1280 x 720, centre origin, y up). The original page gives rows 1-2, the copy rows 3-4; the
      * copy's grid and button hint are hidden.
      */
-    constexpr f32 PanelScale = 0.5f;
+    constexpr f32 ViewScale = 0.95f;   /* the kart pictures, on top of the panel's scale */
     /* As measured in Switch 2 footage (9EMv4FRLoIA 0:08-0:24, 1280 x 720): the banners' centres at x 160 / 1120, y 146, 304, 462, 620, about
-     * 183 x 22. A banner sits 170 beside and 132 below its group's origin (panel units). */
-    constexpr f32 NameScale = 1.3f;   /* the banner, on top of PanelScale */
-    constexpr f32 RowY[4] = { 280.0f, 122.0f, -36.0f, -194.0f };
-    static_assert(RowY[0] - RowY[2] == RowStep2);
-    constexpr f32 ColX = 395.0f;
+     * 183 x 22. A banner sits 170 beside and 132 below its group's origin (panel units).
+     * 5 and 6 players: three rows instead of four (YFqs2kucoyE 0:22-0:56, 6 players): banners at y 194, 404, 612, about 207 x 25, and part strips
+     * of 256 x 178, cut less. */
+    constexpr f32 NameScale = 1.3f;   /* the banner, on top of the panel's scale */
+    struct Metrics {
+        f32 panel;          /* the panels' scale */
+        f32 colX, row0, step;   /* the groups' places: +-colX, row n at row0 - n * step */
+        f32 reel, reelCut, reelX, reelY;
+        f32 winX, winY;     /* the "Ready!" window */
+        f32 ready;
+    };
+    constexpr Metrics Rows4 = { 0.5f, 395.0f, 280.0f, 158.0f, 1.52f, 0.55f, 464.0f, -21.0f, 1.35f, 0.78f, 1.15f };
+    constexpr Metrics Rows3 = { 0.565f, 384.0f, 240.0f, 209.0f, 1.40f, 0.85f, 441.0f, 53.0f, 1.35f, 1.21f, 1.034f };
+    static const Metrics& Lay() { return config::g_RequestedPlayers <= 6 ? Rows3 : Rows4; }
+    static f32 RowY(s32 row) { return Lay().row0 - static_cast<f32>(row) * Lay().step; }
+    f32 RowStep2() { return 2.0f * Lay().step; }
 
     /*
      * The part reels, as in the same footage: a 252 x 93 window beside the podium (x 351-603 / 677-929, 11 above the banner) with one part a
@@ -669,7 +824,6 @@ namespace mk8p::selscreen {
      * the width and its height cut: the frame, the glass and the lines get lower, and each picture (a reel's pictures all cover its whole
      * 200 x 460 window, the parts scroll in their texture coordinates) shows only the middle of its texture.
      */
-    constexpr f32 ReelScale = 1.52f, ReelCut = 0.55f, ReelX = 464.0f, ReelY = -21.0f;
 
     struct Strip {
         u8* slot = nullptr;      /* L_KartSlot_0k */
@@ -682,14 +836,18 @@ namespace mk8p::selscreen {
     };
     static Strip s_Strips[2][4];
     static u8* s_StripPage[2] = {};   /* WideReels: the pages (root panes) whose strips are cut */
+    static f32 s_StripCut[2] = { 1.0f, 1.0f };   /* and by how much */
 
-    static void WideReels(u8* page, bool copy) {
+    /* the strips' height as a part of the game's, from whatever it is now */
+    static void CutStrips(u8* root, bool copy, f32 target) {
         Strip* strips = s_Strips[copy ? 1 : 0];
-        u8* root = RootPane(page);
-        if (root == nullptr)
-            return;
-        if (s_StripPage[copy ? 1 : 0] != root) {
+        f32& cut = s_StripCut[copy ? 1 : 0];
+        if (s_StripPage[copy ? 1 : 0] != root)
+            cut = 1.0f;   /* a new page: as the game made it */
+        if (s_StripPage[copy ? 1 : 0] != root || cut != target) {
             s_StripPage[copy ? 1 : 0] = root;
+            const f32 was = cut, ratio = target / cut;
+            cut = target;
             for (s32 k = 0; k < 4; k++) {
                 Strip& s = strips[k];
                 s = Strip{};
@@ -705,20 +863,20 @@ namespace mk8p::selscreen {
                 s.grid = find(s.slot, "P_Grid_00");
                 s.frame = find(s.slot, "W_KSFrameBase_01");
                 if (s.cover != nullptr)
-                    At<f32>(s.cover, 0x4C) *= ReelCut;
+                    At<f32>(s.cover, 0x4C) *= ratio;
                 if (s.grid != nullptr)
-                    At<f32>(s.grid, 0x4C) *= ReelCut;
+                    At<f32>(s.grid, 0x4C) *= ratio;
                 if (s.frame != nullptr)
-                    At<f32>(s.frame, game::PaneSize + 4) *= ReelCut;
-                auto crop = [](u8* pic) {   /* the middle of the texture only */
+                    At<f32>(s.frame, game::PaneSize + 4) *= ratio;
+                auto crop = [&](u8* pic) {   /* the middle of the texture only */
                     if (pic == nullptr || *reinterpret_cast<uintptr_t*>(pic) - Base() != VtPicture || pic[0xF9] == 0)
                         return;
                     f32* uv = At<f32*>(pic, 0x100);   /* the four corners' texture coordinates: 0 0, 1 0, 0 1, 1 1 */
-                    if (uv == nullptr || uv[1] != 0.0f || uv[5] != 1.0f)
+                    if (uv == nullptr || uv[1] != 0.5f - 0.5f * was || uv[5] != 0.5f + 0.5f * was)
                         return;
-                    At<f32>(pic, game::PaneSize + 4) *= ReelCut;
-                    uv[1] = uv[3] = 0.5f - 0.5f * ReelCut;
-                    uv[5] = uv[7] = 0.5f + 0.5f * ReelCut;
+                    At<f32>(pic, game::PaneSize + 4) *= ratio;
+                    uv[1] = uv[3] = 0.5f - 0.5f * cut;
+                    uv[5] = uv[7] = 0.5f + 0.5f * cut;
                 };
                 for (const char* reel : { "L_Body_00", "L_Tire_00", "L_Glider_00" })
                     for (s32 i = 0; i < 4; i++) {
@@ -729,24 +887,33 @@ namespace mk8p::selscreen {
                     }
             }
         }
+    }
+
+    static void WideReels(u8* page, bool copy) {
+        Strip* strips = s_Strips[copy ? 1 : 0];
+        u8* root = RootPane(page);
+        if (root == nullptr)
+            return;
+        const Metrics& m = Lay();
+        CutStrips(root, copy, m.reelCut);
         for (s32 k = 0; k < 4; k++) {
             Strip& s = strips[k];
-            f32 x = (k % 2 == 0) ? ReelX : -ReelX;
+            f32 x = (k % 2 == 0) ? m.reelX : -m.reelX;
             if (s.base != nullptr) {
-                At<f32>(s.base, 0x48) = ReelScale;
-                At<f32>(s.base, 0x4C) = ReelScale;
+                At<f32>(s.base, 0x48) = m.reel;
+                At<f32>(s.base, 0x4C) = m.reel;
             }
             if (s.slot != nullptr) {
                 At<f32>(s.slot, game::PaneTranslate) = x;
-                At<f32>(s.slot, game::PaneTranslate + 4) = ReelY;
+                At<f32>(s.slot, game::PaneTranslate + 4) = m.reelY;
             }
             if (s.ready != nullptr && s.window != nullptr) {
                 At<f32>(s.ready, game::PaneTranslate) = x;
-                At<f32>(s.ready, game::PaneTranslate + 4) = ReelY + 4.0f;
-                At<f32>(s.ready, 0x48) = 1.15f;
-                At<f32>(s.ready, 0x4C) = 1.15f;
-                At<f32>(s.window, 0x48) = 1.35f;
-                At<f32>(s.window, 0x4C) = 0.78f;
+                At<f32>(s.ready, game::PaneTranslate + 4) = m.reelY + 4.0f;
+                At<f32>(s.ready, 0x48) = m.ready;
+                At<f32>(s.ready, 0x4C) = m.ready;
+                At<f32>(s.window, 0x48) = m.winX;
+                At<f32>(s.window, 0x4C) = m.winY;
             }
         }
     }
@@ -755,8 +922,18 @@ namespace mk8p::selscreen {
         static const char* const Groups[4] = { "N_Player_00", "N_Player_01", "N_Player_02", "N_Player_03" };
         for (s32 k = 0; k < 4; k++) {
             s32 row = (k / 2) + firstRow;
-            f32 x = (k % 2 == 0) ? -ColX : ColX;
-            SetSrt(Find(page, Groups[k]), x, RowY[row], PanelScale);
+            f32 x = (k % 2 == 0) ? -Lay().colX : Lay().colX;
+            u8* group = Find(page, Groups[k]);
+            SetSrt(group, x, RowY(row), Lay().panel);
+            if (copy && group != nullptr) {   /* 5 and 6 players: no fourth row */
+                static bool hidden[4] = {};
+                bool gone = config::g_RequestedPlayers <= 6 && k >= 2;
+                if (gone)
+                    group[game::PaneFlags] &= ~1;
+                else if (hidden[k])
+                    group[game::PaneFlags] |= 1;
+                hidden[k] = gone;
+            }
             char ln[16];
             std::snprintf(ln, sizeof(ln), "L_Name_%02d", k);
             if (u8* name = Find(page, ln)) {
@@ -765,11 +942,23 @@ namespace mk8p::selscreen {
             }
         }
         WideReels(page, copy);
+        /* another number of rows on pages that are kept from the last time: everything moves (seen: 5 players after 8, player 5's strip over player 3's) */
+        static f32 s_For[2] = {};
+        static u32 s_Fresh[2] = {};
+        if (s_For[copy] != Lay().panel) {
+            s_For[copy] = Lay().panel;
+            s_Fresh[copy] = 30;
+        }
+        if (u8* root = RootPane(page); s_Fresh[copy] > 0 && root != nullptr) {
+            s_Fresh[copy]--;
+            root[game::PaneFlags] |= 0x10;
+        }
         if (copy && config::Get().dual8) {
             s32 n = 0;
             HideIcons(Find(page, "N_Chara_00"), 0, n);
-            if (u8* pane = Find(page, "N_ConSuppo_00"))
-                pane[game::PaneFlags] &= ~1;
+            for (const char* name : { "N_ConSuppo_00", "W_GlassBoard_00" })   /* the glass behind the grid: this one would lie over the first page's icons */
+                if (u8* pane = Find(page, name))
+                    pane[game::PaneFlags] &= ~1;
         } else if (copy) {
             for (const char* name : { "N_Chara_00", "N_ConSuppo_00" })
                 if (u8* pane = Find(page, name))
@@ -789,9 +978,64 @@ namespace mk8p::selscreen {
         LOG("sel8: page 22 opened by scene %p, layer %d", scene, layer);
         s_Copy = nullptr;
         s_CopyId = 0;
+        s_Kept = {};
+    }
+
+    /*
+     * The first texture (material +0x50 / +0x58) of each picture on players 5-8's panels as the layout made it. The part strips show icons from a heap
+     * that is emptied for each race and each parts screen; the kept page would draw freed ones until its setup runs.
+     */
+    struct PictureTexture {
+        u8* material;
+        u64 texture[2];
+    };
+    constexpr s32 MaxPictures = 8192;
+    PictureTexture s_NewTextures[MaxPictures];
+    s32 s_NNewTextures = 0;
+
+    static void SaveTextures(u8* p, s32 depth) {
+        if (p == nullptr || depth > 16)
+            return;
+        u8* material = At<uintptr_t>(p, 0) == Base() + game::PicturePaneVtable ? At<u8*>(p, 0xE0) : nullptr;
+        if (material != nullptr && (At<u32>(material, 0x14) & 3) != 0 && At<u8*>(material, 0x18) == material + 0x50 && s_NNewTextures < MaxPictures)
+            s_NewTextures[s_NNewTextures++] = { material, { At<u64>(material, 0x50), At<u64>(material, 0x58) } };
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        for (s32 guard = 0; node != nullptr && node != head && guard < 200; guard++) {
+            SaveTextures(node - 0x08, depth + 1);
+            node = At<u8*>(node, 0);
+        }
+    }
+
+    /* Which panes of players 5-8's kart windows are visible on the first character screen: afterwards the "Ready!" plates stay up. */
+    struct PaneShown {
+        u8* pane;
+        u8 visible, alpha;
+        f32 place[10];   /* translate, rotate, scale, size (+0x30 .. +0x57) */
+    };
+    constexpr s32 MaxWindowPanes = 1024;
+    PaneShown s_NewShown[MaxWindowPanes];
+    s32 s_NNewShown = 0;
+    f32 s_NewCut = 1.0f;   /* the strips' cut (CutStrips) that the saved sizes have */
+
+    static void SaveShown(u8* p, s32 depth) {
+        if (p == nullptr || depth > 16)
+            return;
+        if (s_NNewShown < MaxWindowPanes) {
+            PaneShown& e = s_NewShown[s_NNewShown++];
+            e = { p, static_cast<u8>(p[game::PaneFlags] & 1), p[game::PaneAlpha], {} };
+            std::memcpy(e.place, p + game::PaneTranslate, sizeof(e.place));
+        }
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        for (s32 guard = 0; node != nullptr && node != head && guard < 200; guard++) {
+            SaveShown(node - 0x08, depth + 1);
+            node = At<u8*>(node, 0);
+        }
     }
 
     static void CreateB(u8* mgr, u32 panelsSpare);
+    static bool ReopenKept(u8* mgr);
 
     static void OpenCopy() {
         u8* mgr = Manager();
@@ -801,6 +1045,8 @@ namespace mk8p::selscreen {
             return;
         }
         s_Orig = PageById(mgr, PanelsPage);
+        if (ReopenKept(mgr))
+            return;
         s_StripPage[0] = s_StripPage[1] = nullptr;   /* new pages, maybe at the old ones' addresses */
         u32 sid = 0;
         for (u32 i = SpareFirst; i <= SpareLast; i++)
@@ -889,11 +1135,85 @@ namespace mk8p::selscreen {
         if (!ok)
             return;
         std::memset(s_BPicks, 0xFF, sizeof(s_BPicks));
+        /* players 5-8 start as guests do: player 5 like player 2, not with the parts player 1 last used */
         for (s32 k = 0; k < 4; k++)
-            if (u8* pl = PlayerObj(k))
+            if (u8* pl = PlayerObj(k == 0 ? 1 : k))
                 std::memcpy(s_BPlayer[k], pl + PlPick, PlPickSize);
         s_BReady = true;
+        CopyNewState(true);
+        s_NNewShown = 0;
+        s_NNewTextures = 0;
+        SaveTextures(RootPane(s_BPages[0]), 0);
+        LOG("dual8: %d pictures on the panels copy%s", s_NNewTextures, s_NNewTextures == MaxPictures ? " (more than fit)" : "");
         LOG("dual8: instance B ready: flow %p (panels field %p, A's %p)", s_BPages[5], At<u8*>(s_BPages[5], 0x728), At<u8*>(saved[5], 0x728));
+    }
+
+    /* the pages of the last character screen again (see KeptPages) */
+    static bool ReopenKept(u8* mgr) {
+        KeptPages kept = s_Kept;
+        s_Kept = {};
+        if (kept.scene == nullptr || kept.scene != s_Scene || kept.orig != s_Orig || !config::Get().dual8)
+            return false;
+        for (s32 k = 0; k < BCount; k++)
+            if (kept.page[k] == nullptr || At<uintptr_t>(kept.page[k], 0) != kept.vtable[k]) {
+                LOG("dual8: kept page %u is not there any more", BIds[k]);
+                return false;
+            }
+        u32 ids[BCount] = {};
+        s32 n = 0;
+        for (u32 i = SpareFirst; i <= SpareLast && n < BCount; i++)
+            if (i < At<u32>(mgr, 0x28) && PageById(mgr, i) == nullptr && DrawTable(mgr, i) != nullptr)
+                ids[n++] = i;
+        if (n < BCount) {
+            LOG("dual8: only %d free page ids for the kept pages", n);
+            return false;
+        }
+        u8** pages = At<u8**>(mgr, 0x30);
+        for (s32 k = 0; k < BCount; k++) {
+            s_BPages[k] = kept.page[k];
+            s_BSpare[k] = ids[k];
+            pages[ids[k]] = kept.page[k];
+            At<u32>(kept.page[k], game::PageId) = ids[k];
+            *DrawTable(mgr, ids[k]) = 0xFF;
+            if (At<s32>(s_Scene, 0x20) > static_cast<s32>(ids[k])) At<s32>(s_Scene, 0x20) = static_cast<s32>(ids[k]);
+            if (At<s32>(s_Scene, 0x24) < static_cast<s32>(ids[k])) At<s32>(s_Scene, 0x24) = static_cast<s32>(ids[k]);
+        }
+        s_Copy = s_BPages[0];
+        s_CopyId = s_BSpare[0];
+        s_Active = false;
+        /* players 5-8 had all decided when the race began */
+        u8* bf = s_BPages[KChara];
+        for (s32 k = 0; k < 4; k++)
+            if (At<s32>(bf, 0x904 + 8 * k) == 7)
+                Fn<void (*)(u8*, u32)>(game::CellUndecide)(bf, k);
+        CopyNewState(false);
+        for (s32 i = 0; i < s_NNewTextures; i++) {
+            At<u64>(s_NewTextures[i].material, 0x50) = s_NewTextures[i].texture[0];
+            At<u64>(s_NewTextures[i].material, 0x58) = s_NewTextures[i].texture[1];
+        }
+        /* The saved sizes are those of the first game's number of rows. Back to that cut first, or the pictures' texture coordinates and s_StripCut
+         * stay at the last game's (seen: 7 players after 6, strips 5-7 thinner than 1-4). */
+        if (u8* root = RootPane(s_BPages[0]); s_NNewShown > 0 && root != nullptr && s_StripPage[1] == root)
+            CutStrips(root, true, s_NewCut);
+        for (s32 i = 0; i < s_NNewShown; i++) {
+            const PaneShown& e = s_NewShown[i];
+            u8* p = e.pane;
+            const f32* now = At<f32[10]>(p, game::PaneTranslate);
+            if (config::Get().selprobe && ((p[game::PaneFlags] & 1) != e.visible || p[game::PaneAlpha] != e.alpha || std::memcmp(now, e.place, sizeof(e.place)) != 0))
+                LOG("dual8: pane %.24s: shown %d alpha %d t %d %d s%% %d %d size %d %d -> %d %d t %d %d s%% %d %d size %d %d", PaneName(p), p[game::PaneFlags] & 1,
+                    p[game::PaneAlpha], (s32)now[0], (s32)now[1], (s32)(now[6] * 100), (s32)(now[7] * 100), (s32)now[8], (s32)now[9], e.visible, e.alpha,
+                    (s32)e.place[0], (s32)e.place[1], (s32)(e.place[6] * 100), (s32)(e.place[7] * 100), (s32)e.place[8], (s32)e.place[9]);
+            p[game::PaneFlags] = static_cast<u8>((p[game::PaneFlags] & ~1) | e.visible | game::PaneMtxDirty);
+            p[game::PaneAlpha] = e.alpha;
+            std::memcpy(p + game::PaneTranslate, e.place, sizeof(e.place));
+        }
+        s_BStarted = false;
+        s_Phase = 0;
+        s_PartsStarted = false;
+        std::memset(s_BPicks, 0xFF, sizeof(s_BPicks));
+        s_BReady = true;
+        LOG("dual8: the kept pages are back at ids %u-%u (panels %p, flow %p)", ids[0], ids[BCount - 1], s_Copy, bf);
+        return true;
     }
 
     bool InB() { return s_InB; }
@@ -909,12 +1229,166 @@ namespace mk8p::selscreen {
 
     /* The menu scene closes its pages (8B3B3C): instance B's copies (and sel8's panels copy) sit at spare ids it doesn't own, so they are closed here first,
      * or they keep ids the race needs (hud58's extra RaceView pages, the race's own pages at 101..). */
-    /* A race is loading: the menu's pages are gone (or going) with its scene; instance B's table entries are dropped so their ids are free
-     * (hud58's extra RaceView pages need them) and nothing refers to freed pages. */
+    /*
+     * The copies leave the scene's active list when the select screen does. Left there, the parts cursor page stayed in state 1 after players went back
+     * from the 5-8 player character screen, above the page with the input: the game opens a dialog only when every page up there is in state 4 or 5
+     * (8BD480), so the "Quit?" question of the next race's pause menu never came.
+     */
+    /*
+     * The colour lists (CharaList0..3, pages 40-43): A on a character with colours moves the flow to its state +0x660 + 0x28 * slot, which puts that
+     * slot's list page on the scene's active list. Players 5-8's copies do the same in B's context. The scene may only draw them: they are ticked in
+     * UpdateB, and while the scene updates its pages they own no input (they would take players 1-4's pads).
+     */
+    static bool s_ListOpen[4] = {};
+    static bool s_NotOwned = false;
+
+    static bool OnActiveList(u8* page) {
+        u8* mgr = Manager();
+        if (mgr == nullptr || page == nullptr)
+            return false;
+        u8** list = At<u8**>(mgr, 0xB58);
+        for (s32 i = 0; list != nullptr && i < At<s32>(mgr, 0xB50); i++)
+            if (list[i] == page)
+                return true;
+        return false;
+    }
+
+    bool IsBList(u8* page) {
+        for (s32 k = 0; k < 4; k++)
+            if (s_BReady && page != nullptr && s_BPages[1 + k] == page)
+                return true;
+        return false;
+    }
+
+    /*
+     * The boxes over the player's own kart, above the banner, as on Switch 2 (E3PGUMdxj9o 0:47-0:60: about 118 x 110 of 1280 x 720 with eight players;
+     * YFqs2kucoyE 0:30-0:37: 158 x 150, its middle 97 above the banner's, with six). The game puts them where a four-player panel's kart is.
+     */
+    static void PlaceLists() {
+        if (config::g_RequestedPlayers <= 4)
+            return;
+        const Metrics& m = Lay();
+        const bool three = config::g_RequestedPlayers <= 6;
+        for (s32 k = 0; k < 8; k++) {
+            u8* page = k < 4 ? PageById(Manager(), 40 + k) : (s_ListOpen[k - 4] ? s_BPages[1 + k - 4] : nullptr);
+            if (page == nullptr || At<u8>(page, 0x158) == 0)
+                continue;
+            u8* root = RootPane(page);
+            if (root == nullptr)
+                continue;
+            /* the game sets the root pane's x and the next pane's scale again every frame: the other one of each is ours */
+            s32 nth = 0;
+            u8* all = FindDeep(root, "N_All_00", nth);
+            if (all == nullptr)
+                continue;
+            const f32 scale = three ? 0.61f : 0.46f, x = (k % 2 == 0) ? -480.0f : 480.0f;
+            At<f32>(root, game::PaneTranslate + 4) = RowY(k / 2) - 132.0f * m.panel + (three ? 97.0f : 71.0f);
+            At<f32>(root, 0x48) = scale;
+            At<f32>(root, 0x4C) = scale;
+            At<f32>(all, game::PaneTranslate) = (x - At<f32>(root, game::PaneTranslate)) / scale;
+            root[game::PaneFlags] |= 0x10;
+            /*
+             * The player's cursor: the game copies the cell's matrix to it (8ADFB0) before the moved panes' matrices are worked out, so the frame
+             * stood beside the box. Its place comes from the panes themselves here.
+             */
+            u8* grid = At<u8*>(page, 0x1B0);
+            u8* cursors = k < 4 ? s_ASaved[KCursor] : s_BPages[KCursor];
+            u8* cursor = cursors != nullptr ? At<u8*>(cursors, 0x1D0 + 8 * (k % 4)) : nullptr;
+            u8* lay = cursor != nullptr ? At<u8*>(cursor + 0x30, 0x10) : nullptr;
+            u8* frame = lay != nullptr ? At<u8*>(lay, 0x18) : nullptr;
+            if (grid == nullptr || frame == nullptr || At<u32>(grid, 0x28 + 0x20 * (k % 4)) < 4)
+                continue;
+            u32 cell = At<u32>(grid, 0x30 + 0x20 * (k % 4));
+            u8* part = cell < At<u32>(grid, 0x10) ? At<u8**>(grid, 0x18)[cell] : nullptr;
+            if (part == nullptr)
+                continue;
+            /* the one cell is a window of its own (4555DC): columns +0xB8, rows +0xBC, items +0xC0 (0x18 each, the first field the item), chosen +0x168 */
+            u8* win = part - 0x30;
+            u32 cols = At<u32>(win, 0xB8), rows = At<u32>(win, 0xBC), cx = At<u32>(win, 0x168), cy = At<u32>(win, 0x16C);
+            if (cx >= cols || cy >= rows || cols > 64 || rows > 16 || At<u8*>(win, 0xC0) == nullptr)
+                continue;
+            u8* item = At<u8*>(At<u8*>(win, 0xC0) + (cx + cols * cy) * 0x18, 0);
+            if (item == nullptr)
+                continue;
+            u8* pane = At<u8*>(item + 0x30, 0x70);
+            if (pane == nullptr && At<u8*>(item + 0x30, 0x10) != nullptr)
+                pane = At<u8*>(At<u8*>(item + 0x30, 0x10), 0x18);   /* (8AE154's order) */
+            if (pane == nullptr)
+                continue;
+            f32 px, py, ps;
+            PaneWorld(pane, px, py, ps);
+            At<f32>(frame, 0x7C) = px;
+            At<f32>(frame, 0x8C) = py;
+        }
+    }
+
+    void AfterPlaceCursors(u8* grid) {
+        if (!On() || !s_BReady || !s_Shown || grid == nullptr)
+            return;
+        for (s32 k = 0; k < 4; k++)
+            if (u8* page = PageById(Manager(), 40 + k); page != nullptr && At<u8*>(page, 0x1B0) == grid) {
+                PlaceLists();
+                return;
+            }
+    }
+
+    static u32 s_ListInput[4][2] = {};
+    void BeforeSceneUpdate() {
+        for (s32 k = 0; k < 4 && s_BReady; k++)
+            if (u8* p = s_ListOpen[k] ? s_BPages[1 + k] : nullptr) {
+                s_ListInput[k][0] = At<u32>(p, 0x18C);
+                s_ListInput[k][1] = At<u32>(p, 0x190);
+                At<u32>(p, 0x18C) &= ~3u;
+                At<u32>(p, 0x190) = 0;
+            }
+    }
+    static void AfterSceneUpdate() {
+        for (s32 k = 0; k < 4 && s_BReady; k++)
+            if (u8* p = s_ListOpen[k] ? s_BPages[1 + k] : nullptr) {
+                At<u32>(p, 0x18C) = s_ListInput[k][0];
+                At<u32>(p, 0x190) = s_ListInput[k][1];
+            }
+    }
+
+    static void LeaveActiveList() {
+        u8* mgr = Manager();
+        if (mgr == nullptr || !s_Active)
+            return;
+        s_Active = false;
+        s32 n = 0;
+        auto leave = [&](u32 id, u8* page) {
+            if (id == 0 || page == nullptr || PageById(mgr, id) != page || At<u8>(page, 0x158) == 0)
+                return;
+            s32 key = static_cast<s32>(id);
+            Fn<void (*)(u8*, s32*)>(game::UiDeactivate)(mgr, &key);
+            n++;
+        };
+        leave(s_CopyId, s_Copy);
+        if (s_BReady)
+            for (s32 k : { KCursor, KPCursor })
+                leave(s_BSpare[k], s_BPages[k]);
+        for (s32 k = 0; k < 4; k++) {
+            if (s_BReady && s_ListOpen[k])
+                leave(s_BSpare[1 + k], s_BPages[1 + k]);
+            s_ListOpen[k] = false;
+        }
+        LOG("dual8: select screen gone: %d copies off the active list", n);
+    }
+
+    /* A race is loading: instance B's table entries are dropped so their ids are free (hud58's extra RaceView pages need them); the pages are kept. */
     void ForgetPages() {
         u8* mgr = Manager();
         if (mgr == nullptr)
             return;
+        if (s_BReady && s_Copy != nullptr) {
+            s_Kept.scene = s_Scene;
+            s_Kept.orig = s_Orig;
+            for (s32 k = 0; k < BCount; k++) {
+                s_Kept.page[k] = s_BPages[k];
+                s_Kept.vtable[k] = s_BPages[k] != nullptr ? At<uintptr_t>(s_BPages[k], 0) : 0;
+            }
+        }
+        LeaveActiveList();   /* by id: before the ids go */
         u8** pages = At<u8**>(mgr, 0x30);
         s32 n = 0;
         for (s32 k = 1; k < BCount; k++)
@@ -940,6 +1414,7 @@ namespace mk8p::selscreen {
     void OnSceneClose(u8* scene) {
         if (scene == nullptr || scene != s_Scene)
             return;
+        s_Kept = {};   /* they go with the scene's heap */
         u8* mgr = Manager();
         if (mgr == nullptr)
             return;
@@ -1030,6 +1505,17 @@ namespace mk8p::selscreen {
                 Fn<u64 (*)(u8*, u8*)>(game::PageTransition)(s_ASaved[k], s_ASaved[k] + (target - self));
                 return true;
             }
+        if (s_InB && IsBList(self))
+            return false;   /* a colour list closes itself */
+        if (s_InB && self == s_BPages[KChara])
+            for (s32 k = 0; k < 4; k++)
+                if (target - self == 0x660 + 0x28 * k && s_BPages[1 + k] != nullptr && At<s32>(s_BPages[1 + k], 0x2A0) != 1) {   /* 1 = the user's Miis: kept to one */
+                    LOG("dual8: player %d's colour list opens (kind %d)", 5 + k, At<s32>(s_BPages[1 + k], 0x2A0));
+                    s_ListOpen[k] = true;
+                    return false;
+                }
+        if (s_InB && self == s_BPages[KChara] && target - self == 0x248)
+            s_NotOwned = true;   /* a character of a DLC this console doesn't have: the game would open the shop */
         for (s32 k = 0; k < BCount; k++)
             if (self == s_BPages[k]) {   /* B's pages never move the menu (back, decide-all, dialogs): A's flow does */
                 static u32 n = 0;
@@ -1053,14 +1539,22 @@ namespace mk8p::selscreen {
         }
         if (aChara) {
             LOG("dual8: all players decided: on to the kart parts");
+            /* a Mii: the cell's own path stores it for players 1-4 only; players 5-8's Player fields still had the character hovered before */
+            for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++) {
+                u32 chara = At<u32>(s_BPicks, 4 * k);
+                if ((chara == 0x1D || chara == 0x34) && At<u32>(s_BPlayer[k], 0x10) != chara) {
+                    LOG("dual8: player %d races as the user's Mii", 5 + k);
+                    At<u32>(s_BPlayer[k], 0x10) = chara;
+                }
+            }
             s_Phase = 1;
             s_PartsStarted = false;
         } else {
             LOG("dual8: all players' karts decided: on to the rules / course");
             s_Phase = 2;
-            /* players 5-8's picks: B's copy of the local Player objects' pick fields (+0x20C: flag, body +4, tire +8, glider +0xC, character +0x10) */
+            /* players 5-8's picks: B's copy of the local Player objects' pick fields (+0x20C: flag, body +4, tire +8, glider +0xC, character +0x10, colour +0x14) */
             for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++)
-                sel::SetExtraPick(k, At<u32>(s_BPlayer[k], 4), At<u32>(s_BPlayer[k], 8), At<u32>(s_BPlayer[k], 0xC), At<u32>(s_BPlayer[k], 0x10));
+                sel::SetExtraPick(k, At<u32>(s_BPlayer[k], 4), At<u32>(s_BPlayer[k], 8), At<u32>(s_BPlayer[k], 0xC), At<u32>(s_BPlayer[k], 0x10), s_BPlayer[k][0x14]);
         }
         return false;
     }
@@ -1085,6 +1579,11 @@ namespace mk8p::selscreen {
         if (u8* st = sel::Settings()) {
             std::memcpy(s_APicks, st + PicksOff, sizeof(s_APicks));
             std::memcpy(st + PicksOff, s_BPicks, sizeof(s_BPicks));
+            std::memcpy(s_AColours, st + ColoursOff, sizeof(s_AColours));
+            if (!s_HaveColours)
+                std::memcpy(s_BColours, s_AColours, sizeof(s_BColours));
+            s_HaveColours = true;
+            std::memcpy(st + ColoursOff, s_BColours, sizeof(s_BColours));
         }
         sel::SetBContext(true);
         for (s32 k = 0; k < 4; k++)
@@ -1131,6 +1630,17 @@ namespace mk8p::selscreen {
         if (!s_BStarted && s_ASaved[KChara] != nullptr && At<s32>(s_ASaved[KChara], 0x120) >= 4 && At<s32>(s_BPages[KChara], 0x120) == 1) {
             s_BStarted = true;
             u8* b = s_BPages[KChara];
+            if (s_NNewShown == 0) {
+                s_NewCut = s_StripPage[1] == RootPane(s_BPages[0]) ? s_StripCut[1] : 1.0f;
+                for (const char* part : { "L_KartSlot", "L_KartPartsOKWin" })
+                    for (s32 k = 0; k < 4; k++) {
+                        char name[24];
+                        std::snprintf(name, sizeof(name), "%s_%02d", part, k);
+                        s32 nth = 0;
+                        SaveShown(FindDeep(RootPane(s_BPages[0]), name, nth), 0);
+                    }
+                LOG("dual8: %d panes in players 5-8's kart windows%s", s_NNewShown, s_NNewShown == MaxWindowPanes ? " (more than fit)" : "");
+            }
             Fn<void (*)(u8*)>(game::SelSetup)(b);   /* the screen setup A ran when it was shown: grid navigator, cursor placement, picks */
             LOG("dual8: B's setup ran (state %d)", At<s32>(b, 0x120));
             At<s32>(b, 0x120) = 4;
@@ -1339,6 +1849,23 @@ namespace mk8p::selscreen {
      * so B's slots 1-3 get the same call the game makes for slot 0: Cell::decide(cell - 0x30, event{ trigger = cell + 0xA8, slot, input A }).
      * Runs in B's context after B's flow ticked.
      */
+    /* A player 5-8 pressed A on a character whose DLC isn't there: the pick is taken back (players 1-4 get the shop from the game). */
+    static void RefuseB(u8* flow) {
+        if (!s_NotOwned)
+            return;
+        s_NotOwned = false;
+        s32 k = At<s32>(flow, 0x9CC);
+        At<u16>(flow, 0x9C9) = 0;
+        if (k < 0 || k > 3)
+            return;
+        LOG("dual8: player %d picked a character of a DLC that isn't there: taken back", 5 + k);
+        Fn<void (*)(u8*, u32)>(game::CellUndecide)(flow, k);
+        At<s32>(flow, 0x904 + 8 * k) = 3;
+        At<u32>(flow, 0x1A8) |= 1u << k;
+        if (u8* grid = At<u8*>(flow, 0x1B0))
+            At<u32>(grid, 0x28 + 0x20 * k) = 4;
+    }
+
     static void DecideB(u8* flow) {
         u8* grid = At<u8*>(flow, 0x1B0);
         if (grid == nullptr)
@@ -1448,10 +1975,19 @@ namespace mk8p::selscreen {
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
      * after the first frames: do it here, once per scene update, in B's context. */
     void UpdateB(u8* scene) {
+        if (!s_Shown)
+            LeaveActiveList();
         if (!s_BReady || !s_Shown)
             return;
+        AfterSceneUpdate();
         ReadBInput();
         EnterB();
+        for (s32 k = 0; k < 4; k++)
+            if (s_ListOpen[k] && !OnActiveList(s_BPages[1 + k])) {
+                s_ListOpen[k] = false;
+                LOG("dual8: player %d's colour list closed: character %u, colour %u, slot state %d", 5 + k, At<u32>(s_BPlayer[k], 0x10), s_BPlayer[k][0x14],
+                    At<s32>(s_BPages[KChara], 0x904 + 8 * k));
+            }
         /* the scene's per-slot focus page (scene+0xC68 + 8 * slot): the grid's cursor update (8B0238) only runs for its owner when it has the focus, so B's flow has it while B ticks */
         u8* focus[4] = {};
         if (scene != nullptr)
@@ -1498,13 +2034,22 @@ namespace mk8p::selscreen {
                     At<u8*>(scene, 0xC68 + 8 * s) = page;
             if (k == KChara && scene != nullptr)   /* the CharaList copies took slots 1-3's focus: the flow (grid input) needs it */
                 for (s32 s = 0; s < 4; s++)
-                    At<u8*>(scene, 0xC68 + 8 * s) = page;
+                    At<u8*>(scene, 0xC68 + 8 * s) = s_ListOpen[s] ? s_BPages[1 + s] : page;
+            if (k >= 1 && k <= 4) {
+                if (!s_ListOpen[k - 1])
+                    continue;
+                if (scene != nullptr)
+                    At<u8*>(scene, 0xC68 + 8 * (k - 1)) = page;
+            }
             if (page != nullptr && At<u8>(page, 0x158) != 0)
                 Fn<void (*)(u8*)>(game::PageTick)(page);
             if (k == KParts && page != nullptr)   /* the parts flow owns the reels: their per-frame update runs in the page calc, which the scene only gives active pages */
                 Fn<void (*)(u8*, u32)>(game::PageCalc)(page, 0);
             if (k == KChara && page != nullptr)
+            {
                 DecideB(page);
+                RefuseB(page);
+            }
             if (k == KParts && page != nullptr && config::Get().selprobe) {
                 static u32 cn = 0;
                 cn++;
@@ -1590,8 +2135,11 @@ namespace mk8p::selscreen {
         if (u8* grid = s_Phase == 0 ? At<u8*>(s_BPages[KChara], 0x1B0) : nullptr) {
             if (scene != nullptr)   /* the CharaList copies take slots 1-3's focus while they tick: give it back to B's flow for the placement */
                 for (s32 k = 0; k < 4; k++)
-                    At<u8*>(scene, 0xC68 + 8 * k) = s_BPages[KChara];
+                    At<u8*>(scene, 0xC68 + 8 * k) = s_ListOpen[k] ? s_BPages[1 + k] : s_BPages[KChara];
             Fn<void (*)(u8*)>(game::GridPlaceCursors)(grid);
+            for (s32 k = 0; k < 4; k++)
+                if (u8* lg = s_ListOpen[k] ? At<u8*>(s_BPages[1 + k], 0x1B0) : nullptr)
+                    Fn<void (*)(u8*)>(game::GridPlaceCursors)(lg);
             static u32 n = 0;
             if (config::Get().selprobe && ++n % 600 == 300) {
                 u8* um = Manager();
@@ -1608,6 +2156,7 @@ namespace mk8p::selscreen {
                 At<u8*>(scene, 0xC68 + 8 * k) = focus[k];
         ExitB();
         FallbackIcons();
+        PlaceLists();
     }
 
     void ExitB() {
@@ -1630,6 +2179,8 @@ namespace mk8p::selscreen {
         if (u8* st = sel::Settings()) {
             std::memcpy(s_BPicks, st + PicksOff, sizeof(s_BPicks));
             std::memcpy(st + PicksOff, s_APicks, sizeof(s_APicks));
+            std::memcpy(s_BColours, st + ColoursOff, sizeof(s_BColours));
+            std::memcpy(st + ColoursOff, s_AColours, sizeof(s_AColours));
         }
         u8** pages = At<u8**>(mgr, 0x30);
         for (s32 k = 0; k < BCount; k++)
@@ -1692,12 +2243,22 @@ namespace mk8p::selscreen {
                 continue;
             const f32* q = reinterpret_cast<const f32*>(re + game::ReRects + r * 0x10);
             f32 gox = GroupX[v] + 640.0f, goy = GroupY[v] + 360.0f;
-            f32 gnx = ((v % 2 == 0) ? -ColX : ColX) + 640.0f, gny = RowY[v / 2 + firstRow] + 360.0f;
+            f32 gnx = ((v % 2 == 0) ? -Lay().colX : Lay().colX) + 640.0f, gny = RowY(v / 2 + firstRow) + 360.0f;
             f32* lr = reinterpret_cast<f32*>(l3s[li] + game::LayerRect);
-            lr[0] = sc * (gnx + PanelScale * (q[0] - gox));
-            lr[1] = sc * (gny + PanelScale * (q[1] - goy));
-            lr[2] = sc * (gnx + PanelScale * (q[2] - gox));
-            lr[3] = sc * (gny + PanelScale * (q[3] - goy));
+            lr[0] = sc * (gnx + Lay().panel * (q[0] - gox));
+            lr[1] = sc * (gny + Lay().panel * (q[1] - goy));
+            lr[2] = sc * (gnx + Lay().panel * (q[2] - gox));
+            lr[3] = sc * (gny + Lay().panel * (q[3] - goy));
+            /*
+             * The top row's views would end 7 px above the screen (white areas in them on the console, 2026-12-23): a little smaller around the
+             * middle of their lower edge, where the kart stands, and on whole pixels. Players 5-8's views copy these.
+             */
+            f32 mid = (lr[0] + lr[2]) * 0.5f, half = (lr[2] - lr[0]) * 0.5f * ViewScale;
+            lr[3] = lr[1] + (lr[3] - lr[1]) * ViewScale;
+            lr[0] = mid - half;
+            lr[2] = mid + half;
+            for (s32 i = 0; i < 4; i++)
+                lr[i] = static_cast<f32>(static_cast<s32>(lr[i]));
         }
     }
 
@@ -1745,6 +2306,7 @@ namespace mk8p::selscreen {
     void PerFrame(u8* re) {
         if (!On() || s_Copy == nullptr || !s_Shown)
             return;
+        PlaceLists();
         u8* mgr = Manager();
         if (PageById(mgr, s_CopyId) != s_Copy) {
             s_Copy = nullptr;
@@ -1760,6 +2322,10 @@ namespace mk8p::selscreen {
                 /* B's cursor page draws only from the active list (like the panels copy); UpdateB skips it to avoid a double tick */
                 s32 ck = static_cast<s32>(s_BSpare[KCursor]);
                 Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &ck, 1);
+                if (s_PartsStarted) {   /* the screen was only hidden, in the parts phase */
+                    s32 pk = static_cast<s32>(s_BSpare[KPCursor]);
+                    Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &pk, 1);
+                }
                 if (config::Get().showb) {   /* probe: two grid icons' P_Chara_00 picture panes and their materials */
                     for (s32 nth : { 0, 1 }) {
                         s32 n2 = nth;

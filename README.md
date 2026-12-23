@@ -12,10 +12,10 @@ all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
 [docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
 mod has to build the missing pieces into the game, one milestone at a time.
 
-> **Status (0.10.0): complete in the Eden emulator, not yet run on a console.** With `configs/play-dual8.txt`, 5–8 players pick
+> **Status (0.11.3): complete in the Eden emulator; its automatic test passed on a real Switch.** With `configs/play-dual8.txt`, 5–8 players pick
 > character and kart on one screen, race with eight real views and a HUD each in the Switch 2 layout, use items, pause and finish.
-> On real hardware only earlier, time-shared versions have run (up to 5 players, 0.9.9). Console memory and frame rate with eight
-> views are unknown.
+> On the console (docked) 5 and 6 players ran at 60 pictures/s, 7 and 8 at about 50, and the game slows down with them. Two picture faults
+> seen in that run (0.11.1) are changed since 0.11.2 and have to be looked at on the console again. Nobody has played it with eight real controllers yet.
 
 ## Requirements
 
@@ -77,6 +77,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `spare58` | with wide mode (`layers58`), 5 / 7 players: the bottom row starts at the left and the spare bottom-right cell shows a chase camera on the leader, as on Switch 2 (otherwise the bottom row is centred with black sides) |
 | `vpad58` | players 5–8 without a controller are driven by a virtual autopilot pad (accelerates, weaves, pulses the item button): test 5–8 players with the controllers at hand |
 | `vmirror58` | ... or by a copy of player 1's pad |
+| `hwtest` | the automatic test for a console without 8 controllers: eight virtual controllers and a script play through menus, races, pauses and quits with 2-8 players and write `hwtest-report.txt` (docs/TESTING.md "Automatic test"); `configs/hwtest.txt`, + and - for 2 s stop it |
 | `randpicks58` | players 5–8 get random characters (distinct, no Mii) and kart parts every race; `p5=`..`p8=` fields win |
 | `hud58` | `views58`: players 5-8 get a race HUD in their half (an extra RaceView page per shared quarter) |
 | `sel8` | the select screens in the Switch 2 arrangement: four rows of half-size player panels per side around the character grid |
@@ -84,9 +85,9 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `layers58`, `wide58` | eight real 3D views instead of time sharing (every cell drawn every frame), with particle effects, ink and Lakitu in all eight; emulator-proven through a whole 8-player Grand Prix, VS races and Balloon Battle, console memory untested; `configs/play-dual8.txt` |
 | `widebattle58` | with `layers58 wide58` and the time-shared views58: battles drawn with eight real views, races time-shared |
 | `podium8` | with `layers58 wide58`: players 5-8's 3D podiums on the character screen |
-| `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash; their voices are not loaded there); in `configs/play-dual8.txt` |
+| `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash) and speak when picked; in `configs/play-dual8.txt` |
 | `hudcol58` | with `hud58`: players 5-8's item box, place number and minimap ring in red / blue / purple / orange, as on Switch 2 |
-| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, all players have their assist panel in their own column in their own colour, players 1-4 at the top and 5-8 at the bottom (as on Switch 2), and L / Y / R (SL / d-pad / SR on a sideways Joy-Con) switch their own smart steering / motion control / auto-accelerate. Motion control has no effect in the race for players 5-8 |
+| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, all players have their assist panel in their own column in their own colour, players 1-4 at the top and 5-8 at the bottom (as on Switch 2), and L / Y / R (SL / d-pad / SR on a sideways Joy-Con) switch their own smart steering / motion control / auto-accelerate. |
 | `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 | `sel58` | players 5-8 pick in a second round of the select screens (the older alternative to `dual8`) |
@@ -95,7 +96,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `wait58` | the race waits for players 5-8 to finish too |
 | `rumble58` | controllers 5-8 rumble like players 1-4's |
 | `padcpu58` | the CPU drives a player 5-8 whose controller is gone for 3 s, until it is back |
-| `assist58` | testing: players 5-8 start with smart steering and auto-accelerate on |
+| `assist58` | testing: players 5-8 start with auto-accelerate on (smart steering is on from the start for everyone, as in the game) |
 | `autodrive14` | testing: `autodrive58` for players 1-4 only |
 | `verbose` | also write the periodic and per-button log lines (each one is an SD card write on a game thread) |
 
@@ -118,8 +119,8 @@ p8=/teddybuggy//paraglider
 
 `character/kart/tires/glider`, by name (lower case, no spaces) or the game's
 number; `@N` picks a colour variant (only for characters that have colours,
-e.g. Yoshi, Shy Guy, Birdo, Inklings; an unknown variant is untested). Miis
-can't be picked (the CPU slot has no Mii data).
+e.g. Yoshi, Shy Guy, Birdo, Inklings; an unknown variant is untested). `mii` is
+the console user's own Mii.
 
 - Characters (0-52): mario luigi peach daisy yoshi toad toadette koopatroopa
   bowser donkeykong wario waluigi rosalina metalmario pinkgoldpeach lakitu
@@ -195,8 +196,8 @@ project isn't affiliated with or endorsed by Nintendo.
 
 ## Limits
 
-- The Switch 1 controller screen is the system applet (4 slots), not Switch 2's 8-slot screen.
-- Players 5-8's characters' voices are not loaded on the character screen (no memory for them there).
+- The controller screen is the Switch 1 system's own, with a slot per player; it doesn't look like Switch 2's.
+- Players 5-8's Mii is the console user's; there is no Mii list to choose from.
 - Most of the 5-8 player features are emulator-proven only (see docs/STATUS.md); the console run is still to come.
 
 ## Testing 5-8 players with the controllers at hand

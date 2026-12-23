@@ -1,5 +1,158 @@
 # Status log (newest first)
 
+## 2026-12-23 (emulator, 0.11.3): colours for players 5-8, three rows with 5 and 6 players
+
+- **Players 5-8 choose a character's colour** like players 1-4: A on Yoshi, Shy Guy, Birdo, the Inklings, Link, Villager or Metal / Gold opens the list, A
+  takes one, B closes it. (The list for several Miis stays closed for them: they get the user's own Mii.) The game's own list pages do it, a copy for
+  each of players 5-8 (`HoldTransition` lets B's flow go to +0x660 + 0x28 * slot; `UpdateB` ticks them; during the scene's own update
+  they own no input). The pages are ids **40-43** (0x28 + slot), not 41-44 as the entry below says. The kart on the platform and the
+  race get the colour, too (`BColour`; the load used colour 0 before).
+- **The lists sit over the player's own kart** as on Switch 2, for all eight. The game writes the root pane's x and the next pane's scale every
+  frame, so the mod sets the other one of each; the cursor frame is put on the chosen colour after the game placed it (`PlaceLists`).
+- **5 and 6 players: three rows instead of four** (`Metrics`, selscreen.cpp), measured in Switch 2 footage with 6 players (TARGET-LAYOUT.md). No empty
+  row any more. 5 players have one empty slot (not seen in footage: assumed from how 7 players look), 7 keep four rows with one.
+- Found by the whole test only: the select pages are kept between games, so 5 players after 8 had players 5-8's panels at the old four-row places, over player 3's
+  and 4's strips. A pane moved by hand needs its matrix flag (`PaneFlags` bit 4); it is set now whenever the number of rows changes.
+- Same cause, other side: reopening the kept pages puts the saved pane sizes back, which are the first game's; the strips' cut was not put back with them, so
+  7 players after 6 had players 5-7's strips thinner than 1-4's. `CutStrips` goes back to the saved cut first.
+- Two characters in one cell (Link, Villager, Metal / Gold Mario, the Inklings): the platform shows the one chosen in the list (`SameCell`). Tried with Link.
+- **Players 3 and 4's karts were missing on the parts screen with 6 players** (0.11.2 has it, too). Players 5-8's copy of the screen
+  asks "show slot k's kart, by whether it has picked" (`14A7AC`) for its empty slots, too, and that is player k+1's kart. Not passed on any more.
+- **DLC characters this console does not have**: players 5-8 could pick them (seen: Birdo without the Booster Course Pass). The pick is taken back now;
+  players 1-4 get the shop from the game.
+- `hwtest` tries all of it: player 8 on Birdo, lists closed with B, then a second colour for players 2, 4, 5 and 8, and a check that the colour arrived.
+- The colour check compares with the colour before now: the game remembers the last one and the list goes round, so "not colour 0" failed once by chance.
+- **Emulator, final 0.11.3 build, whole test in strict mode: 8 passed, 0 failed**, no crash. The parts screens of 5, 6, 7 and 8 players, one after the other, are
+  right. Pictures/s: 8 players 48 (slowest 44), 7 players 48, 5 and 6 players 59, battle 59, whole 8-player race 53-55. No broken colours seen: flagged frames were
+  menu fades, explosions, and two moments (1 and 5 frames) with something large right at the camera of players 3 and 4. Not run on the console yet.
+
+## 2026-12-23 (console and emulator, 0.11.2): first console run, broken colours in players 2-4's cells
+
+**The automatic test (0.11.1) on a real Switch, docked: 8 of 8 passed**, no crash. Pictures/s: 4 players 60, 5 and 6 players 60, 7 players 51, 8 players 50
+(slowest 46), battle 59, 2 players 60, a whole 8-player race 55 (slowest 50). The game logic runs at the same rate, so 7-8 players are slower than the
+game's 60. Memory 3140 of 3189 MB used. The pictures showed two faults the test did not notice:
+
+- **Cells of players 2-4 turned pink or white in 8-player races** (console and emulator). The scene is right, a smooth layer of wrong colour lies over
+  it. Emulator: no real hit in an 8-player race that is the first race of a session (about 4500 frames), but after a 4-player race 87 of 3916
+  different frames. **Cause:** the renderer's texture descriptors come from a ring of 8192 slots (`6290BC`; the game asks for 8492 descriptors). A
+  released slot is free at once, although the GPU may still draw with it; it is only safe because the cursor has to move half the ring before the
+  slot is used again. In the 8-player race after a 4-player race about 7995 slots are in use, so the cursor moves 2500-7000 slots per frame and a slot
+  comes back within the frame. **Proof:** with all but 60 slots held on purpose the first race breaks too (75-142 frames per 15 s, same cells).
+  **Fix** (`gpupool.cpp`): the ring is made 32768 slots large when the game sets up its graphics (about 1.2 MB).
+  With 16384 slots the same race had 0 broken frames of about 4600, but half of that ring is hardly more than the 8050 slots in use.
+  Tried first and **not the cause**: the three CPU cores' texture heaps share the same memory; a separate part for each core changed nothing.
+- **Player 8's parts strip had empty boxes** (Birdo in the emulator; kart and glider). Cause (proven, log): players 5-8's copy of the Player
+  pick fields (`PlPickSize`) ended before the colour byte (+0x14), so the icons were requested for a stray colour (0x70) while the strip looked
+  up colour 0. The console showed Birdo complete, so the stray value was harmless there. Fixed: the copy is 0x18 bytes, and the colour goes on
+  into the race (`SetExtraPick`, racers.cpp). An earlier version of this entry blamed the icon memory: wrong; 57 of 58 fitted.
+  The larger icon memory (`IconHeapSize`: 13.5 MB / 128 entries instead of 6.8 MB / 64, only if 16 MB in one piece stay free) is kept: 8 players
+  with 8 different characters ask for more than 64. The hardware test now checks that every kart and glider box has its picture (`EmptyBoxes`).
+- **Colours of players 5-8 were players 1-4's** (found in the code: settings +0x2014..+0x2084, 7 arrays of 4 words, one per character with colours).
+  Players 5-8 now have their own copy of them. Known gap (closed in 0.11.3): they still cannot *choose* a colour. A on Yoshi, Shy Guy, Birdo ... opens the list for players
+  1-4 (4BBD18 -> transition of the flow page to +0x660 + 0x28 * slot, pages 41-44); `HoldTransition` blocks that for players 5-8's copies.
+- **White areas in the two top kart views of the character and parts screens** (console only, always there with 5-8 players). Those two views ended 7 px above
+  the screen. All kart views are 5 % smaller now and on whole pixels (`ViewScale`, selscreen.cpp). Not confirmed: the emulator never showed the fault.
+- Player 1 drove much less than the others on the console (3132 of about 15000), not in the emulator (8196 of about 9000): probably that console's saved
+  driving settings for player 1 (smart steering off or tilt steering on).
+- **Emulator, final 0.11.2 build, whole test in strict mode: 8 passed, 0 failed.** Every shown frame of tests 2-6 and 8 (5-8 players) was watched.
+  No broken colours: flagged frames were menu fades, a Bob-omb in front of player 2 (10 frames) and one frame of white smoke in player 8's cell
+  (probably an effect at the camera). Slots: 32768, at most 8147 in use and 110 taken per frame. Not run on the console yet.
+- The 0.11.1 test passed in runs with broken colours. New check: "enough free texture slots for all views" (a released slot waits at least three frames).
+
+## 2026-12-23 (emulator, 0.11.1): an automatic test for the console (`hwtest`)
+
+For a console without eight controllers (`hwtest.cpp`, TESTING.md "Automatic test"). The controller reads answer with eight virtual full
+controllers; a script follows the pages the game shows and writes `hwtest-report.txt`; `hwtest-state.txt` lets it go on after a crash.
+
+- **Why skipping the controller screen froze the menu (run 4, `skipapplet`)**, proven in the code: before the applet the game switches players
+  1-4's input off (7C6218: bit 8 at controller +0x270 / +0x610); when the applet is gone and the game has the focus again PlayerMgr +0x204 is
+  set, and only then its calc (86B0BC) hands the controllers to the players (86ADEC) and switches the input on (7C62BC). Without the
+  applet nothing sets it. The test sets it itself; it is needed once per start (until then only player 1 has a controller). `skipapplet` is unchanged.
+- The pause menu takes an A that is already held as "Resume": the virtual drivers let go before pausing.
+
+Playing several races in one session, the test found three crashes and a stuck pause menu in the mod (all in code a console runs too):
+
+- **The third character screen with 5-8 players ran out of menu memory.** The menu scene and its pages live for the whole session, also during
+  a race; the copies for players 5-8 were dropped from the page table before a race and made anew afterwards (5 MB each time, never given
+  back). They are kept now and put back as they were when new: flow state, picture textures (the part icons' heap is emptied
+  for a race: freed textures were drawn), the kart windows' panes ("Ready!" stayed up) (`KeptPages`, selscreen.cpp).
+- **The character screen after a race**: its copies use ids 100-105, which are the HUD pages' ids in a race, so the HUD code took them for the last
+  race's HUD (`RealView`, hud.cpp). It checks the page's class now.
+- **Back from the 5-8 player character screen, then a race with 2-4 players: the pause menu's "Quit" did nothing.** The copy of the parts cursor
+  page stayed on the scene's active list in state 1, above the pause page. The game opens a dialog only when all pages above the one with the input are
+  in state 4 or 5 (8BD480), so the "Quit?" question never came. The copies now leave the active list with the select screen (`LeaveActiveList`,
+  selscreen.cpp, the game's own 8BD26C). Seen only after an earlier 5-8 player race in the same session (the reused copies).
+- **Crash in the load of the next race after a results board** (now and then): the code that paints players 5-8's rows (`RowsTick`, hud.cpp) kept
+  the rows of a closed scene and followed them into reused memory. Rows, map icons and the race page are forgotten when their scene closes
+  (`hud::OnSceneClose`). The same for the Blooper's models of a race that was left with ink on the screens (blooper.cpp; found by reading, never seen).
+- Final run of this build from a fresh start (strict mode, one controller): all eight tests passed, 0 unmapped accesses; 8 players 50-55 pictures/s,
+  7 players 50, the others 59. play-dual8.txt (plus selprobe) still reaches an 8-player race. Nothing has run on a console yet.
+- The copies also gave their ids back only for races with 5-8 players; pages 103 and 104 were still menu pages in the others (`AfterUiSetup`, hud.cpp).
+
+## 2026-12-22 (emulator, 0.11.0): Blooper, voices, motion steering, Miis and the controller screen for players 5-8
+
+Emulator only, strict mode, like the entry below.
+
+- **The Blooper floats in front of players 5-8** (`blooper.cpp`). The item (one object a race) makes one model per view, four at most; players
+  5-8's karts get four more of the same models, drawn in their own cells, with the game's own path. Seen: it reaches players 5, 6 and 7 as
+  it does player 2, then the ink lands; nothing in the cells of players it doesn't attack.
+- **Players 5-8's characters speak and wave when picked.** The menu's voice files are small (30-60 KB; the "28-55 MB" below were the race
+  sounds): they load now, the race ones are still skipped. The game's "picked" call (149B28, controller state 4) came from players 5-8's copy of
+  the screen for karts 1-4, so **players 1-4's characters reacted to players 5-8's picks**, and theirs stayed still when players 1-4 picked
+  afterwards. In players 5-8's half it goes to karts 5-8 now (`share::PodiumReact`), "unpicked" (149C08) nowhere.
+- **Motion steering for players 5-8** (`motion.cpp`), switched in the pause menu (Y). The pad manager has blocks for No1-No8 but polled only
+  four controllers (+0x28), and only players 1-4 have the object that turns gravity into a steering angle. Both exist for 5-8 now. The objects
+  must be built at boot: their filter allocates, and in a race that aborted (no heap on the kart threads). Tested with four virtual
+  pads tilted by 30 degrees (`emu/motion-server.py`): full lock, right and left. Untested: a mirrored course.
+- **Miis for players 5-8**: on the podium and in the race. Three causes: karts 5-8 have no racer entry in the menu (the game read the
+  Mii's data from address 0: **a console would have crashed when players 5-8 moved onto the Mii cell**), their race entries had no
+  Mii, and the cell only stores the pick for players 1-4 (player 8 raced as the character hovered before). They use the console user's Mii.
+- **The controller screen asks for 5-8 players** with the players' frame colours. The hooks existed but were only installed with `trace`.
+- **Eight different characters crashed the character screen** (found while filming; every earlier run had most players on Mario). The kart
+  files live in a fixed number of slots (5 MB a character, 5.2 MB a body and character), enough for the game's 4 karts x 2 sets
+  (current and previous); 8 players needed up to 16. Out of slots, a kart was built without its body: null model in 68E9F4, then an endless
+  loading screen (on a console: a crash). Fixes: the previous set of every idle kart is given back before each load
+  (`racers::FreeSpareRecords`); players 5-8's loads go through the game's own request 88259C with its rules (every kart idle, loader not
+  busy at +0x5050) instead of the bare message, which lost one of two overlapping loads (a kart waiting forever); only the
+  racer whose kart waits joins a load step. The setup that failed 7 times out of 7 now makes all 32 loads (20 before) and races.
+- **1-7 players: a crash after changing characters** (also found while filming; 0.10.0 and every earlier build with `podium58` have it).
+  The menu always has 8 podium karts. Those without a player (never shown) were built from players 1-4's files; when such a player
+  changed character twice the files were given back, and the hidden kart's materials read them (69D5F4: seen with 6 players and in an ordinary
+  4-player game). They now load a fixed set of their own as soon as a character screen is up, with any number of players
+  (`racers::PodiumPick`, `sel::KartsUp`; single player's screens are pages 44 and 47). With 1-3 players the first version of this read
+  through a missing player (null + 0x230): `KartPlayerInfoHook` asks for the kart's own record first now. The podium guard switches
+  `podium58` off together with `podium8chars`, which can't go without it.
+- **Before the start, players 5-8's cameras circle their karts** like players 1-4's (`StartSweep`); they stood still behind the kart before.
+  The game's sweep is a sead::DirectCamera (view matrix at +0x38), not the kart camera's LookAtCamera. Players 5-8 start with smart steering on, like players 1-4.
+- **The ink was stretched** in the tall cells of 5-8 players: the 2D effect layers use a camera made for a 16:9 view. Their cached device
+  matrix is corrected to the cell's shape while they draw (`effects::InkShape`, all eight players), so the blots are round and still cover the cell.
+- **Item box, place, coins and lap sit where Switch 2 has them, at its size** (`hud::GridSides`, `HudSize`; numbers in
+  TARGET-LAYOUT.md). The small second slot is on the outer side: right for players 3, 4, 7 and 8. The game picks the side from its own four
+  quadrants (510A68), which had it wrong for players 2, 3, 6 and 7.
+- **Colours of players 5-8, compared pixel by pixel** with the same course on Switch 2: vertex colours are linear light, and ours had been given
+  as screen colours, so everything tinted was pale. Corrected: item rings, parts frames, cursors. Place numbers use the game's own textures:
+  the teams' red and blue for players 5 and 6, silver tinted violet for 7, yellow tinted orange for 8. Minimap rings of 7 and 8 likewise.
+- **Results board**: the bars of players 5-8 are painted in Switch 2's colours with dark names, like players 1-4's.
+- **Minimap**: Switch 2's is two thirds of the 4-player one, about the screen centre (`hud::AfterMapParams`, hook 533368).
+- **Character icons looked washed out**: players 5-8's copy of the screen drew a second glass panel (`W_GlassBoard_00`) over them. Hidden.
+- **Players 5-8's place numbers** showed before the countdown; now a moment after GO like everyone's (a forced "show" was not needed).
+- **"Missing" item slots**: checked with `slotprobe` (the shown box against the kart's items, all players) and the film's pixels: a box is
+  missing only while that player holds no item. That is the original's rule and Switch 2 footage shows the same.
+- Test aids: `testitem=N` (player 1's item boxes always give item N), `emu/film.sh` (film the window with sound), `emu/solo-pads.py` (a cursor key per
+  player), `emu/motion-server.py` (tilted controllers), `PICKS=`, `CUP=` and `COURSE=` in `emu/menu.sh`, `slotprobe` (item boxes to the log).
+
+Checked in strict mode, 0 bad accesses in each:
+
+- **Final build:** a full 3-lap 8-player race from the menu to the results; races with 2, 3 and 4 players; race, quit to the
+  menu and the character screen again with 1 and 8 players.
+- **The build just before it** (it differs only in the results bars' colours of players 5 and 6 and their dark names): 8 players with the pause
+  menu, all assists and tilted controllers; 7-, 6- and 5-player races on Mario Circuit and Sunshine Airport; 8-player Balloon Battle. In all of them
+  every held item had its ring on the film, and the log agreed (its only flags are after a player's finish, when the game hides the box).
+- Not checked: online and wireless play, a Grand Prix to its award ceremony.
+
+Known gaps: nothing of this has run on a console (memory and frame rate with eight views, their effects, voices and Miis are unknown); no Switch 2
+footage for the battle HUD and for the pause menu with 5-7 players.
+
 ## 2026-12-22 (emulator, 0.10.0): audit: boot null reads solved, "No COM" races, lap counters, Switch 2 HUD sides
 
 Everything in this entry is emulator-only; no build since 0.9.9 has run on a console.
@@ -74,9 +227,7 @@ Checked in the emulator in strict mode, with no stop and no bad access: VS races
 FINISH and Lakitu's flag for all eight; battles with 5, 6 and 8; 7 players with "No COM"; a 6-player Grand Prix into its second race; the pause
 menu with 5, 6, 7 and 8; quit by player 5, then a single-player Grand Prix; the podium test; repeated boots.
 
-Known gaps: nothing of this has run on a console (memory and frame rate with eight views and their effects are unknown); the Blooper
-itself floats in front of players 1-4 only (it has four models, one per view), players 5-8 just get the ink; the system's controller screen; players 5-8's voices on the character screen; motion
-steering and Miis for players 5-8; no Switch 2 footage for the battle HUD and for the pause menu with 5-7 players.
+Known gaps then: see the entry above.
 
 ## 2026-12-13 (emulator): players 1-4's parts-screen karts with 5-7 players fixed; boot null reads narrowed down
 
@@ -151,7 +302,7 @@ frame by frame). Differences found and what changed:
   for players in the game. Emulator: 5 players reach the race again (they didn't since podium8chars).
 - Matches already (checked): 4 x 2 / 3 x 2 grids, player order, colours (HUD, results rows, select banners), minimap at the centre,
   results board over the running views, 8-panel character / parts screens.
-- Not matchable: the 8-slot controller screen (Switch 1 uses the system applet). Unknown then: Switch 2's pause menu with 5-8 players (since found: see the top entry).
+- Not matchable: the 8-slot controller screen (Switch 1 uses the system applet; it does show 8 slots since 0.11.0). Unknown then: Switch 2's pause menu with 5-8 players (since found: see the top entry).
 - Eden: `configs/emu-spare.txt` (everyday + autodrive58 + selprobe + spare58); `podium58: menu karts` state line with selprobe; the
   stateprobe pause dump also lists pages 101-104.
 
@@ -180,7 +331,7 @@ frame by frame). Differences found and what changed:
   - race loads: with layers58 in the config, stage 1 switches wide mode off (layers58 wide58 podium8: back to the time-shared views
     the config also has); the old stages follow one later. Emulator: simulated hang -> stage 1 -> the next race ran time-shared.
   - podium guard (new): sd:/mk8dx-8p/podiumguard.txt is written while players 5-8's podium karts reload and removed when they are idle
-    again; still there at the next start -> podiumoff.txt, podium8chars off until scripts/deploy-sd.sh removes it. Emulator: a normal
+    again; still there at the next start -> podiumoff.txt, podium8chars (since 0.11.0 podium58, too) off until scripts/deploy-sd.sh removes it. Emulator: a normal
     podium test leaves no file; a planted one switched podium8chars off.
   - emu/install-mod.sh also clears the podium files (KEEPGUARD=1 keeps all guard files, for guard tests).
 - GP regression (everyday config + autodrive58): 4 races to the menus, 0 crashes, 0 unmapped accesses.
@@ -196,7 +347,7 @@ frame by frame). Differences found and what changed:
   unmapped accesses, 0 crashes. (The GP run's "autodrive58" reads were most likely the same thing.)
 - Tried and dropped: typing racers 4-7 as humans only around the record setup 884BD8 instead of the whole director init (375k null
   reads in the podium test).
-- Players 5-8's voices on the character screen would need ~28-55 MB for their sound heaps, which the menu doesn't have.
+- Players 5-8's voices on the character screen would need ~28-55 MB for their sound heaps, which the menu doesn't have (wrong: those are the race sounds; solved in 0.11.0).
 
 ## 2026-12-13 (emulator): players 5-8's podium characters work; in the everyday config
 
@@ -402,7 +553,7 @@ frame by frame). Differences found and what changed:
   race input stops). Emulator: each pad reports 2 motors, no side effects; the feel needs a console.
 - `padcpu58`: a player 5-8 whose pad is gone for 3 s gets the CPU to drive (Kart::setCpu); back with the pad (DriverUnit::setCpu 0).
   Not run (needs a pad unplugged mid-race).
-- A Mii picked by players 5-8 (dual8 grid) keeps the slot's character (their CPU slots have no Mii data).
+- A Mii picked by players 5-8 (dual8 grid) keeps the slot's character (their CPU slots have no Mii data; solved in 0.11.0).
 - Players 7 / 8 with hudcol58: item box frames (P_Frame_00, P_Slot2_Frame_00 / 01, picture panes, names at +0xB8) tinted purple /
   orange through vertex colours; player 8 starts from player 1's yellow frame. Emulator: player 8's ring orange.
 

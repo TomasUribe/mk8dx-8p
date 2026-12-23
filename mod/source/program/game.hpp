@@ -33,6 +33,10 @@ namespace mk8p::game {
     constexpr ptrdiff_t SettingsSplitMode   = 0x1FA8;
     /* Local player manager setup: (mgr, count, bool, bool). Iterates up to 12 player slots. */
     constexpr Site PlayerMgrSetup       { "PlayerMgr::setup",         0x869180, 0xF81C0FF7 };
+    /* The renderer's temporary textures (gpupool.cpp): allocate (pool, context, heap, name, format, kind, width, height, ...). */
+    constexpr Site TextureSlotAlloc     { "texture slot alloc",       0x6290BC, 0xD101C3FF };
+    constexpr Site GraphicsDriverInit   { "graphics driver init",     0x6044A8, 0xA9BE4FF4 };
+    constexpr ptrdiff_t GpuManagerRef = 0x1308210;    /* -> a pointer to the manager of the texture and sampler slots */
     /* UI page transition: (this, target page). */
     constexpr Site PageTransition       { "Page::transition",         0x8BA5FC, 0xB940E808 };
 
@@ -181,6 +185,12 @@ namespace mk8p::game {
     constexpr s32 EntryNameLen            = 16;      /* u16s rewritten (32 bytes seen; the field may be longer) */
     constexpr ptrdiff_t EntryCharacter    = 0x21C;
     constexpr ptrdiff_t EntryVariant      = 0x220;
+    constexpr ptrdiff_t EntryMiiKind      = 0x23C; /* s32: 1 = +0x240 holds the Mii (nn::mii::CharInfo) a driver model with a Mii character takes its head from */
+    constexpr ptrdiff_t EntryMii          = 0x240;
+    constexpr size_t    MiiSize           = 0x5C;
+    constexpr u32 UserInfo                = 0x8ACE98;  /* -> +0x488: the user's own profile, +0x18 their Mii, +0x7C bit 0x10 it has one */
+    constexpr uintptr_t EntryOfKart       = 0x86E8E4;  /* (kart index) -> entry index, -1 = none */
+    constexpr Site DriverMiiEntry         { "DriverModel::ctor Mii", 0xD512C, 0xB9423D09 };   /* x8 = the racer entry (null in the menu for karts 5-8), w22 = kart */
     constexpr ptrdiff_t EntryKart         = 0x22C;
     /* kart index -> PlayerMgr player index (86E8E4: PlayerMgr+0x1CC[k]); player+0x230 = racer id. */
     constexpr uintptr_t KartToPlayer = 0x86E8E4;
@@ -348,6 +358,7 @@ namespace mk8p::game {
     constexpr Site KartUiNotify         { "MenuUi::kartNotify",        0x427648, 0xF9403800 };
     constexpr Site PageHide             { "UiPage::hide",             0x724484, 0x39C37408 };
     constexpr Site UiActivate           { "UiMgr::activatePage",      0x8BD18C, 0xD10103FF };
+    constexpr Site UiDeactivate         { "UiMgr::deactivatePage",    0x8BD26C, 0xD100C3FF };   /* (mgr, &id): off the active list, hidden, no longer ticked */
     constexpr Site RankPartInit         { "RankPart::init",           0x513914, 0xD100C3FF };
     constexpr Site PartSetVisible       { "LytPart::setVisible",      0x8AE098, 0xF9400808 };
     constexpr Site CharaPanelPlayer     { "CharaPanel::setPlayer",    0x4BE55C, 0xA9BD57F6 };
@@ -366,6 +377,7 @@ namespace mk8p::game {
     constexpr Site GameNew              { "operator new",             0x5FA960, 0xF81E0FF3 };
     constexpr Site GetViewConfig        { "viewConfig()",             0x8ACE60, 0xA9BF7BFD };
     constexpr u32 RaceViewPageId          = 0x65;
+    constexpr uintptr_t RaceViewVtable    = 0x1289240;  /* of the pages 0x65.. in a race (selprobe logs) */
     constexpr ptrdiff_t RaceViewRootPane  = 0x3D0;   /* RaceView page: its layout's RootPane (pane dump of pages 101-104, stateprobe) */
     /* RaceViewFront pages (one per player, over the RaceView page): the "FINISH!" banner (L_Finish_00), stored in the view object's +0x40 */
     constexpr u32 FrontPageId             = 0x6A;
@@ -385,6 +397,7 @@ namespace mk8p::game {
     constexpr ptrdiff_t PaneScale         = 0x48;   /* f32 x, y (nn::ui2d::Pane) */
     constexpr ptrdiff_t PaneSize          = 0x50;   /* f32 w, h (7302BC) */
     constexpr ptrdiff_t PaneFlags         = 0x58;   /* bit 0 visible (8ADE74) */
+    constexpr ptrdiff_t PaneAlpha         = 0x59;   /* u8; +0x5A = with the parents' (593A20 draws with it) */
     constexpr ptrdiff_t PaneName          = 0xB8;   /* char[24] (emulator dump of the item box part) */
     constexpr uintptr_t PicturePaneVtable = 0x12BF298;   /* nn::ui2d::Picture (item box / rank pictures) */
     constexpr u8 PaneMtxDirty             = 0x10;   /* PaneFlags bit 4: global matrix dirty (nn::ui2d::Pane; set by the setters) */
@@ -442,6 +455,8 @@ namespace mk8p::game {
      * (ldrsw x8, [x20, #0x104]) x20 = mgr, x19 = the kart's audio object.
      */
     constexpr Site AudioHumanReg        { "RaceAudio::registerHuman",  0xAC35C,  0xB9810688 };
+    constexpr Site PadsCreate           { "ControllerMgr::createPads", 0x7C53EC, 0xD10203FF };   /* (owner, ids): at boot, players 1-4's pad objects */
+    constexpr Site ItemBoxGive          { "ItemOwner::startRoulette", 0x3FC30, 0xD10083FF };   /* (owner, slot, s32* item drawn, bool): from an item box */
     constexpr Site ItemOwnerInput       { "ItemOwner::calcInput",     0x3FC70,  0xD102C3FF };
     /*
      * Race page pause (pause58, Ghidra 2026-12-11). The Race page's event handler (5379B0, vtable 1287D18) calls
@@ -464,10 +479,34 @@ namespace mk8p::game {
     /* effects.cpp: the effect manager's per-frame lists of the groups each view draws: groups 0, 5 and 10 + kart; 31 + kart = that kart's screen effects */
     constexpr Site EffectKartGroups     { "EffectMgr::kartGroups",   0x108A2C, 0xFC180FEA };
     constexpr Site EffectScreenGroups   { "EffectMgr::screenGroups", 0x1093E4, 0xD101C3FF };
+    constexpr uintptr_t ProjectionDevice = 0x61B91C;    /* sead::Projection::getDeviceProjectionMatrix: a pointer to its cached copy */
     constexpr Site EffectLayer2DDraw    { "EffectLayer2D::draw",     0x3C8C1C, 0xD10603FF };   /* (2D layer, draw context, pass): the layer's listed effect groups */
     constexpr Site KartScreenFxCalc     { "KartScreenFx::calc",      0x14E7D4, 0xD10303FF };   /* +0x3A4 = kart; looks for its view in the 4-view table */
     constexpr Site KartScreenFxArea     { "KartScreenFx::area",     0x14F654, 0x941C92D2 };   /* bl 87419C(course areas, w1 = kart), x19 = the effects object */
+    /* ItemBox part's setup (510460): w25 = its view (0-3; a kart no view has: 0), bit 0 = the layout with the small second slot on the right */
+    constexpr Site ItemBoxSide          { "ItemBox::pickLayout",     0x510A68, 0x320003E1 };
+    constexpr Site ItemBoxBoo           { "ItemBox::makeBoo",        0x510E38, 0x2A080323 };   /* w25 again: the layer of its Boo model */
     constexpr Site BlooperInkCheck      { "Blooper::inkCheck",       0x283F8, 0x6B14001F };   /* cmp w0, w20: is kart w20 the one of local player 3 (the last of four asked)? else no ink on screen */
+    /* The Blooper (blooper.cpp); object: +0x449 state (2 = in front of the screens), +0x44C its clock, +0x480 / +0x48C u8 per kart */
+    constexpr Site BlooperCreate        { "Blooper::createModels",   0x285B4, 0xD10183FF };
+    constexpr Site BlooperAttackStart   { "Blooper::enterAttack",    0x27EBC, 0xF81D0FF5 };
+    constexpr Site BlooperCalc          { "Blooper::calc",           0x28998, 0xFC1A0FE8 };
+    constexpr uintptr_t ItemLoadModel       = 0x17034;    /* (item, file, model name, model**, anim**, 0, 0) */
+    constexpr uintptr_t ItemKart            = 0x1120C;    /* (item, kart index) -> the kart's object */
+    constexpr uintptr_t KartHidden          = 0x142378;
+    constexpr uintptr_t KartInAirFx         = 0x142528;
+    constexpr uintptr_t AnimFind            = 0x695664;   /* (anim, SafeString*) -> index */
+    constexpr uintptr_t AnimPlay            = 0x6952E0;   /* (anim, slot, index, 0, 0) */
+    constexpr uintptr_t ModelCalcAnim       = 0x691538;
+    constexpr uintptr_t ModelCalcMatrix     = 0x691DD0;
+    constexpr uintptr_t CameraPoint         = 0x619698;   /* (camera, f32 out[3], const f32 in[3]): camera space to world */
+    constexpr uintptr_t CameraRight         = 0x6195F8;
+    constexpr uintptr_t CameraUp            = 0x61960C;
+    constexpr uintptr_t MakeAxes            = 0x8C087C;
+    constexpr uintptr_t BlooperCameraOffset = 0x1319574;
+    constexpr uintptr_t BlooperModelName    = 0xED8207;
+    constexpr uintptr_t BlooperLiftUp       = 0xED5984;
+    constexpr uintptr_t BlooperLiftDown     = 0xED5A18;
     constexpr Site LakituCreate         { "JugemDirector::create",   0x7E9D40, 0xD10103FF };   /* one Lakitu per view of the view table */
     constexpr Site LakituSetView        { "JugemObj::setView",       0x10F120, 0xF81D0FF5 };   /* (lakitu, u8 view): switched off from 4 up */
     constexpr uintptr_t EffectGroupShow   = 0x6AF940;  /* (model scene, group, view) */
@@ -511,13 +550,23 @@ namespace mk8p::game {
      * character flow (4BADB0) does it for the local players whose slot is decided; variant = 41FFD8(&Player +0x210: body, tire, glider).
      */
     constexpr Site IconCommit           { "PartsIcons::commit",       0x40C29C, 0xD100C3FF };
+    constexpr Site IconHolderInit       { "PartsIcons heaps",         0x40BD38, 0xF81B0FF9 };   /* (holder, pictures, list, name, texture bytes, 0) */
+    constexpr ptrdiff_t IconHolderCaller  = 0x40C64C;    /* the parts icons' holder; three other kinds share the function */
+    constexpr u32 HeapCurrent             = 0x609F64;    /* sead::HeapMgr::getCurrentHeap (mgr) */
+    constexpr uintptr_t HeapMgrRef        = 0x12F9E48;   /* -> a pointer to the heap manager */
     constexpr u32 IconRequest             = 0x4104A8;
+    constexpr u32 IconIndex               = 0x40F884;    /* (holder, 0 kart / 2 glider, part, &character, colour) -> picture */
     constexpr u32 UiSetText               = 0x8ADC54;   /* (text box pane, const char16_t*): TextBox vtable +0x110 SetString(pane, s, 0, length) */
     constexpr u32 PartsVariant            = 0x41FFD8;
     /* A menu kart's UI controller update (1481C8(ctl = kart +0x30, unit = kart +0x8, kart +0x10), from the kart's calc 16EACC): its state machine
      * (+0x188) works on the kart of its player (+0xC0; -1 for podium58's karts 5-8) through the director and the menu presenter. */
+    constexpr Site MenuKartPicked       { "MenuKartCtl::picked",      0x149B28, 0xD10043FF };   /* (controller): the player has picked: the character waves and speaks (state 4) */
+    constexpr Site MenuKartUnpicked     { "MenuKartCtl::unpicked",    0x149C08, 0xD10043FF };   /* (controller): the player took the pick back (state 3) */
+    constexpr Site MenuKartShow         { "MenuKart::showPlayer",     0x14A7AC, 0xD100C3FF };   /* (local player, on): their kart on its platform; the parts screen asks for every slot, by who has picked */
     constexpr Site MenuKartCtlUpdate    { "MenuKartCtl::update",      0x1481C8, 0xA9BE4FF4 };
     constexpr Site LocalSlotPlayer      { "LocalSlot::getPlayer",     0x8BE068, 0xF81E0FF3 };
+    constexpr uintptr_t MapIconColourReturn = 0x50B00C;   /* after the map icon's call of RowHighlight */
+    constexpr Site MapParams            { "RaceMapPage::params",    0x533368, 0xD100C3FF };   /* (page): the course's map for this split: +0x338 scale, +0x33C x, y, +0x344 icon scale, +0x348 alpha */
     constexpr Site MapIconReset         { "MapIcon::reset",           0x50A644, 0xD10103FF };
     constexpr Site HudColourIndex       { "HudColour::index",         0x420D18, 0xF81E0FF3 };
     constexpr Site RacePause            { "RacePage::requestPause",   0x53529C, 0xD100C3FF };
@@ -527,6 +576,14 @@ namespace mk8p::game {
     constexpr u32 UnitAssistSetup         = 0x1728A0;   /* (unit, bool players-1-4) -> result via x8: smart steering (Player +0x20C), auto-accelerate */
     constexpr ptrdiff_t RaceInfoKind      = 0x8;    /* RaceInfoCur() +0x8: 1 VS race, 3 battle */
     constexpr ptrdiff_t RacePauseOwner    = 0x3F3;
+    /* a controller's pad object (motion.cpp; built in 7C53EC): +0x120 the tilt, or the stick without sensors, +0x1EC the stick, +0x178 its block in the pad manager */
+    constexpr size_t    PadObjSize        = 0x298;
+    constexpr uintptr_t PadObjVtableGot   = 0x130EDC0;
+    constexpr uintptr_t PadObjBase        = 0xA7F1A0;  /* (obj, owner, index) */
+    constexpr uintptr_t PadObjFilter      = 0x8CD878;
+    constexpr uintptr_t PadObjReset       = 0x7C6A34;
+    constexpr uintptr_t PadObjCalc        = 0x7C6B64;
+    constexpr uintptr_t ControllerDevice  = 0x619220;  /* (owner, 0xE) -> the pad manager */
     constexpr ptrdiff_t ItemOwnerUse      = 0x38;   /* u8 item button held (CPU path) */
     constexpr ptrdiff_t ItemOwnerDir      = 0x3C;   /* f32 throw direction (CPU path) */
     constexpr ptrdiff_t ItemOwnerKart     = 0x40;
@@ -540,9 +597,9 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, Layer3DPass, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
-        PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, BlooperInkCheck, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset,
+        PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams,
     };
 
     constexpr u32 InstNop = 0xD503201F;

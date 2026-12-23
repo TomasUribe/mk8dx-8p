@@ -3,9 +3,11 @@
 #include "pause.hpp"
 
 #include "config.hpp"
+#include "hwtest.hpp"
 #include "drive58.hpp"
 #include "game.hpp"
 #include "ftrace.hpp"
+#include "gpupool.hpp"
 #include "hud.hpp"
 #include "layout.hpp"
 #include "select.hpp"
@@ -321,6 +323,98 @@ namespace mk8p::share {
         return -1;
     }
 
+    static bool s_StartCam[4] = {};   /* the race hasn't moved yet: player 5 + v's view does the start's camera sweep */
+    static f32 s_StartBlend[4] = {};
+    static f32 s_StartPos[4][2][3];
+    static bool s_StartHave[4] = {};
+
+    static void NewRaceCameras() {
+        for (s32 v = 0; v < 4; v++) {
+            s_StartCam[v] = true;
+            s_StartBlend[v] = 1.0f;
+            s_StartHave[v] = false;
+        }
+    }
+
+    /*
+     * Before the start the game sweeps players 1-4's cameras around their karts; players 5-8's stood still behind theirs (the sweep belongs to
+     * the view). Until kart v or v+4 moves off the grid, view 4+v shows kart v+4 the way view v shows kart v: its camera carried over from one kart's
+     * pose to the other's (kart +0x80: 3 x 4, axes in columns, translation +0xA4). Then it blends into the kart's own camera.
+     */
+    static void StartSweep(u8* mgr, s32 v, u8* x) {
+        if (v >= 4 || !s_StartCam[v])
+            return;
+        u8** cams = At<u8**>(mgr, game::CamMgrViewCams);
+        u8* src = cams != nullptr ? cams[v] : nullptr;
+        u8* kc[2] = { At<u8*>(CamEntry(mgr, v), 0), At<u8*>(CamEntry(mgr, drive::ExtraKart(v)), 0) };
+        u8* kart[2];
+        for (s32 i = 0; i < 2; i++) {
+            kart[i] = kc[i] != nullptr ? At<u8*>(kc[i] - 8, game::KartCamKart) : nullptr;
+            if (kart[i] == nullptr)
+                return;
+        }
+        if (src == nullptr)
+            return;
+        f32 from[9];   /* eye, target, up */
+        uintptr_t kind = At<uintptr_t>(src, 0) - Base();
+        if (kind == 0x12AFD40) {   /* sead::LookAtCamera */
+            std::memcpy(from, src + 0x38, sizeof(from));
+        } else if (kind == 0x12AFDE8) {   /* sead::DirectCamera: a view matrix (rows right, up, back; the sweep's) */
+            const f32* m = &At<f32>(src, 0x38);
+            for (s32 i = 0; i < 3; i++) {
+                from[i] = -(m[i] * m[3] + m[4 + i] * m[7] + m[8 + i] * m[11]);
+                from[3 + i] = from[i] - 50.0f * m[8 + i];
+                from[6 + i] = m[4 + i];
+            }
+        } else {
+            return;
+        }
+        const f32* m0 = &At<f32>(kart[0], 0x80);
+        const f32* mp = &At<f32>(kart[1], 0x80);
+        if (s_RaceLive && !s_StartHave[v]) {   /* the race's frames begin with the countdown */
+            s_StartHave[v] = true;
+            std::memcpy(s_StartPos[v][0], m0 + 9, 12);
+            std::memcpy(s_StartPos[v][1], mp + 9, 12);
+        }
+        auto far = [](const f32* a, const f32* b, f32 r) {
+            f32 dx = a[0] - b[0], dz = a[2] - b[2];
+            return dx * dx + dz * dz > r * r;
+        };
+        if (s_StartHave[v] && (far(m0 + 9, s_StartPos[v][0], 3.0f) || far(mp + 9, s_StartPos[v][1], 3.0f))) {
+            s_StartBlend[v] -= 1.0f / 30.0f;
+            if (s_StartBlend[v] <= 0.0f) {
+                s_StartCam[v] = false;
+                return;
+            }
+        }
+        if (far(from, m0 + 9, 300.0f))
+            return;   /* the course's fly-over */
+        auto move = [&](const f32* w, f32* out, bool dir) {
+            f32 d[3], l[3];
+            for (s32 i = 0; i < 3; i++)
+                d[i] = w[i] - (dir ? 0.0f : m0[9 + i]);
+            for (s32 c = 0; c < 3; c++)
+                l[c] = m0[3 * c] * d[0] + m0[3 * c + 1] * d[1] + m0[3 * c + 2] * d[2];
+            for (s32 i = 0; i < 3; i++)
+                out[i] = mp[i] * l[0] + mp[3 + i] * l[1] + mp[6 + i] * l[2] + (dir ? 0.0f : mp[9 + i]);
+        };
+        f32 to[9];
+        move(from, to, false);
+        move(from + 3, to + 3, false);
+        move(from + 6, to + 6, true);
+        if (config::Get().verbose || config::Get().selprobe) {
+            static u32 s_N = 0;
+            if (s_N++ % 60 == 0 && s_N < 3000)
+                LOG("startcam %d: kart %d at %d %d %d, eye %d %d %d -> kart %d at %d %d %d, eye %d %d %d (own %d %d %d)", v, v, (s32)m0[9], (s32)m0[10], (s32)m0[11],
+                    (s32)from[0], (s32)from[1], (s32)from[2], drive::ExtraKart(v), (s32)mp[9], (s32)mp[10], (s32)mp[11],
+                    (s32)to[0], (s32)to[1], (s32)to[2], (s32)At<f32>(x, 0x38), (s32)At<f32>(x, 0x3C), (s32)At<f32>(x, 0x40));
+        }
+        for (s32 i = 0; i < 9; i++) {
+            f32& o = At<f32>(x, 0x38 + 4 * i);
+            o += (to[i] - o) * s_StartBlend[v];
+        }
+    }
+
     /* Per frame, after the camera manager's update: extra layer v's camera follows kart v+4 (what C9568 does for a view, into our copy). */
     static void UpdateExtraCameras(u8* mgr) {
         for (s32 v = 0; v < Extra(); v++) {
@@ -339,6 +433,7 @@ namespace mk8p::share {
                     up[0] *= inv; up[1] *= inv; up[2] *= inv;
                 }
             }
+            StartSweep(mgr, v, x);
             auto update = reinterpret_cast<void (*)(u8*, u8*)>(At<uintptr_t*>(x, 0)[0x20 / 8]);
             update(x, x + 8);
             static u32 s_N[4] = {};
@@ -654,6 +749,7 @@ namespace mk8p::share {
             s32 r = At<s32>(Slot(re, v), 0x14);
             if (r >= 4 && r <= 7 && Extra() > 0) {
                 s_RaceLive = false;
+                gpupool::SetRace(false);
                 config::GuardArm();
             }
             /* grid58 moves every slot to its player's cell, shared or not. */
@@ -699,7 +795,7 @@ namespace mk8p::share {
     static u8* MenuKartEntry(s32 k);
 
     /* podium8chars: what karts 4-7 were last asked to load, and which of players 5-8 were seen idle since (podium guard) */
-    static u32 s_Asked[4] = { ~0u, ~0u, ~0u, ~0u };
+    static u64 s_Asked[4] = { ~0ull, ~0ull, ~0ull, ~0ull };
     static s32 s_Seen = 0;
 
     static u8* s_PlacedUnit[4] = {};   /* podium karts 5-8 whose model has been reset for the platform (PlatformKart) */
@@ -708,10 +804,14 @@ namespace mk8p::share {
     /* The menu's new karts 4-7 hold nothing yet, whatever the last ones were asked for. */
     void NewKartDirector(bool menu8) {
         s_MenuKarts = menu8;
-        if (!menu8)
+        if (!menu8) {
+            NewRaceCameras();
             return;
-        for (u32& a : s_Asked)
-            a = ~0u;
+        }
+        for (bool& c : s_StartCam)
+            c = false;
+        for (u64& a : s_Asked)
+            a = ~0ull;
         for (u8*& u : s_PlacedUnit)
             u = nullptr;   /* a new kart may reuse an old one's address */
         s_Seen = 0;
@@ -738,11 +838,11 @@ namespace mk8p::share {
         return At<u8*>(r, 0x160 + (At<s32>(r, 0x170) == 1 ? 8 : 0));
     }
 
-    u8* PodiumPlayerInfo(s32 kart, u8* base) {
+    u8* PodiumPlayerInfo(s32 kart) {
         if (!config::Get().podium8chars || kart < 4 || kart >= 8)
-            return base;
+            return nullptr;
         u8* rec = RacerRecord(kart);
-        return rec != nullptr && At<u8*>(rec, 0xD38) != nullptr && rec[0xD60] != 0 && At<s32>(rec, 0xD4C) >= 0 ? rec : base;
+        return rec != nullptr && At<u8*>(rec, 0xD38) != nullptr && rec[0xD60] != 0 && At<s32>(rec, 0xD4C) >= 0 ? rec : nullptr;
     }
 
     constexpr f32 PodiumZoom = 0.75f;   /* camera distance of players 5-8's podium shots, relative to the game's */
@@ -753,6 +853,14 @@ namespace mk8p::share {
         u8* dir = a != nullptr ? At<u8*>(a, 0x238) : nullptr;
         return dir != nullptr && k < At<s32>(dir, game::DirectorKartCount) ? At<u8**>(dir, game::DirectorKarts)[k] : nullptr;
     }
+
+    static bool MenuKartState(s32 kart, s32 state) {
+        u8* k = MenuKartEntry(kart);
+        return k != nullptr && At<s32>(k, 0x358) == state;
+    }
+
+    bool MenuKartWaiting(s32 kart) { return MenuKartState(kart, 4); }
+    bool MenuKartIdle(s32 kart) { return MenuKartState(kart, 3); }
 
     static void MenuKartViews() {
         u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + game::SceneState)(4);
@@ -771,6 +879,10 @@ namespace mk8p::share {
                 LOG("podium58: menu karts %d, states %d %d %d %d | %d %d %d %d", n, st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7]);
             }
         }
+        bool allIdle = true;
+        for (s32 k = 0; k < n; k++)
+            if (u8* kart = At<u8**>(dir, game::DirectorKarts)[k])
+                allIdle = allIdle && At<s32>(kart, 0x358) == 3;
         for (s32 k = 0; k < n && k < 8; k++) {
             u8* kart = At<u8**>(dir, game::DirectorKarts)[k];
             if (kart == nullptr || At<u8*>(kart, 8) == nullptr)
@@ -778,38 +890,46 @@ namespace mk8p::share {
             if (k >= 4) {
                 /*
                  * Player k+1's pick changed: the kart waits for its record (state 4, what the menu's 3DEF38 does for players 1-4) and the
-                 * racer manager's load step (618DD0: step 5) loads racer k's record from the configs; the director's own filter / swap /
-                 * load callbacks then reload the kart, once. Only with karts 4-7 idle (state 3): a step asked for while one of them was
-                 * still loading reloaded it into the set heap it was filling, which overflowed (1.5 MB): operator new gave null for its
-                 * Piranha Plant's effect user and the effect system was corrupted (the podium "freeze" of rounds 1-7).
+                 * racer manager's load step 5 loads racer k's record from the configs; the director's own filter / swap / load callbacks
+                 * then reload the kart, once. By the game's own rules (3DECB4): every kart idle (state 3), players 1-4's too, and through
+                 * 88259C(manager, mask), which refuses while a step runs (+0x5050) and marks its own. A step asked for past those (618DD0
+                 * directly, only karts 4-7 idle) while players 1-4's pick was loading lost one of the two (a kart waiting forever) or
+                 * replaced the files a kart was being built from (null model, crash in 68E9F4); an earlier version that didn't wait for
+                 * karts 4-7 either overflowed the kart's set heap (the podium "freeze" of rounds 1-7).
                  */
                 u32 chara, body, tire, glider;
-                /* only players in the game: with 5-7 players a request for an absent one's kart (B's unused slots still hold a pick) left it
-                 * waiting for a record the load step never makes (state 4), and the select flow waited for it forever (emulator, 5 players) */
-                if (config::Get().podium8chars && k - 4 < config::g_RequestedPlayers - 4 && selscreen::BPick(k - 4, chara, body, tire, glider)) {
+                if (config::Get().podium8chars && racers::PodiumPick(k - 4, chara, body, tire, glider)
+                    && !racers::MiiMissing(chara)) {
                     static s32 s_State[4] = { 3, 3, 3, 3 };
                     /* the whole pick, as one number; asked for once it has stood still a moment (3DECB4 waits 20 updates, too) */
-                    u32 pick = (chara & 0xFF) | (body & 0xFF) << 8 | (tire & 0xFF) << 16 | (glider & 0xFF) << 24;
-                    static u32 s_Pick[4] = {}, s_Still[4] = {};
+                    u64 pick = static_cast<u64>(selscreen::BColour(k - 4, chara)) << 32 | (chara & 0xFF) | (body & 0xFF) << 8 | (tire & 0xFF) << 16 | (glider & 0xFF) << 24;
+                    static u64 s_Pick[4] = {};
+                    static u32 s_Still[4] = {};
                     s_Still[k - 4] = pick == s_Pick[k - 4] ? s_Still[k - 4] + 1 : 0;
                     s_Pick[k - 4] = pick;
                     s_State[k - 4] = At<s32>(kart, 0x358);
                     u8* rm = reinterpret_cast<u8* (*)()>(Base() + 0x8ACE44)();
                     bool idle = s_State[0] == 3 && s_State[1] == 3 && s_State[2] == 3 && s_State[3] == 3;
-                    /* the podium guard (config.cpp): armed from the request until karts 4-7 are idle again, checked once every player's was seen (5-7
-                     * players: not all four, or the guard stayed and the next start switched podium8chars off) */
+                    /* the podium guard (config.cpp): armed from the request until karts 4-7 are idle again, checked once all
+                     * four were seen */
                     s_Seen |= 1 << (k - 4);
-                    if (idle && s_Seen == (1 << Extra()) - 1 && pick == s_Asked[k - 4])
+                    if (idle && s_Seen == 0xF && pick == s_Asked[k - 4])
                         config::PodiumGuardDisarm();
-                    if (pick != s_Asked[k - 4] && s_Still[k - 4] > 20 && rm != nullptr && idle) {
-                        config::PodiumGuardArm();
-                        s_Asked[k - 4] = pick;
-                        LOG("podium8chars: player %d's kart: character %d, body %d, tires %d, glider %d", k + 1, static_cast<s32>(chara),
-                            static_cast<s32>(body), static_cast<s32>(tire), static_cast<s32>(glider));
+                    if (pick != s_Asked[k - 4] && s_Still[k - 4] > 20 && rm != nullptr && allIdle && At<u64>(rm, 0x5050) == 0) {
+                        u8 views = kart[0x362];
                         kart[0x362] = static_cast<u8>(1u << k);   /* the views its models are shown in (16E184 at the end of the load) */
                         At<s32>(kart, 0x35C) = 0;
                         At<s32>(kart, 0x358) = 4;
-                        reinterpret_cast<bool (*)(u8*, s64, s32)>(Base() + 0x618DD0)(rm, 5, 0);
+                        if ((reinterpret_cast<u32 (*)(u8*, u32)>(Base() + 0x88259C)(rm, 1u << k) & 1) == 0) {   /* busy after all: next update */
+                            At<s32>(kart, 0x358) = 3;
+                            kart[0x362] = views;
+                        } else {
+                            allIdle = false;
+                            config::PodiumGuardArm();
+                            s_Asked[k - 4] = pick;
+                            LOG("podium8chars: player %d's kart: character %d, body %d, tires %d, glider %d", k + 1, static_cast<s32>(chara),
+                                static_cast<s32>(body), static_cast<s32>(tire), static_cast<s32>(glider));
+                        }
                     }
                 }
             }
@@ -867,6 +987,12 @@ namespace mk8p::share {
         reinterpret_cast<void (*)(u8*)>(Base() + 0x147AB4)(c);
     }
 
+    static bool s_React[4] = {};
+    void PodiumReact(s32 v) {
+        if (v >= 0 && v < 4 && v < config::g_RequestedPlayers - 4)
+            s_React[v] = true;
+    }
+
     void PlatformKart(s32 v, u8* kartV, u8* unit, u64 model) {
         s_OnPlatform[v] = false;
         u8* ctlV = kartV != nullptr ? At<u8*>(kartV, 0x30) : nullptr;
@@ -885,6 +1011,10 @@ namespace mk8p::share {
         }
         reinterpret_cast<void (*)(u8*, const f32*)>(Base() + 0x172C58)(unit, pose);
         GliderView(v, ctlV);
+        if (s_React[v]) {
+            s_React[v] = false;
+            reinterpret_cast<void (*)(u64)>(Base() + 0xE1B34)(model);   /* the driver's gesture and voice */
+        }
         At<f32>(unit, 0x11C) = 1.0f;   /* its size (14824C: 0.7 -> 1 while it pops up) */
         s_OnPlatform[v] = true;
     }
@@ -897,7 +1027,8 @@ namespace mk8p::share {
     }
 
     static void PlaceMenuPodiums(u8* re) {
-        MenuKartViews();
+        if (!config::Get().podium8chars)
+            MenuKartViews();
         f32 sc = At<f32>(re, game::ReScale);
         s32 need = config::g_RequestedPlayers - 4;
         for (s32 v = 0; v < 4; v++) {
@@ -915,7 +1046,7 @@ namespace mk8p::share {
                 continue;
             }
             for (s32 i = 0; i < 4; i++)
-                At<f32>(xl, game::LayerRect + 4 * i) = At<f32>(l3, game::LayerRect + 4 * i) - (i % 2 == 1 ? selscreen::RowStep2 * sc : 0.0f);
+                At<f32>(xl, game::LayerRect + 4 * i) = At<f32>(l3, game::LayerRect + 4 * i) - (i % 2 == 1 ? selscreen::RowStep2() * sc : 0.0f);
             if (u8* vb = At<u8*>(l3, game::LayerViewBlock)) {
                 std::memcpy(s_XVb[v], vb, 0xC0);
                 s_XVb[v][0x8] = 1;
@@ -984,6 +1115,9 @@ namespace mk8p::share {
     void BeforeSyncCameras(u8* re) {
         if (config::Get().widebattle58 && s_XReady && !LayersMode())
             HideExtraLayers();
+        /* with any player count: the hidden karts 4-7 need files of their own, too (racers::PodiumPick) */
+        if (config::Get().podium8chars && s_MenuKarts && re != nullptr && sel::KartsUp())
+            MenuKartViews();
         if (LayersMode()) {
             s_Placed = false;
             if (config::Get().podium8 && re != nullptr && sel::SelectUp() && At<s32>(re, game::ReLayout) == 3 && config::g_RequestedPlayers > 4) {
@@ -1202,7 +1336,8 @@ namespace mk8p::share {
      */
     void AutoDriveAll(u8* dir, bool newRace) {
         (void)newRace;
-        if (!config::Get().autodrive58 || dir == nullptr)
+        bool test = hwtest::Active();
+        if ((!config::Get().autodrive58 && !test) || dir == nullptr)
             return;
         /* frames per director: the menu's and the race's directors both run */
         static u8* s_Dir[4] = {};
@@ -1239,7 +1374,7 @@ namespace mk8p::share {
         static bool s_Players[4] = {};
         if (s_N == 1500)
             s_Players[i] = human0 && n > 4 && !s_MenuKarts;   /* decided once: after the switch kart 0 no longer counts as human */
-        if (!s_Players[i])
+        if (!s_Players[i] || (test && !hwtest::AutoDrive()))
             return;   /* not a race with players: the title / menu demo (no humans) or the menu's podium karts (4 or 8) */
         s32 last = config::Get().autodrive14 ? 4 : 8;
         for (s32 k = 0; k < n && k < config::g_RequestedPlayers && k < last; k++) {   /* the players' karts come first */
@@ -1255,6 +1390,14 @@ namespace mk8p::share {
             LOG("autodrive58: kart %d driven by the AI", k);
             s_Switched[i] = true;
         }
+    }
+
+    bool Finished(s32 k) {
+        u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + game::SceneState)(4);
+        u8* a = sc != nullptr ? At<u8*>(sc, 0x1B0) : nullptr;
+        u8* race = a != nullptr ? At<u8*>(a, 0x218) : nullptr;
+        u8** racers = race != nullptr ? At<u8**>(race, 0x68) : nullptr;
+        return racers != nullptr && racers[k] != nullptr && (racers[k][0x3C] & 4) != 0;
     }
 
     bool RaceOver(bool over) {
@@ -1296,10 +1439,13 @@ namespace mk8p::share {
         const auto& f = config::Get();
         s_Frames = newRace ? s_Draws : s_Frames + 1;
         s_RaceLive = true;
+        u8* state = pause::RaceState();   /* none in the main menu's own race; 6 from the countdown on, not in the course intro */
+        gpupool::SetRace(LayersMode() && Extra() > 0 && state != nullptr && *reinterpret_cast<s32*>(state) == 6);
         config::GuardDisarm();
         config::PodiumGuardDisarm();   /* the race runs: whatever the character screen was still loading is over */
-        if (newRace)
+        if (newRace) {
             s_Blank = f.blank58;
+        }
         if (!On() || Extra() == 0)
             return;
         u32 half = HalfFor(s_Frames) ^ Flip();

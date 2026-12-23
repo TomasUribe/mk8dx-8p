@@ -30,16 +30,18 @@ int main() {
     p = picks::For(3);
     CHECK(p && p->character == -1 && p->body == 25 && p->tire == -1 && p->glider == 14);
 
-    CHECK(picks::ParseToken("p5=mii"));
-    CHECK(picks::For(0) == nullptr);
     CHECK(picks::ParseToken("p5=nobody"));
     CHECK(picks::For(0) == nullptr);
     CHECK(picks::ParseToken("p5=mario/notakart"));
     CHECK(picks::For(0) == nullptr);
     CHECK(picks::ParseToken("p5=53"));
     CHECK(picks::For(0) == nullptr);
+    CHECK(picks::ParseToken("p5=mii"));
+    p = picks::For(0);
+    CHECK(p && p->character == 29);
     CHECK(picks::ParseToken("p5=52"));   /* the other Mii id */
-    CHECK(picks::For(0) == nullptr);
+    p = picks::For(0);
+    CHECK(p && p->character == 52);
 
     /* aliases and last entries */
     CHECK(picks::ParseToken("p5=dk/mastercyclezero/ancient/paraglider"));

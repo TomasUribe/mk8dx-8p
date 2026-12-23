@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "config.hpp"
+#include "hwtest.hpp"
 #include "drive58.hpp"
 #include "game.hpp"
 #include "share.hpp"
@@ -145,7 +146,9 @@ namespace mk8p::hud {
         /* The view a real RaceView page (0x65+v) belongs to, else -1. */
         s32 RealView(u8* page) {
             u32 id = At<u32>(page, game::PageId);
-            return id >= game::RaceViewPageId && id < game::RaceViewPageId + MaxViews ? id - game::RaceViewPageId : -1;
+            /* in the menus dual8's copies of the select pages have the same ids */
+            return id >= game::RaceViewPageId && id < game::RaceViewPageId + MaxViews && At<uintptr_t>(page, 0) == Base() + game::RaceViewVtable
+                       ? id - game::RaceViewPageId : -1;
         }
     }
 
@@ -330,10 +333,14 @@ namespace mk8p::hud {
     }
 
     void AfterUiSetup(u8* scene) {
-        if (!On() || scene == nullptr)
+        if (scene == nullptr)
             return;
+        /* the select screen copies give their ids back for any race: after going back from a 5-8 player screen they would stand in for the unused
+         * RaceView pages (103, 104) of a race with 2-4 players */
         if (config::Get().sel8)
-            selscreen::ForgetPages();   /* the select screen copies' ids (and the menu's pages with them) are gone */
+            selscreen::ForgetPages();
+        if (!On())
+            return;
         u8* reg = Fn<u8* (*)()>(game::UiPageRegistry)();
         u8* mgr = Manager();
         if (reg == nullptr || mgr == nullptr)
@@ -594,26 +601,19 @@ namespace mk8p::hud {
             u8* re = At<u8*>(extra, 0x1F8);
             if (rr != nullptr && re != nullptr && At<u8*>(rr, 0x198) != nullptr && At<u8*>(re, 0x198) == nullptr) {
                 Fn<void (*)(u8*)>(game::RankPartInit)(re);
-                /* Its init only shows the part and enters state 1 when the race scene doesn't exist yet (513B20's tail);
-                 * do what that tail does (show the pane, play the in animation, state 1). */
-                if (At<s32>(re, 0x1D8) == 0 && At<u8**>(re, 0x70) != nullptr && *At<u8**>(re, 0x70) != nullptr) {
-                    Fn<void (*)(u8*, s32)>(game::PartSetVisible)(re + 0x30, 1);
-                    re[0xA8] = 1;
-                    Fn<void (*)(f32, u8*, s32)>(game::AnimSetFrame)(1.0f, *At<u8**>(re, 0x70), 0);
-                    At<s32>(re, 0x1D8) = 1;
-                    re[0x1E0] = 0;
-                }
                 LOG("hud58: player %d's rank part initialised (racer %p, rank %d)", v + 5, At<u8*>(re, 0x198), At<s16>(re, 0x1D4));
             }
+            /* the number itself appears a moment after GO, like players 1-4's (the game's own update does it) */
         }
         /*
-         * Place number colours: the rank part's colour animation picks per-player textures (frame mode - 1 + 8 / 12, 513B20; mode
-         * +0x1DC = player 1-4), so player v+5's part starts from the closest of players 1-4's textures and its five pictures
-         * (+0x1A8..+0x1C8) multiply it into the Switch 2 colour with their vertex colours (+0xE8, 4 corners RGBA).
+         * Place number colours: the rank part's colour animation has 16 textures (513B20: mode +0x1DC = player 1-4: mode - 1 + 8 for the
+         * first three places, + 12 for the rest; 5 / 6, the teams' red / blue: mode - 1 / + 1; 0 gold, 1 silver). Switch 2's players 5 and 6
+         * are exactly that red and blue. Players 7 and 8: silver and player 1's yellow, multiplied into violet and orange by the vertex
+         * colours of its five pictures (+0x1A8..+0x1C8, 4 corners at +0xE8, linear RGBA bytes).
          */
         {
-            static const u8 Mode[4] = { 3, 2, 3, 1 };   /* coral -> red, cyan -> blue, coral -> purple, yellow -> orange */
-            static const u32 Mul[4] = { 0xFF7378EEu, 0xFFFF8CFFu, 0xFFFF4D8Cu, 0xFFFF9FF5u };   /* RGBA bytes, little-endian */
+            static const u8 Mode[4] = { 5, 6, 3, 1 };
+            static const u32 Mul[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFF82AFFu, 0xFFFF5DFFu };
             u8* rp = At<u8*>(extra, 0x1F8);
             if (rp != nullptr) {
                 if (rp[0x1DC] != Mode[v] && rp[0x1DC] != 0) {
@@ -624,6 +624,8 @@ namespace mk8p::hud {
                     if (u8* pic = At<u8*>(rp, po))
                         for (s32 c = 0; c < 4; c++)
                             At<u32>(pic, 0xE8 + c * 4) = Mul[v];
+                if (v == 2 && rp[0x1DC] != 0 && At<u8**>(rp, 0x70) != nullptr && At<u32>(rp, 0x68) > 1 && At<u8**>(rp, 0x70)[1] != nullptr)
+                    reinterpret_cast<void (*)(f32, u8*, s32)>(Base() + 0x8AD3C4)(1.0f, At<u8**>(rp, 0x70)[1], 0);   /* the silver texture */
             }
         }
         /*
@@ -652,7 +654,7 @@ namespace mk8p::hud {
          * coral, yellow). Not in team races: their frames are the teams'.
          */
         if (config::Get().hudcol58 && !TeamRace()) {
-            static const u32 Mul[4] = { 0xFF4A4AFFu, 0xFFFF9C40u, 0xFFFF4D8Cu, 0xFF3FA0FFu };   /* RGBA bytes, little-endian: red, blue, purple, orange */
+            static const u32 Mul[4] = { 0xFF2127FFu, 0xFFDE3011u, 0xFFEE0C77u, 0xFF032DE8u };   /* linear RGBA bytes, little-endian: Switch 2's (238,102,94), (68,112,223), (170,58,231), (229,109,28) over the white ring */
             for (ptrdiff_t po : { 0x1F0, 0x200 })
                 if (u8* part = At<u8*>(extra, po)) {
                     u8* lay = At<u8*>(part + 0x30, 0x10);
@@ -738,6 +740,18 @@ namespace mk8p::hud {
         Kept s_Kept[640];
         s32 s_NKept = 0, s_KeptNext = 0;   /* the walk visits the panes in the same order every frame: the next one is usually the one after the last */
 
+        /* Switch 2's sizes of the item box, place and coins / lap against that rule (frames of xyrQfoJ_hqw 2:30 and 1YMfV90srJQ 0:40) */
+        f32 HudSize(u8* pane) {
+            const char* name = reinterpret_cast<const char*>(pane + game::PaneName);
+            bool four = Extra() > 2;
+            if (!config::Get().grid58 || Extra() <= 0)
+                return 1.0f;
+            if (std::strncmp(name, "N_ItemBoxPos_00", 24) == 0) return four ? 1.17f : 0.885f;
+            if (std::strncmp(name, "N_RankPos_00", 24) == 0) return four ? 1.08f : 1.05f;
+            if (std::strncmp(name, "N_LapCoinPos_00", 24) == 0) return four ? 1.05f : 1.0f;
+            return 1.0f;
+        }
+
         void Unsquish(u8* parent, f32 cx, f32 cy, s32 depth = 0) {
             if (parent == nullptr || depth > 5)
                 return;
@@ -772,7 +786,8 @@ namespace mk8p::hud {
                         continue;
                     }
                     k = &s_Kept[s_NKept++];
-                    *k = { p, sc[0], sc[1] };
+                    f32 size = HudSize(p);
+                    *k = { p, sc[0] * size, sc[1] * size };
                 }
                 sc[0] = k->sx * cx;
                 sc[1] = k->sy * cy;
@@ -792,7 +807,7 @@ namespace mk8p::hud {
         return e != nullptr ? At<s32>(e, game::EntryKart) : -1;
     }
 
-    u32 RowHighlight(s32 racer, u32 frame) {
+    u32 RowHighlight(s32 racer, u32 frame, bool mapIcon) {
         s32 extra = config::g_RequestedPlayers - 4;
         if (racer >= 0 && racer < 32)
             s_Recolour &= ~(1u << racer);
@@ -801,18 +816,25 @@ namespace mk8p::hud {
         s32 kart = KartOfRacer(racer);
         if (kart < 4 || kart >= 4 + extra || kart >= 8)
             return frame;
-        /* The row animation has team frames past the 4 player colours (emulator, run l): 6 red, 7 blue (Switch 2's players 5 and 6), 8 / 9
-         * another blue / red, and nothing further (10 / 11 repeat them). Players 7 and 8 (purple, orange on Switch 2) take player 3's coral
-         * and player 1's yellow, and RowsTick multiplies their bar (P_Base_00, vertex colours white otherwise) into purple / orange. */
-        static const u32 Frame[4] = {6, 7, 3, 1};
+        /* The row animation has team frames past the 4 player colours (emulator, run l): 6 red, 7 blue, 8 / 9 another blue / red, and nothing
+         * further (10 / 11 repeat them). On the map icons 6 and 7 are Switch 2's players 5 and 6, and the CPUs' white ring is painted by
+         * MapIconsTick for 7 and 8. On the results board the team frames have white text, Switch 2's players 5-8 dark text like 1-4: they
+         * take player 3's frame and RowsTick paints the bar. */
+        if (mapIcon)
+            return kart < 6 ? static_cast<u32>(kart + 2) : frame;
         if (racer < 32)
-            s_Recolour |= 1u << racer;   /* players 7 / 8: RowsTick paints the bar (not in team races: their frame isn't 5) */
-        return Frame[kart - 4];
+            s_Recolour |= 1u << racer;   /* RowsTick paints the bar (not in team races: their frame isn't 5) */
+        return 3;
     }
 
     /* results board rows (RankingRow::set 5205CC): the racer of each row, for players 7 / 8's colours */
     namespace {
-        struct Row { u8* row; uintptr_t vt; s32 racer; };
+        /* a UI part's page (+0x50) and that page's scene (+0xF0) */
+        u8* SceneOf(u8* part) {
+            u8* page = At<u8*>(part + 0x30, 0x20);
+            return page != nullptr ? At<u8*>(page, 0xF0) : nullptr;
+        }
+        struct Row { u8* row; uintptr_t vt; s32 racer; u8* scene; };
         Row s_Rows[16] = {};
         u8* FindIn(u8* parent, const char* name, s32 depth) {
             if (parent == nullptr || depth > 6)
@@ -847,11 +869,11 @@ namespace mk8p::hud {
         }
         if (free < 0)
             free = 0;
-        s_Rows[free] = { row, At<uintptr_t>(row, 0), racer };
+        s_Rows[free] = { row, At<uintptr_t>(row, 0), racer, SceneOf(row) };
     }
 
     namespace {
-        struct MapIcon { u8* icon; uintptr_t vt; };
+        struct MapIcon { u8* icon; uintptr_t vt; u8* scene; };
         MapIcon s_MapIcons[4] = {};
     }
 
@@ -859,8 +881,38 @@ namespace mk8p::hud {
         s32 k = At<s32>(icon, 0xB4) - 4;
         if (k < 0 || k >= 4 || k >= config::g_RequestedPlayers - 4 || At<u8*>(icon, 0xE0) == nullptr)
             return;
-        s_MapIcons[k] = { icon, At<uintptr_t>(icon, 0) };
+        s_MapIcons[k] = { icon, At<uintptr_t>(icon, 0), SceneOf(icon) };
         reinterpret_cast<void (*)(u8*, u32)>(Base() + 0x8ADE74)(At<u8*>(icon, 0xE0), 1);   /* Pane::setVisible, as 50A644 for a human */
+    }
+
+    /*
+     * A UI scene closes its pages: what RowsTick repaints every frame goes with it. The memory is given to the next race's scenes and layouts, and the
+     * old row's class pointer can still be there (a crash in the load of the next race, automatic test 8).
+     */
+    void OnSceneClose(u8* scene) {
+        s32 rows = 0, icons = 0;
+        for (auto& r : s_Rows)
+            if (r.row != nullptr && (r.scene == scene || r.scene == nullptr)) {
+                r = {};
+                rows++;
+            }
+        for (auto& m : s_MapIcons)
+            if (m.icon != nullptr && (m.scene == scene || m.scene == nullptr)) {
+                m = {};
+                icons++;
+            }
+        bool race = s_RacePage != nullptr && At<u8*>(s_RacePage, 0xF0) == scene;
+        if (race)
+            s_RacePage = nullptr;
+        if (rows + icons > 0 || race)
+            LOG("hud58: UI scene %p closes: %d result rows, %d map icons%s forgotten", scene, rows, icons, race ? ", the race page" : "");
+    }
+
+    void AfterMapParams(u8* page) {
+        if (Extra() <= 0 || !On() || !config::Get().grid58)
+            return;
+        for (ptrdiff_t o : { 0x338, 0x33C, 0x340, 0x344 })
+            At<f32>(page, o) *= 2.0f / 3.0f;
     }
 
     void MapIconsTick() {
@@ -873,27 +925,73 @@ namespace mk8p::hud {
             u8* bg = At<u8*>(m.icon, 0xE0);
             if (bg != nullptr && At<uintptr_t>(bg, 0) == Base() + game::PicturePaneVtable)   /* vertex colours */
                 for (s32 c = 0; c < 4; c++)
-                    At<u32>(bg, 0xE8 + 4 * c) = k == 2 ? 0xFFFF4D8Cu : 0xFF3FA0FFu;
+                    At<u32>(bg, 0xE8 + 4 * c) = k == 2 ? 0xFFBE0251u : 0xFF0845C2u;
+        }
+    }
+
+    /* slotprobe: does every player's item box show what the player holds? Logs each change, and each disagreement that lasts half a second. */
+    static u32 s_Disagreements = 0;
+    u32 SlotDisagreements() { return s_Disagreements; }
+
+    s32 ExtraPagesUp() {
+        s32 n = 0;
+        for (s32 v = 0; v < Extra() && v < 4; v++) {
+            u8* page = ExtraPage(Manager(), v);
+            u8* root = page != nullptr ? RootPane(s_ViewObj[v]) : nullptr;
+            n += root != nullptr && (root[game::PaneFlags] & 1) != 0;
+        }
+        return n;
+    }
+
+    static void SlotProbe() {
+        static s32 s_Was[8], s_Bad[8];
+        u8* mgr = Manager();
+        for (s32 p = 0; p < 4 + Extra() && p < 8; p++) {
+            u8* page = p < 4 ? PageById(mgr, game::RaceViewPageId + p) : ExtraPage(mgr, p - 4);
+            u8* part = page != nullptr ? At<u8*>(page, 0x1F0) : nullptr;
+            u8* owner = part != nullptr ? At<u8*>(part, 0xB8) : nullptr;
+            u8* lay = part != nullptr ? At<u8*>(part + 0x30, 0x10) : nullptr;
+            u8* root = lay != nullptr ? At<u8*>(lay, 0x18) : nullptr;
+            if (owner == nullptr || root == nullptr || At<u8*>(owner, 0x60) == nullptr || At<u8*>(owner, 0x68) == nullptr)
+                continue;
+            auto empty = reinterpret_cast<bool (*)(u8*, u32)>(Base() + 0x41088);
+            s32 cur = At<s32>(part, 0x1F8) & 1;
+            bool has = !empty(owner, 0) || !empty(owner, 1), shown = (root[game::PaneFlags] & 1) != 0;
+            bool slot = At<s32>(part, 0x200) != 0 || At<s32>(part, 0x204) != 0;
+            bool agree = has == (shown && slot) && (!has || ((At<s32>(part, 0x200) != 0) == !empty(owner, cur)));
+            s32 now = 1 | has << 1 | shown << 2 | slot << 3 | (At<s32>(owner, game::ItemOwnerKart) & 15) << 4
+                | (At<s32>(At<u8*>(owner, 0x60 + 8 * cur), 200) & 63) << 8 | !empty(owner, cur) << 14 | !empty(owner, cur ^ 1) << 15;
+            s_Bad[p] = agree ? 0 : s_Bad[p] + 1;
+            if (s_Bad[p] == 30 && !share::Finished(p))
+                s_Disagreements++;
+            if ((config::Get().slotprobe && now != s_Was[p]) || s_Bad[p] == 30)
+                LOG("slotprobe: player %d (kart %d): holds %d (slots %d %d, item %d), box shown %d, states %d %d, root alpha %d%s", p + 1,
+                    At<s32>(owner, game::ItemOwnerKart), has, !empty(owner, cur), !empty(owner, cur ^ 1), At<s32>(At<u8*>(owner, 0x60 + 8 * cur), 200),
+                    shown, At<s32>(part, 0x200), At<s32>(part, 0x204), root[0x59], s_Bad[p] == 30 ? "  DISAGREE" : "");
+            s_Was[p] = now;
         }
     }
 
     void RowsTick() {
         MapIconsTick();
+        if ((config::Get().slotprobe || hwtest::Active()) && s_RacePage != nullptr && s_Active[0] && s_RealShown[0])   /* not while the race loads: the pages aren't built */
+            SlotProbe();
         for (auto& r : s_Rows) {
             if (r.row == nullptr || At<uintptr_t>(r.row, 0) != r.vt)
                 continue;
             /*
-             * Players 7 / 8: the bar is the window pane W_BG_00, whose four vertex colours (+0xF0, RGBA bytes, top two lighter, alpha
+             * Players 5-8: the bar is the window pane W_BG_00, whose four vertex colours (+0xF0, RGBA bytes, top two lighter, alpha
              * 0xDC) the highlight animation writes each frame (player 3's coral ff6464 / ff1e1e, yellow ffff00 / ffaa00 ...): written over
-             * with purple / orange after the scene's update.
+             * with Switch 2's colours after the scene's update.
              */
             s32 kart = KartOfRacer(r.racer);
-            if ((kart != 6 && kart != 7) || kart - 4 >= config::g_RequestedPlayers - 4 || r.racer >= 32 || (s_Recolour & (1u << r.racer)) == 0)
+            if (kart < 4 || kart > 7 || kart - 4 >= config::g_RequestedPlayers - 4 || r.racer >= 32 || (s_Recolour & (1u << r.racer)) == 0)
                 continue;
             if (u8* bar = RowPane(r.row, "W_BG_00")) {
-                static const u32 Top[2] = { 0xDCFF50B4u, 0xDC32A0FFu }, Bottom[2] = { 0xDCC81E78u, 0xDC0064E6u };
-                At<u32>(bar, 0xF0) = At<u32>(bar, 0xF4) = Top[kart - 6];
-                At<u32>(bar, 0xF8) = At<u32>(bar, 0xFC) = Bottom[kart - 6];
+                static const u32 Top[4] = { 0xDC1823D8u, 0xDCC63912u, 0xDCDE126Eu, 0xDC0430C7u };   /* linear light; from xyrQfoJ_hqw 4:22 */
+                static const u32 Bottom[4] = { 0xDC0608CFu, 0xDCB71D18u, 0xDCC00343u, 0xDC0415B1u };
+                At<u32>(bar, 0xF0) = At<u32>(bar, 0xF4) = Top[kart - 4];
+                At<u32>(bar, 0xF8) = At<u32>(bar, 0xFC) = Bottom[kart - 4];
             }
         }
     }
@@ -959,6 +1057,14 @@ namespace mk8p::hud {
         PlaceFront(s_RealObj[v], fit / nx, fit / ny);
     }
 
+    s32 ItemBoxOnRight(s32 kart) {
+        s32 players = 4 + Extra(), cols = players <= 6 ? 3 : 4;
+        if (!On() || !config::Get().grid58 || kart < 0 || kart >= players)
+            return -1;
+        f32 indent = kart >= cols && !share::SpareCell() ? 0.5f * static_cast<f32>(2 * cols - players) : 0.0f;
+        return cols == 4 && static_cast<f32>(kart % cols) + 0.5f + indent > 2.0f ? 1 : 0;
+    }
+
     void GridSides(s32 cols, s32 players, bool spare) {
         /*
          * Switch 2's HUD sides (TARGET-LAYOUT.md, 8-player footage xyrQfoJ_hqw / 5-player 1YMfV90srJQ): 4 columns: item box, place and coins / lap
@@ -994,14 +1100,16 @@ namespace mk8p::hud {
             pause::SetCell(p, (centre - 0.5f) * 1280.0f);
             bool right = centre > 0.5f;
             bool outer = cols == 4 && right;
-            struct { const char* name; f32 x; } set[] = {
-                { "N_ItemBoxPos_00", outer ? 218.0f : -218.0f },
-                { "N_RankPos_00", (cols == 3 || right) ? 235.0f : -235.0f },
-                { "N_LapCoinPos_00", outer ? 223.0f : -201.0f },
+            /* the first three measured on Switch 2 frames (HudSize has their sizes); y 0 = as the game has it */
+            bool four = cols == 4;
+            struct { const char* name; f32 x, y; } set[] = {
+                { "N_ItemBoxPos_00", four ? (outer ? 189.0f : -189.0f) : -205.0f, four ? 130.9f : 126.4f },
+                { "N_RankPos_00", four ? (right ? 219.0f : -219.0f) : 218.0f, four ? -121.6f : -129.5f },
+                { "N_LapCoinPos_00", four ? (outer ? 181.0f : -184.0f) : -182.6f, four ? -159.0f : -144.0f },
                 /* battles (players 2 and 3's scores were behind the minimap); no Switch 2 battle footage to compare with */
-                { "N_BtScore_MlTeamPos_00", outer ? 235.0f : -235.0f },
-                { "L_BtCoinCount_00", outer ? 258.0f : -258.0f },
-                { "L_BtKeidoroCoin_00", outer ? 294.0f : -201.0f },
+                { "N_BtScore_MlTeamPos_00", outer ? 235.0f : -235.0f, 0.0f },
+                { "L_BtCoinCount_00", outer ? 258.0f : -258.0f, 0.0f },
+                { "L_BtKeidoroCoin_00", outer ? 294.0f : -201.0f, 0.0f },
             };
             /*
              * Split / KeepShape correct the pairs (player k and k + 4). With 5-7 players some of players 1-4 have no partner; their HUD kept the
@@ -1028,8 +1136,10 @@ namespace mk8p::hud {
                 if (pane == nullptr)
                     continue;
                 f32* t = reinterpret_cast<f32*>(pane + game::PaneTranslate);
-                if (t[0] != e.x) {
+                if (t[0] != e.x || (e.y != 0.0f && t[1] != e.y)) {
                     t[0] = e.x;
+                    if (e.y != 0.0f)
+                        t[1] = e.y;
                     pane[game::PaneFlags] |= game::PaneMtxDirty;
                 }
             }

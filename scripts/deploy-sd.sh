@@ -36,6 +36,15 @@ if [ -n "$BISECT" ]; then
     rm -f "$SD/mk8dx-8p/bisect-results.txt"
     echo "bisect: $(grep -c -v '^#' "$BISECT") configs, one per game boot"
 fi
+# the automatic test (hwtest flag): a last run's report and logs go to hardware-runs/ first, then the test starts from its first part
+if [ -n "$CONFIG" ] && grep -qx hwtest "$CONFIG"; then
+    if ls "$SD"/mk8dx-8p/hwtest-*.txt >/dev/null 2>&1; then
+        "$ROOT/scripts/collect-run.sh" "$SD"
+        rm -f "$SD"/mk8dx-8p/hwtest-*.txt
+    fi
+    echo new > "$SD/mk8dx-8p/hwtest-state.txt"
+    echo "automatic test: starts by itself with the game, see docs/TESTING.md"
+fi
 if [ -n "$CONFIG" ]; then
     cp "$CONFIG" "$SD/mk8dx-8p/config.txt"
     echo "config: $(grep -v '^#' "$CONFIG" | tr '\n' ' ')"

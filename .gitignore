@@ -18,3 +18,5 @@ mod/*.lst
 # console logs can be committed deliberately (git add -f) once checked
 hardware-runs/
 __pycache__/
+# scripts/pack-hwtest.sh
+mk8dx-8p-console-test.zip

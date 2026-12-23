@@ -4,6 +4,7 @@
 
 #include "config.hpp"
 #include "game.hpp"
+#include "motion.hpp"
 #include "npad.hpp"
 #include "pause.hpp"
 #include "sd_log.hpp"
@@ -27,7 +28,9 @@ namespace mk8p::drive {
         constexpr ptrdiff_t InItemHeld = 0x7;   /* u8, set with Item */
         constexpr ptrdiff_t InSteerX   = 0xC;   /* f32, -1..1 */
         constexpr ptrdiff_t InSteerY   = 0x10;
-        constexpr ptrdiff_t InStickX   = 0x14;
+        constexpr ptrdiff_t InStickX   = 0x14;   /* the stick, or the tilt with motion steering */
+        constexpr ptrdiff_t InMotion   = 0x4;    /* u8 */
+        constexpr ptrdiff_t InOnlyStick = 0x18;  /* the stick with motion steering, else 0 */
         constexpr ptrdiff_t InEnd      = 0x24;
 
         /* The race's buttons (run 5: A and Y accelerate, B brakes, X looks back). npad::Read turns a sideways Joy-Con into the same layout. */
@@ -249,9 +252,24 @@ namespace mk8p::drive {
             s_DriftHeld[slot] = drift;
             f32 x = Axis(st.lx);
             f32 y = Axis(st.ly);
+            f32 flip = motion::Flipped() ? -1.0f : 1.0f;
+            x *= flip;
+            At<f32>(input, InStickX) = x;
+            f32 tilt = 0.0f;
+            if (pause::MotionSteering(slot) && motion::Tilt(slot, tilt)) {   /* HumanSource::stick, 179EC8 */
+                tilt *= flip;
+                input[InMotion] = 1;
+                At<f32>(input, InStickX) = tilt;
+                At<f32>(input, InOnlyStick) = x;
+                x += tilt;
+                f32 len = __builtin_sqrtf(x * x + y * y);
+                if (len > 1.0f) {
+                    x /= len;
+                    y /= len;
+                }
+            }
             At<f32>(input, InSteerX) = x;
             At<f32>(input, InSteerY) = y;
-            At<f32>(input, InStickX) = x;
         }
         /*
          * Smart steering from player 5 + slot's pause menu. The driver unit setup 1728A0 turns it on from the Player's +0x20C (unit +0x1CC

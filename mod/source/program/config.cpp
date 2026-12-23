@@ -1,5 +1,6 @@
 #include "config.hpp"
 
+#include "hwtest.hpp"
 #include "picks.hpp"
 #include "sd_log.hpp"
 #include "lib.hpp"
@@ -38,7 +39,7 @@ namespace mk8p::config {
             F(rateprobe) F(layers58) F(occl58) F(xhide58) F(wide58) F(podium8) F(pause58) F(assist58) F(rumble58) F(padcpu58)
             F(wait58) F(stateprobe) F(camhalf1) F(widebattle58) F(hudcol58) F(autodrive58) F(podium8chars) F(cap58)
             F(drivemanual) F(padstack) F(applet8) F(slow58) F(phase58) F(ahead58) F(target58) F(noclip58) F(flip58)
-            F(frametrace) F(blank58) F(hud58) F(grid58) F(spare58) F(iconstress) F(vpad58) F(selprobe) F(vmirror58) F(steady58)
+            F(frametrace) F(blank58) F(hud58) F(grid58) F(spare58) F(iconstress) F(vpad58) F(selprobe) F(slotprobe) F(hwtest) F(vmirror58) F(steady58)
             F(randpicks58) F(verbose)
         };
 #undef F
@@ -59,6 +60,10 @@ namespace mk8p::config {
             if (tok == "autodrive14") {
                 s_Flags.autodrive58 = true;
                 s_Flags.autodrive14 = true;
+            } else if (tok.size() >= 10 && tok.size() <= 11 && tok.substr(0, 9) == "testitem=" && tok[9] >= '0' && tok[9] <= '9') {
+                s_Flags.testitem = tok[9] - '0';
+                if (tok.size() == 11 && tok[10] >= '0' && tok[10] <= '9')
+                    s_Flags.testitem = s_Flags.testitem * 10 + (tok[10] - '0');
             } else if (tok.size() == 7 && tok.substr(0, 6) == "block=" && tok[6] >= '0' && tok[6] <= '9') {
                 s_Flags.block58 = static_cast<u32>(tok[6] - '0');
             } else if (tok.size() == 6 && tok.substr(0, 5) == "hide=" && tok[5] >= '0' && tok[5] <= '9') {
@@ -222,6 +227,9 @@ namespace mk8p::config {
      * stays until scripts/deploy-sd.sh removes the file.
      */
     void ApplyGuard() {
+        if (s_Flags.hwtest && hwtest::FreshStart())   /* an automatic test starts with everything on */
+            for (const char* p : { GuardPath, GuardStagePath, PodiumGuardPath, PodiumOffPath, BootGuardPath, BootOffPath })
+                nn::fs::DeleteFile(p);
         char buf[16];
         s32 stage = 0;
         if (ReadSmall(GuardStagePath, buf, sizeof(buf)) > 0)
@@ -245,7 +253,8 @@ namespace mk8p::config {
         }
         if (s_Flags.podium8chars && ReadSmall(PodiumOffPath, pm, sizeof(pm)) >= 0) {
             s_Flags.podium8chars = false;
-            LOG("loadguard: podium8chars off (podiumoff.txt; scripts/deploy-sd.sh resets it)");
+            s_Flags.podium58 = false;   /* without the reloads karts 4-7 keep players 1-4's files after those are given back */
+            LOG("loadguard: podium58 and podium8chars off (podiumoff.txt; scripts/deploy-sd.sh resets it)");
         }
         if (ReadSmall(BootGuardPath, pm, sizeof(pm)) >= 0) {
             nn::fs::DeleteFile(BootGuardPath);

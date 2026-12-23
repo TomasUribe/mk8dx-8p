@@ -42,6 +42,7 @@ namespace mk8p::config {
         bool ahead58 = false;  /* views58 applies the next pair's camera one frame early (on the uncaptured frame) */
         bool target58 = false; /* the shared views' target kart follows the half too (course visibility, HUD data) */
         bool noclip58 = false; /* shared quarters ignore course clip areas (run 13: track pieces hidden for player 5) */
+        s32 testitem = -1;     /* testitem=N (testing): player 1's item boxes always give item N (5 = Blooper) */
         u32 block58 = 0;       /* block=N: frames per half (0 = 2, or 3 with steady58) */
         u32 hide58 = 1;        /* hide=N: frames at the start of each block the shared layer is hidden (blank58) */
         bool applet8 = false;  /* the controller prompt of a 5-8 player start is called for up to 8 players (keeps pads 5-8 connected) */
@@ -72,6 +73,8 @@ namespace mk8p::config {
         bool vmirror58 = false; /* ... or by a copy of player 1's pad */
         bool randpicks58 = false; /* players 5-8 get random characters and kart parts every race (config p5=..p8= fields win) */
         bool selprobe = false; /* probe: log every UI page opened / shown / hidden (names), to map the character / kart select flow */
+        bool hwtest = false;   /* the automatic test for a real console: virtual controllers and a script (hwtest.cpp) */
+        bool slotprobe = false; /* probe: log what every player holds and what their item box shows, and every disagreement */
         bool hudcol58 = false; /* hud58: players 5 and 6 get the red / blue team colours on their item box, lap and coin parts (Switch 2: red, blue) */
         bool autodrive14 = false; /* testing: autodrive58 for players 1-4 only (do players 5-8 get cut off when 1-4 finish?) */
         bool stateprobe = false; /* probe: log the race state word's address once a race runs */

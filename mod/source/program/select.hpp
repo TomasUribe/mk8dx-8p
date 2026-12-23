@@ -42,6 +42,7 @@ namespace mk8p::sel {
     s32 Round();
     /* A character or kart parts select screen is up (sel58 probe window). */
     bool SelectUp();
+    bool KartsUp();   /* a character or parts screen is up, with any number of players */
     /* A race is being set up: the select screens are over whatever page came last (only the VS rules and course pages say so themselves; in Grand
      * Prix and Battle the menu's podium setup, racers 5-8 typed human, leaked into the race's load and players 5-8 could lose their karts). */
     void OnRaceSetup();
@@ -49,5 +50,6 @@ namespace mk8p::sel {
     /* Round 2's picks for extra player s (0..3): {body, tire, glider, character}, or nullptr. */
     const u32* ExtraPick(s32 s);
     /* dual8: players 5-8's picks from the single select screen */
-    void SetExtraPick(s32 s, u32 body, u32 tire, u32 glider, u32 chara);
+    bool HasColours(u32 chara);
+    void SetExtraPick(s32 s, u32 body, u32 tire, u32 glider, u32 chara, u32 variant);
 }

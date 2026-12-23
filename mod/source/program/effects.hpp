@@ -16,6 +16,14 @@ namespace mk8p::effects {
     void AfterLayer2D(u8* layer, u8* ctx, u32 pass, LayerDraw draw);
 
     /* A kart's own screen effects (speed lines) start only when its view is found in the game's 4-view table: the kart index to look for. */
+    /* The layer's camera is made for a 16:9 picture: in a 4 x 2 cell (480 x 540) the ink was half as wide as it should be. While this lives the
+     * camera's width follows the cell the layer is drawn in, for players 1-4's layers too. */
+    struct InkShape {
+        explicit InkShape(u8* ctx);
+        ~InkShape();
+        f32* m = nullptr;
+        f32 kept[4];
+    };
     s32 ViewKart(const u8* fx, s32 kart);
     s32 OwnKart(const u8* fx, s32 kart);   /* and the real one, for the object ViewKart changed it on */
 

@@ -55,7 +55,10 @@ namespace mk8p::hud {
      * players 5-8's karts are CPU racers. Its colour comes from RowHighlight like the results row's; MapIconsTick tints players 7 / 8's.
      */
     void AfterMapIconReset(u8* icon);
+    void OnSceneClose(u8* scene);   /* before a UI scene destroys its pages */
     void MapIconsTick();
+    /* Switch 2's minimap with 5-8 players: two thirds of the 4-player one, about the screen centre (same course in both, xyrQfoJ_hqw 2:10) */
+    void AfterMapParams(u8* page);
 
     /*
      * grid58 (5-7 players): the 4-way vertical divider (P_Partition_y; _x is the horizontal one) runs down the
@@ -65,8 +68,10 @@ namespace mk8p::hud {
     void GridDividers(s32 cols, s32 players);
     /* grid58: Switch 2's HUD sides per column (item box, place, coins / lap) on every player's RaceView page. Every frame of a live race. */
     void GridSides(s32 cols, s32 players, bool spare);
+    /* its item box has the small second slot on the outer side: right in the right half of the 4-column grid. -1: the game's choice */
+    s32 ItemBoxOnRight(s32 kart);
     /* Results / ranking rows: racers 4..7 (players 5-8's karts) get a player highlight instead of the CPU's. */
-    u32 RowHighlight(s32 racer, u32 frame);
+    u32 RowHighlight(s32 racer, u32 frame, bool mapIcon);
     /*
      * The race page's code handles five view objects by name; these do the same for players 5-8's: the frame update (finish: goal sound,
      * item box and counters out), the end of the HUD before the results, "everyone finished", the last lap's music, Renegade Roundup's sides.
@@ -83,6 +88,9 @@ namespace mk8p::hud {
     u8 BtMessageSide(u8* part, u8 left);
     void AfterRowSet(u8* row, s32 racer);
     void RowsTick();
+    /* hwtest: times a player's item box disagreed with what they hold for half a second (until they finish); players 5-8's HUD pages that are up */
+    u32 SlotDisagreements();
+    s32 ExtraPagesUp();
     /* views58 / grid58: view v's HUD layer is fitted into a cell nx x ny of the quadrant its pages were built for; elements keep
      * their shape (inverse squeeze per element, like Split). Every frame the layer follows the cell. */
     void KeepShape(s32 v, f32 nx, f32 ny);
