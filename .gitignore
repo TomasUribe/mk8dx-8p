@@ -20,3 +20,4 @@ hardware-runs/
 __pycache__/
 # scripts/pack-hwtest.sh
 mk8dx-8p-console-test.zip
+mk8dx-8p-[0-9]*.zip

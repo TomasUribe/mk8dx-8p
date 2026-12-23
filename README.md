@@ -16,7 +16,7 @@ all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
 [docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
 mod has to build the missing pieces into the game, one milestone at a time.
 
-> **Status (0.11.3): complete in the Eden emulator; its automatic test passed on a real Switch.** With `configs/play-dual8.txt`, 5–8 players pick
+> **Status (0.11.4): complete in the Eden emulator; its automatic test passed on a real Switch.** With `configs/play-dual8.txt`, 5–8 players pick
 > character and kart on one screen, race with eight real views and a HUD each in the Switch 2 layout, use items, pause and finish.
 > On the console (docked) 5 and 6 players ran at 60 pictures/s, 7 and 8 at about 50, and the game slows down with them. Two picture faults
 > seen in that run (0.11.1) are changed since 0.11.2 and have to be looked at on the console again. Nobody has played it with eight real controllers yet.
@@ -32,6 +32,12 @@ mod has to build the missing pieces into the game, one milestone at a time.
 - Play **offline**. Modified game code online is a ban risk.
 
 ## Install
+
+**Ready-made:** download `mk8dx-8p-<version>.zip` from the [releases](https://github.com/TomasUribe/mk8dx-8p/releases), unpack it into the root of
+the SD card and start the game: Multiplayer, 5 to 8 players. Back up your save first, and stay offline. The zip replaces an existing
+`mk8dx-8p/config.txt`.
+
+**From source:**
 
 ```bash
 scripts/build.sh                      # devkitPro in Docker -> mod/deploy/
@@ -202,7 +208,7 @@ project isn't affiliated with or endorsed by Nintendo.
 
 - The controller screen is the Switch 1 system's own, with a slot per player; it doesn't look like Switch 2's.
 - Players 5-8's Mii is the console user's; there is no Mii list to choose from.
-- Most of the 5-8 player features are emulator-proven only (see docs/STATUS.md); the console run is still to come.
+- On a console, only the automatic test of 0.11.1 has run so far (all 8 parts passed, docked). Later changes are emulator-proven only (see docs/STATUS.md).
 
 ## Testing 5-8 players with the controllers at hand
 

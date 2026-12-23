@@ -1,6 +1,6 @@
 # Status log (newest first)
 
-## 2026-12-23 (emulator, after 0.11.3): cursor colours, the parts screen's closing, showcase video
+## 2026-12-23 (emulator, 0.11.4, first public release): cursor colours, the parts screen's closing, showcase video
 
 - **Eight different cursors.** Players 5 and 8's character cursors came out nearly the same red as each other and close to player 3's; players 5-8's cursor
   colours (`Cursor58`, selscreen.cpp) are now a dark red, blue, violet and orange, checked on the 8-player character screen.
@@ -10,8 +10,9 @@
   (`FollowPanes`). They trail it by about one picture.
 - **docs/media**: the showcase video (filmed in the emulator with this build) and its preview. It opens with what the mod does; the footage doesn't move with
   the music. The speeds shown are the console's (0.11.1).
-- Tests on this build (emulator): 5, 6 and 7 players and the whole 8-player race passed, no crash; the closing looked at picture by picture with 5, 6, 7 and
-  8 players. Not run: 4 and 2 players, battle. Not on the console yet.
+- Tests on this build with the release's settings (emulator, strict): all 8 parts passed, no crash; 8 players 53-55 pictures/s, 7 players 50, the rest 59. Every flagged
+  frame of the 5-8 player parts was a menu fade or an explosion at the camera. Parts screen closing looked at with 5, 6, 7 and 8 players. Not on the console yet.
+- `scripts/pack-release.sh`: the zip for players (built mod + `configs/play-dual8.txt`).
 
 ## 2026-12-23 (emulator, 0.11.3): colours for players 5-8, three rows with 5 and 6 players
 
