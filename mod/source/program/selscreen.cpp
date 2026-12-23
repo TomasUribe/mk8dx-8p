@@ -355,7 +355,7 @@ namespace mk8p::selscreen {
 
 
     /* Cursor frames: Picture panes P_BtnCursorBase_0n / P_BtnCursorGlw_0n (the four corners) carry the slot colour as four vertex colours at +0xE8 (P1 FFC800, P2 00FFFF). */
-    constexpr u8 Cursor58[4][3] = { { 0xFF, 0x18, 0x18 }, { 0x10, 0x50, 0xFF }, { 0x78, 0x14, 0xFF }, { 0xFF, 0x38, 0x0C } };
+    constexpr u8 Cursor58[4][3] = { { 0xD0, 0x00, 0x00 }, { 0x10, 0x50, 0xFF }, { 0x78, 0x14, 0xFF }, { 0xFF, 0x46, 0x04 } };
 
     static void ColourCursorTree(u8* p, s32 k, s32 depth) {
         if (p == nullptr || depth > 8)
@@ -2303,6 +2303,32 @@ namespace mk8p::selscreen {
         LOG("sel8: pages swapped: live %p (slot 22), frozen %p (slot %u)", s_Orig, s_Copy, s_CopyId);
     }
 
+    /*
+     * The panels' own animations of the whole page (sliding and fading in and out) only run on players 1-4's page: the copy stayed up while that one
+     * left. Same layout, so the same panes in the same order: the outer ones (above the player groups, which Arrange places) follow.
+     */
+    static void FollowPanes(u8* from, u8* to, s32 depth) {
+        if (from == nullptr || to == nullptr || depth > 3 || std::strncmp(PaneName(from), PaneName(to), 24) != 0 || !std::strncmp(PaneName(from), "N_Player_", 9))
+            return;
+        f32* a = &At<f32>(from, game::PaneTranslate);
+        f32* b = &At<f32>(to, game::PaneTranslate);
+        if (a[0] != b[0] || a[1] != b[1] || from[game::PaneAlpha] != to[game::PaneAlpha]) {
+            b[0] = a[0];
+            b[1] = a[1];
+            to[game::PaneAlpha] = from[game::PaneAlpha];
+            to[game::PaneFlags] |= game::PaneMtxDirty;
+        }
+        u8* ha = from + 0x20;
+        u8* hb = to + 0x20;
+        u8* na = At<u8*>(ha, 0);
+        u8* nb = At<u8*>(hb, 0);
+        for (s32 guard = 0; na != nullptr && nb != nullptr && na != ha && nb != hb && guard < 60; guard++) {
+            FollowPanes(na - 0x08, nb - 0x08, depth + 1);
+            na = At<u8*>(na, 0);
+            nb = At<u8*>(nb, 0);
+        }
+    }
+
     void PerFrame(u8* re) {
         if (!On() || s_Copy == nullptr || !s_Shown)
             return;
@@ -2373,6 +2399,8 @@ namespace mk8p::selscreen {
                 }
             }
         }
+        if (config::Get().dual8)
+            FollowPanes(RootPane(s_Orig), RootPane(s_Copy), 0);
         bool round2 = sel::InRound2();
         Arrange(s_Orig, false, round2 ? 2 : 0);
         Arrange(s_Copy, true, round2 ? 0 : 2);

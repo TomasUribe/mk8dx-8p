@@ -1102,9 +1102,14 @@ namespace mk8p::share {
             u8* scn = reinterpret_cast<u8* (*)()>(Base() + 0x398898)();
             u8* ux = scn != nullptr ? At<u8*>(scn, 0x270) : nullptr;
             u8* pr = ux != nullptr ? At<u8*>(ux, 0x70) : nullptr;
-            u8* model = pr != nullptr ? At<u8*>(pr, 0x568 + v * 0x138 + 8) : nullptr;
-            if (model != nullptr)
-                reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + 0x68FA38)(model, 1, 4 + v);
+            /* and only that one: the other three stand at the same place until the screen closes, where players 2 and 4's slide off to the other side */
+            u8* model = nullptr;
+            for (s32 e = 0; e < 4 && pr != nullptr; e++)
+                if (u8* m = At<u8*>(pr, 0x568 + e * 0x138 + 8)) {
+                    reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + 0x68FA38)(m, e == v ? 1 : 0, 4 + v);
+                    if (e == v)
+                        model = m;
+                }
             static u32 s_N = 0;
             if (config::Get().verbose && ++s_N % 600 == 1)
                 LOG("podium8: view %d rect %.0f %.0f %.0f %.0f cam %p platform %p", 4 + v, At<f32>(xl, game::LayerRect), At<f32>(xl, game::LayerRect + 4),

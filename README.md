@@ -2,6 +2,10 @@
 
 > Where things stand and what is unproven: [docs/PROTOTYPE.md](docs/PROTOTYPE.md); the full log: [docs/STATUS.md](docs/STATUS.md).
 
+[![Preview: eight players on one Switch, from the character screen to the results](docs/media/showcase-preview.webp)](docs/media/showcase.mp4)
+
+*Click the preview for the [showcase video with sound](docs/media/showcase.mp4) (1 minute, recorded in the Eden emulator with automatic drivers).*
+
 An experimental code mod that aims to bring **8-player local split screen** to
 **Mario Kart 8 Deluxe on the original Nintendo Switch** (Atmosphère CFW).
 

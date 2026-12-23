@@ -1,5 +1,18 @@
 # Status log (newest first)
 
+## 2026-12-23 (emulator, after 0.11.3): cursor colours, the parts screen's closing, showcase video
+
+- **Eight different cursors.** Players 5 and 8's character cursors came out nearly the same red as each other and close to player 3's; players 5-8's cursor
+  colours (`Cursor58`, selscreen.cpp) are now a dark red, blue, violet and orange, checked on the 8-player character screen.
+- **The parts screen closes as one.** Filmed at 60 pictures/s, two faults showed for players 5-8. (1) Each of their views also drew the other three platforms,
+  hidden at the same place until the closing moved them apart: a view now shows only its own (share.cpp). (2) The game animates page 22 only, so the
+  copy with players 5-8's panels stayed up while players 1-4's slid and faded: the panes above the player groups now follow page 22's every frame
+  (`FollowPanes`). They trail it by about one picture.
+- **docs/media**: the showcase video (emulator; menu, countdown, ink, pause, gliding and finish filmed with this build, the character and parts
+  screens, items, battle and 5-7 players with the one just before the closing fix) and its preview. The speeds shown are the console's (0.11.1).
+- Tests on this build (emulator): 5, 6 and 7 players and the whole 8-player race passed, no crash; the closing looked at picture by picture with 5, 6, 7 and
+  8 players. Not run: 4 and 2 players, battle. Not on the console yet.
+
 ## 2026-12-23 (emulator, 0.11.3): colours for players 5-8, three rows with 5 and 6 players
 
 - **Players 5-8 choose a character's colour** like players 1-4: A on Yoshi, Shy Guy, Birdo, the Inklings, Link, Villager or Metal / Gold opens the list, A
