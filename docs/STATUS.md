@@ -8,8 +8,8 @@
   hidden at the same place until the closing moved them apart: a view now shows only its own (share.cpp). (2) The game animates page 22 only, so the
   copy with players 5-8's panels stayed up while players 1-4's slid and faded: the panes above the player groups now follow page 22's every frame
   (`FollowPanes`). They trail it by about one picture.
-- **docs/media**: the showcase video (emulator; menu, countdown, ink, pause, gliding and finish filmed with this build, the character and parts
-  screens, items, battle and 5-7 players with the one just before the closing fix) and its preview. The speeds shown are the console's (0.11.1).
+- **docs/media**: the showcase video (filmed in the emulator with this build) and its preview. It opens with what the mod does; the footage doesn't move with
+  the music. The speeds shown are the console's (0.11.1).
 - Tests on this build (emulator): 5, 6 and 7 players and the whole 8-player race passed, no crash; the closing looked at picture by picture with 5, 6, 7 and
   8 players. Not run: 4 and 2 players, battle. Not on the console yet.
 
