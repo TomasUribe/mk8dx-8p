@@ -88,6 +88,14 @@ namespace mk8p::config {
         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
         bool verbose = false;  /* the periodic and per-button log lines too (each line is an SD card write on a game thread) */
         bool realspeed = false; /* full game speed below 60 pictures a second: the race runs the missing logic steps (pace.cpp) */
+        bool p1wild = false;    /* testing (hwtest): player 1 without smart steering, stuck at walls like on the console */
+        bool nosndsteps = false; /* testing: catch-up steps without the sound jobs (0.11.4+ until 2026-12-24) */
+        bool spread58 = false;  /* players 5-8's views are recorded on whichever core is free, not all after player 1's (layers58) */
+        bool wind58 = false;    /* 5-8 players: the wind noise of several slipstreams at once is as loud as that of one */
+        bool windtest = false;  /* testing: every kart starts a slipstream's wind and keeps it; wind58 off and on every 2.5 s */
+        bool sndlog = false;    /* testing: the name of every sound effect of a race, with its time */
+        bool sndprobe = false;  /* log how the race's sound treats every kart */
+        bool calcprof = false;  /* testing: what a race's logic step spends its time on, logged at the end of the race (pace.cpp) */
         u32 fpscap = 0;         /* testing: at most this many pictures a second in races (0 = off) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };

@@ -44,6 +44,7 @@ namespace mk8p::drive {
         bool s_ItemHeld[MaxExtra] = {};
         u64 s_LastButtons[MaxExtra] = {};
         f32 s_StickY[MaxExtra] = {};
+        u8* s_Unit0 = nullptr;   /* kart 0's driver unit (p1wild) */
         u8 s_SavedCpuFlag = 0;
         u32 s_VFrame[MaxExtra] = {};      /* frames a virtual pad has been driving (vpad58 pattern clock) */
         bool s_VLogged[MaxExtra] = {};
@@ -276,6 +277,12 @@ namespace mk8p::drive {
          * bit 0x2000 and the kart's assist object +0xA0), but the game calls it with "player index < 4", so for players 5-8 it always
          * switched it off. Run it with the flag on whenever the unit's bit and the player's setting differ (race start, respawn, a switch).
          */
+        if (config::Get().p1wild && slot == 0 && s_Unit0 != nullptr && (At<u32>(s_Unit0, 0x1CC) & 0x2000u) != 0) {
+            struct Result { u32 w[8]; };
+            pause::SetSmartSteering14(0, false);
+            (void)reinterpret_cast<Result (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::UnitAssistSetup)(s_Unit0, true);
+            LOG("p1wild: player 1's unit bit now %d", (At<u32>(s_Unit0, 0x1CC) & 0x2000u) != 0);
+        }
         {
             bool want = pause::SmartSteering(slot), on = (At<u32>(unit, 0x1CC) & 0x2000u) != 0;
             if (want != on) {
@@ -348,6 +355,8 @@ namespace mk8p::drive {
         At<s32>(info, game::RacerInfoType) = 0;
         return type;
     }
+
+    void SetUnit0(u8* unit) { s_Unit0 = unit; }
 
     void AfterUnitCtor(s32 k, u8* info, s32 saved) {
         if (saved < 0)

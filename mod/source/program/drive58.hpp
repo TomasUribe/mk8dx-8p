@@ -33,6 +33,7 @@ namespace mk8p::drive {
      * type to restore (-1 = untouched).
      */
     s32 BeforeUnitCtor(s32 kartIndex, u8* racerInfo);
+    void SetUnit0(u8* unit);   /* p1wild */
     void AfterUnitCtor(s32 kartIndex, u8* racerInfo, s32 savedType);
 
     /*

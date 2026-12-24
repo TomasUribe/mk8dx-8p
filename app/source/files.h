@@ -1,0 +1,19 @@
+/* The mod's two files on the SD card, and switching them on and off by renaming. Plain C, no libnx: tests/app_test.c runs it on the PC. */
+#pragma once
+#include <stddef.h>
+
+#define MOD_EXEFS "atmosphere/contents/0100152000022000/exefs"
+
+typedef enum {
+    MOD_ON,         /* subsdk9 (ours) and main.npdm are in place */
+    MOD_OFF,        /* both carry the ending .off, which Atmosphere does not load */
+    MOD_MISSING,    /* neither */
+    MOD_FOREIGN,    /* the active files belong to another mod: never touched */
+    MOD_INCOMPLETE, /* one of the two files is gone */
+} ModState;
+
+/* root ends in '/'. version (may be NULL) gets the mod's version, "" when unknown */
+ModState mod_state(const char* root, char* version, size_t len);
+
+/* 0 = done; otherwise an errno, and the files are as they were */
+int mod_set(const char* root, int on);

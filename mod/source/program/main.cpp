@@ -1,3 +1,4 @@
+#include <atomic>
 #include "lib.hpp"
 
 #include "config.hpp"
@@ -24,7 +25,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.11.4"
+#define MK8P_VERSION "0.12.0"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -773,6 +774,23 @@ namespace {
         }
     };
 
+    /*
+     * spread58: the extra layers' ids (14-17) come after the HUD's 2D layers (6-10), so their command lists would paint over the HUD of the
+     * bottom row. Their keys move behind the last of the game's split-screen views ("3D Sub3", id 5; a layer uses about 12 of its 0x102 keys):
+     * all eight views can then be recorded by any core, in any order, as the game does with its own four.
+     */
+    HOOK_DEFINE_TRAMPOLINE(RecordBeginHook) {
+        static u32 Callback(void* pool, void* ctx, void* name, s32 key) {
+            constexpr s32 Keys = 0x102, First = 0xFFFF;
+            s32 id = key >= First ? (key - First) / Keys : 0;
+            if (id >= 14 && id < 18 && share::ExtraLayersReady()) {
+                s32 step = (key - First) % Keys;
+                key = First + 5 * Keys + (id - 14 + 1) * 0x30 + (step < 0x2F ? step : 0x2F);
+            }
+            return Orig(pool, ctx, name, key);
+        }
+    };
+
     /* Once per shown frame (60/s like the race logic; run 11: views redraw every shown frame). */
     HOOK_DEFINE_TRAMPOLINE(Layer3DPassHook) {
         static void Callback(u8* layer, u32* info) {
@@ -787,13 +805,14 @@ namespace {
             static u32 s_XLive[4] = {}, s_Tick = 0;
             static u64 s_XTarget[4] = {};
             bool extra = view >= 4 && view < 8 && share::IsExtraLayer(layer);
-            if (extra && pass != 1) {
+            pace::Pass prof(view, pass);
+            if (extra && pass != 1 && !config::Get().spread58) {
                 if (pass == 0)
                     s_XTarget[view - 4] = info != nullptr ? At<u64>(reinterpret_cast<u8*>(info), 0x10) : 0;
                 s_XLive[view - 4] = s_Tick;
             } else {
                 Orig(layer, info);
-                if (view == 0 && pass != 1 && info != nullptr && !share::IsExtraLayer(layer)) {
+                if (!config::Get().spread58 && view == 0 && pass != 1 && info != nullptr && !share::IsExtraLayer(layer)) {
                     if (pass == 0)
                         s_Tick++;
                     /*
@@ -1796,6 +1815,8 @@ namespace {
         static void Callback(u8* unit, u32 kartIndex, u8* kart, u8* racerInfo, f32 scale) {
             s32 saved = drive::BeforeUnitCtor(static_cast<s32>(kartIndex), racerInfo);
             Orig(unit, kartIndex, kart, racerInfo, scale);
+            if (kartIndex == 0)
+                drive::SetUnit0(unit);
             drive::AfterUnitCtor(static_cast<s32>(kartIndex), racerInfo, saved);
         }
     };
@@ -1816,6 +1837,132 @@ namespace {
             static s32 s_Logged = 0;
             if (s_Logged++ < 8)
                 LOG("human58: race audio already has 4 human karts; kart audio %p kept out of its list", reinterpret_cast<void*>(ctx->X[19]));
+        }
+    };
+
+    /*
+     * wind58: the wind of a slipstream is a loop of noise that players 1-4 each hold at full volume. Eight players drive in a pack and often have
+     * it two to four at a time, a loud hiss for 2-3 s (console, 2026-12-24: 6-14 kHz up 8 dB; the same with 4 copies in the emulator, 1.7 dB with
+     * one). n copies at 1/sqrt(n) are as loud as one. Karts without a sound of their own (5-8, CPU) are refused one: their event is over at once.
+     */
+    struct WindSounds {
+        const char* name;
+        struct { std::atomic<u8*> event; u32 id; } live[8];
+        s32 most = 1;   /* at once, so far */
+    };
+    WindSounds s_Winds[2] = { { "SE_KT_SLIP_STREAM_DASH", {} }, { "SE_KT_SLASH_WIND", {} } };
+
+    /* windtest */
+    void* s_WindUsers[12] = {};
+    alignas(8) u8 s_WindAssetCopy[0x40] = {};
+    u8* s_WindAsset = nullptr;
+
+    /* wind58, and sndlog: which sound effects start, and when (to match a noise in a recording) */
+    HOOK_DEFINE_TRAMPOLINE(SoundEmit) {
+        static void Callback(void* user, u8* asset, u64* handle) {
+            u32* off = asset != nullptr ? At<u32*>(asset, 8) : nullptr;
+            Orig(user, asset, handle);
+            if (off == nullptr)
+                return;
+            u8* main = reinterpret_cast<u8*>(exl::util::modules::GetTargetStart());
+            const char* name = reinterpret_cast<const char*>((*At<u64*>(main, game::SoundNameMask) | *off) + (*off < *At<u64*>(main, game::SoundNameWrap) ? 0x100000000ull : 0));
+            if (config::Get().sndlog)
+                LOG("snd: %p %s", user, name);
+            if (!config::Get().wind58 || config::g_RequestedPlayers <= 4 || handle == nullptr || handle[0] == 0)
+                return;
+            for (WindSounds& w : s_Winds) {
+                if (std::strcmp(name, w.name) != 0)
+                    continue;
+                if (config::Get().windtest) {
+                    if (&w == &s_Winds[0] && s_WindAsset == nullptr) {
+                        std::memcpy(s_WindAssetCopy, asset, sizeof(s_WindAssetCopy));
+                        s_WindAsset = s_WindAssetCopy;
+                    }
+                    for (void*& u : s_WindUsers) {
+                        if (u == nullptr || u == user) {
+                            u = user;
+                            break;
+                        }
+                    }
+                }
+                for (auto& l : w.live) {
+                    u8* none = nullptr;
+                    if (l.event.compare_exchange_strong(none, reinterpret_cast<u8*>(1))) {
+                        l.id = static_cast<u32>(handle[1]);
+                        l.event.store(reinterpret_cast<u8*>(handle[0]), std::memory_order_release);
+                        break;
+                    }
+                }
+            }
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(WindVolumes) {
+        static void Callback(void* mgr) {
+            static u32 s_Test = 0;
+            if (config::Get().windtest && s_WindAsset != nullptr) {
+                if (s_Test % 150 == 0)
+                    LOG("windtest: wind58 %s", s_Test % 300 < 150 ? "off" : "on");
+                if (s_Test++ == 900)   /* the first 15 s: the race as it is */
+                    for (void* u : s_WindUsers) {
+                        u64 handle[2] = {};
+                        if (u != nullptr)
+                            SoundEmit::Callback(u, s_WindAsset, handle);
+                    }
+            }
+            for (WindSounds& w : s_Winds) {
+                s32 n = 0;
+                for (auto& l : w.live) {
+                    u8* event = l.event.load(std::memory_order_acquire);
+                    if (reinterpret_cast<uintptr_t>(event) <= 1)
+                        continue;
+                    if (At<u32>(event, game::SoundEventId) == l.id)
+                        n++;
+                    else
+                        l.event.store(nullptr);
+                }
+                if (n == 0)
+                    continue;
+                f32 volume = 1.0f / __builtin_sqrtf(static_cast<f32>(n));
+                if (config::Get().windtest && s_Test % 300 < 150)
+                    volume = 1.0f;
+                for (auto& l : w.live) {
+                    u8* event = l.event.load(std::memory_order_acquire);
+                    if (reinterpret_cast<uintptr_t>(event) <= 1 || At<u32>(event, game::SoundEventId) != l.id)
+                        continue;
+                    /* as the game sets it (A28B8) */
+                    At<u16>(event, game::SoundEventSet) |= 1;
+                    At<f32>(event, game::SoundEventVolume) = volume;
+                    At<u16>(event, game::SoundEventChanged) |= 1;
+                }
+                if (n > w.most) {
+                    w.most = n;
+                    LOG("wind58: %d x %s at once, each at %.2f", n, w.name, volume);
+                }
+            }
+            Orig(mgr);
+        }
+    };
+
+    /*
+     * sndprobe: every 4 s how the race's sound treats each kart: racer +0x1624, view that listens to it +0x1628 (-1 none), human +0x1641,
+     * +0x16F4 (1 = in the quiet list, fewer sounds), distance to the nearest listener +0x10C and its limit +0x110.
+     */
+    HOOK_DEFINE_TRAMPOLINE(KartSoundsProbe) {
+        static void Callback(u8* mgr) {
+            Orig(mgr);
+            static u32 s_N = 0;
+            if (++s_N % 240 != 0)
+                return;
+            char buf[400];
+            s32 p = std::snprintf(buf, sizeof(buf), "full %d quiet %d, budget %d, listeners %d, humans %d:", At<s32>(mgr, 0x80), At<s32>(mgr, 0x98), At<s32>(mgr, 0x110),
+                At<s32>(mgr, 0x10C), At<s32>(mgr, 0x104));
+            for (ptrdiff_t list : { 0x50, 0x70, 0x88 })
+                for (u8* n = At<u8*>(mgr, list + 8); n != nullptr && n != mgr + list && p < 340; n = At<u8*>(n, 8)) {
+                    u8* k = At<u8*>(n, 0x10);
+                    p += std::snprintf(buf + p, sizeof(buf) - p, " [%d v%d h%d q%d d%d/%d]", At<s32>(k, 0x1624), At<s32>(k, 0x1628), k[0x1641], k[0x16F4],
+                        static_cast<s32>(At<f32>(k, 0x10C)), static_cast<s32>(At<f32>(k, 0x110)));
+                }
+            LOG("sndprobe: %s", buf);
         }
     };
 
@@ -1976,9 +2123,9 @@ namespace {
 
         if (f.trace)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
-        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58 || f.frametrace || f.realspeed || f.fpscap != 0)
+        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58 || f.frametrace || f.realspeed || f.calcprof || f.fpscap != 0)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
-        if (f.realspeed || f.fpscap != 0)
+        if (f.realspeed || f.calcprof || f.fpscap != 0)
             pace::Install();
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
@@ -2117,6 +2264,8 @@ namespace {
         }
         if (f.layers58) {
             Layer3DPassHook::InstallAtOffset(game::Layer3DPass.offset);
+            if (f.spread58)
+                RecordBeginHook::InstallAtOffset(game::RecordBegin.offset);
             gpupool::Install();
         }
         if (f.frametrace || f.realspeed)
@@ -2138,6 +2287,12 @@ namespace {
             DriverUnitCtor::InstallAtOffset(game::DriverUnitCtor.offset);
         if (f.human58)
             AudioHumanReg::InstallAtOffset(game::AudioHumanReg.offset);
+        if (f.sndlog || f.wind58)
+            SoundEmit::InstallAtOffset(game::SoundEmit.offset);
+        if (f.wind58)
+            WindVolumes::InstallAtOffset(game::KartSoundsCalc.offset);
+        if (f.sndprobe && !f.wind58)
+            KartSoundsProbe::InstallAtOffset(game::KartSoundsCalc.offset);
         if (f.items58)
             ItemOwnerInput::InstallAtOffset(game::ItemOwnerInput.offset);
         if (f.drive58 && f.npad8)

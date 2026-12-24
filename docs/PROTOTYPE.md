@@ -1,4 +1,9 @@
-# Where the prototype stands (2026-12-23, mod 0.11.4)
+# Where the prototype stands (2026-12-24, mod 0.12.0)
+
+## Proven on the console (automatic test, docked, 8 of 8 passed)
+
+- 2-8 player VS races, an 8-player battle, a whole 8-player race with results and the next race; pausing and quitting by any player.
+- Eight views and the 8-kart select screen fit in memory. 59-60 logic steps/s; 5 and 6 players 60 pictures/s, 7 59, 8 57-60.
 
 **Test this on the console:**
 
@@ -8,7 +13,7 @@ scripts/build.sh && scripts/deploy-sd.sh --config configs/play-dual8.txt "/media
 
 Play offline, pick 5-8 players in Multiplayer -> VS Race. Bring `sd:/mk8dx-8p/log.txt` back whatever happens.
 
-## Proven in the Eden emulator only (strict mode: a bad memory access stops the game, as on a console)
+## Looked at in the Eden emulator (strict mode: a bad memory access stops the game, as on a console)
 
 - 5-8 players pick character and kart on one screen at the same time; players 5-8's karts stand on their platforms.
   All eight can choose a character's colour. With 5 or 6 players the screens have three rows, as on Switch 2.
@@ -19,7 +24,8 @@ Play offline, pick 5-8 players in Multiplayer -> VS Race. Bring `sd:/mk8dx-8p/lo
 
 ## Unknown until a console run
 
-- **Memory** for eight views and the 8-kart podium, and the **frame rate** (Eden says nothing about either).
+- A game with **eight real controllers**, and the frame rate in handheld mode.
+- The **on/off app** (0.12.0): tested on the PC and in Eden only.
 - What single sideways Joy-Cons feel like for players 5-8 (the mapping is unit-tested only).
 
 ## If something goes wrong

@@ -242,6 +242,14 @@ namespace mk8p::pause {
 
     bool Paused() { return s_Paused; }
 
+    void SetSmartSteering14(s32 k, bool on) {
+        u8* pl = LocalPlayer(k);
+        if (pl != nullptr) {
+            LOG("pause58: player %d's smart steering %u -> %d", k + 1, At<u32>(pl, 0x20C), on);
+            At<u32>(pl, 0x20C) = on;
+        }
+    }
+
     u8* RaceState() {
         u8* race = RacePage();
         u8* info = race != nullptr ? At<u8*>(race, game::RacePageInfo) : nullptr;

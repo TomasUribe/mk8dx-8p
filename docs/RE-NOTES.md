@@ -275,11 +275,25 @@ recorder, `3B0260`). `ReplayCamera` / `IntroCamera` / `SplitWidth` near
 - Calc walks a tree of `sead::MethodTreeNode` (6020DC; root = framework[+0x40] + 0x48, lock at root+0x78). Node: child link +0x28 (node at link+0x20), next
   +0x30, delegate +0x58 (object +0x60, function +0x68, adjust +0x70, bit 0 = virtual), pause bits +0x84. Order: scene switch (7E4BA4), render engine (3C4858), gsys
   preCalc_ (7034F8); managers (controllers 6192A4, sound); the scene (race, karts, items, cameras); 3DF4C4, 3FEBA8 (menus), syncCameras (3C4918), calcFrame (703A90).
-- `SystemTask::calcFrame` runs the game's own jobs in 7 stages: callback object at task+0x598 (`3DE50C(obj, stage, &queue)`): "UIEngineWrapper::calcUI" (all
+- `SystemTask::calcFrame` runs the game's own jobs in 12 stages (seen: menus 1, race 0, sound 2 and 8): callback object at task+0x598 (`3DE50C(obj, stage, &queue)`): "UIEngineWrapper::calcUI" (all
   menu and HUD updates, 8B1074), "GameEffectDirector::calcImpl", "Sound and Recorder". They are logic and belong to every step.
 - The scene switch (7E5050, state +0x238 / +0x240) goes one step per picture *drawn*. Steps without a picture during it: the race never loads.
 - Time steps in calcFrame: models SystemTask+0x5C0 (f32 1.0, times each scene's rate in 6AB60C); particles, one f32 per effect group (64) at `**(main+0x12FBE58)`
   +0xC258, all of them overridden by the f32 at main+0x12BA92C unless negative.
+
+## The order of the draw commands (spread58, 2026-12-24)
+
+- Every step of every layer is recorded into a command list of its own, on whichever core runs the job: 684FA4 begins one with a sort key, 6838EC files it with
+  the renderer (+0xFC8), 684590 sorts by the key (record +0x160), 6845F8 submits in that order. So **the key decides what is painted over what, not the core or time**.
+- Key = 0xFFFF + layer id * 0x102 + step; 0 = begin, 0x201FF = end. Ids: 0 3D Back, 1 2D Back, 2 3D Main|Sub0, 3-5 3D Sub1-3, 6-9 2D Sub0-3, 10 2D Main (HUD), 11 3D Extra,
+  12 2D Front, 13 2D Overlay, 14-17 ours (players 5-8). Ours sorted behind the HUD; `spread58` gives them keys right after 3D Sub3.
+
+## Sound effects by name (wind58, 2026-12-24)
+
+- `78C92C(user, asset, handle)` starts one (xlink2): name = u32 at *(asset+8) in the name table (12FA2E8 / 12FA2E0); handle = {event, id}, running while event +0x20 == id.
+  Volume (as A28B8 sets it): event +0x98 |= 1, f32 +0x9C, +0x9A |= 1. One user per kart.
+- `7859F0` holds one: starts it once and keeps it while called each step; if it is over, it starts it again. Karts 5-8 and CPU karts are refused their own loops this way.
+- The slipstream's noise is `SE_KT_SLIP_STREAM_DASH` (shelf up to 16.8 kHz). The kart sound's own copy (AF53C) never plays: its test is y < y - 200.
 
 ## Version detection
 

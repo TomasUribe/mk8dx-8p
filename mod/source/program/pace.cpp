@@ -1,5 +1,8 @@
 #include "pace.hpp"
 
+#include <cstdio>
+#include <cstring>
+
 #include "lib.hpp"
 #include "config.hpp"
 #include "game.hpp"
@@ -28,6 +31,12 @@ namespace mk8p::pace {
         u64 Now() {
             u64 t;
             asm volatile("isb\nmrs %0, cntpct_el0" : "=r"(t));
+            return t;
+        }
+
+        u8* Tls() {
+            u8* t;
+            asm volatile("mrs %0, tpidrro_el0" : "=r"(t));
             return t;
         }
 
@@ -105,7 +114,13 @@ namespace mk8p::pace {
             if (game == nullptr || (At<u8>(task, 0x549) & 1) == 0 || (At<u8>(task, 0x552) & 1) != 0)
                 return;
             u8* queue = (At<u32>(task, 0x548) & 4) != 0 ? At<u8*>(task, game::TaskJobQueue) : nullptr;
-            for (s32 stage = 0; stage < game::TaskStages; stage++) {
+            static bool s_Said = false;
+            if (!s_Said) {
+                s_Said = true;
+                LOG("realspeed: the game's jobs run in stages: menus %d, race %d, sound %d %d %d", At<s32>(game, 0x410), At<s32>(game, 0x420), At<s32>(game, 0x414),
+                    At<s32>(game, 0x418), At<s32>(game, 0x41C));
+            }
+            for (s32 stage = 0; stage < (config::Get().nosndsteps ? 7 : game::TaskStages); stage++) {
                 At<u8*>(task, game::TaskStageQueue) = queue;
                 (**reinterpret_cast<void (***)(u8*, s32, u8*)>(game))(game, stage, task + game::TaskStageQueue);
                 if (queue != nullptr) {
@@ -127,9 +142,124 @@ namespace mk8p::pace {
                 reinterpret_cast<void (*)(u8*)>(Base() + game::CsUnlock)(lock);
         }
 
+        /* calcprof: time per node of the calc tree and per named stage of calcFrame, waiting for other threads apart */
+        struct Timer { uintptr_t key; u64 self, wait; u32 n; };
+        Timer s_Timers[96] = {};
+        struct Open { s32 t; u64 from, inner, waits; };
+        Open s_Open[24];
+        s32 s_Depth = 0;
+        struct Stage { u64 all, wait; char names[120]; } s_Stages[48] = {};
+        s32 s_Stage = 0;
+        u64 s_StageFrom = 0;
+        u8* s_MainTls = nullptr;
+        bool s_Profile = false;
+
+        bool Profiling() { return s_Profile && s_MainTls == Tls(); }
+
+        void Begin(uintptr_t key) {
+            s32 t = 0;
+            while (t < 95 && s_Timers[t].key != 0 && s_Timers[t].key != key)
+                t++;
+            s_Timers[t].key = key;
+            if (s_Depth < 24)
+                s_Open[s_Depth] = { t, Now(), 0, 0 };
+            s_Depth++;
+        }
+
+        void End() {
+            if (s_Depth == 0 || --s_Depth >= 24)
+                return;
+            Open& o = s_Open[s_Depth];
+            u64 all = Now() - o.from;
+            s_Timers[o.t].self += all - o.inner;
+            s_Timers[o.t].wait += o.waits;
+            s_Timers[o.t].n++;
+            if (s_Depth > 0)
+                s_Open[s_Depth - 1].inner += all;
+        }
+
+        HOOK_DEFINE_TRAMPOLINE(ProfNode) {
+            static void Callback(u8* node) {
+                if (!Profiling() || At<u8*>(node, NodeObject) == nullptr)
+                    return Orig(node);
+                uintptr_t fn = At<uintptr_t>(node, NodeFunc);
+                u64 adj = At<u64>(node, NodeAdjust);
+                if ((adj & 1) != 0)
+                    fn = *reinterpret_cast<uintptr_t*>(At<uintptr_t>(At<u8*>(node, NodeObject) + (static_cast<s64>(adj) >> 1), 0) + fn);
+                Begin(fn);
+                Orig(node);
+                End();
+            }
+        };
+        /* calcFrame waits for the jobs of each of its stages (CalcFrame, CalcModel, CalcModelQueue, SortQueue, ...): the waits split it */
+        HOOK_DEFINE_TRAMPOLINE(ProfWait) {
+            static void Callback(void* q) {
+                u64 from = Now();
+                Orig(q);
+                if (!Profiling() || s_Depth <= 0 || s_Depth > 24)
+                    return;
+                u64 now = Now();
+                Open& o = s_Open[s_Depth - 1];
+                if (s_Stage < 48) {
+                    s_Stages[s_Stage].all += now - (s_StageFrom > o.from ? s_StageFrom : o.from);
+                    s_Stages[s_Stage].wait += now - from;
+                }
+                o.waits += now - from;
+                s_Stage++;
+                s_StageFrom = now;
+            }
+        };
+
+        HOOK_DEFINE_TRAMPOLINE(ProfSubmit) {
+            static u64 Callback(void* q, const char* name, u8* list, s32 threads, void* a, void* b) {
+                if (Profiling() && s_Stage < 48 && name != nullptr) {
+                    char* names = s_Stages[s_Stage].names;
+                    size_t n = std::strlen(names);
+                    if (n < 90 && std::strstr(names, name) == nullptr)
+                        std::snprintf(names + n, sizeof(s_Stages[0].names) - n, "%.24s x%d; ", name, threads);
+                }
+                return Orig(q, name, list, threads, a, b);
+            }
+        };
+
+        u64 s_ViewTime[8] = {}, s_CoreTime[4] = {}, s_PassTime[11] = {};
+
+        void LogViews() {
+            char buf[200];
+            s32 p = 0;
+            for (u64& t : s_ViewTime)
+                p += std::snprintf(buf + p, sizeof(buf) - p, " %lu", t * 10 / 192 / s_RacePictures), t = 0;
+            p += std::snprintf(buf + p, sizeof(buf) - p, " | cores");
+            for (u64& t : s_CoreTime)
+                p += std::snprintf(buf + p, sizeof(buf) - p, " %lu", t * 10 / 192 / s_RacePictures), t = 0;
+            p += std::snprintf(buf + p, sizeof(buf) - p, " | passes");
+            for (u64& t : s_PassTime)
+                p += std::snprintf(buf + p, sizeof(buf) - p, " %lu", t * 10 / 192 / s_RacePictures), t = 0;
+            LOG("calcprof: recording the views (us):%s", buf);
+        }
+
+        void LogProfile() {
+            if (s_RacePictures > 300)
+                LogViews();
+            if (s_RacePictures > 300)
+                for (Timer& t : s_Timers)
+                    if (t.n != 0 && t.self / s_RacePictures > 192)      /* 10 us a picture */
+                        LOG("calcprof: %5lu us (%5lu waiting) %lu calls/100 pictures  %lx", t.self * 10 / 192 / s_RacePictures, t.wait * 10 / 192 / s_RacePictures,
+                            t.n * 100ul / s_RacePictures, t.key - Base());
+            for (s32 i = 0; i < 48 && s_RacePictures > 300; i++)
+                if (s_Stages[i].all != 0)
+                    LOG("calcprof: stage %d: %5lu us, of them %5lu waiting  %s", i, s_Stages[i].all * 10 / 192 / s_RacePictures, s_Stages[i].wait * 10 / 192 / s_RacePictures, s_Stages[i].names);
+            for (Stage& t : s_Stages)
+                t = {};
+            for (Timer& t : s_Timers)
+                t = {};
+        }
+
         u32 PerStep(u64 ticks, u32 n) { return n != 0 ? static_cast<u32>(ticks * 10 / 192 / n) : 0; }
 
         void EndOfRace() {
+            if (config::Get().calcprof && s_RacePictures != 0)
+                LogProfile();
             if (s_RacePictures > 300)
                 LOG("realspeed: %u pictures (calc %u us) and %u catch-up steps (%u us); %u steps given up (too slow for %d a picture)", s_RacePictures,
                     PerStep(s_MainTime, s_RacePictures), s_RaceExtra, PerStep(s_ExtraTime, s_RaceExtra), s_Dropped, MaxExtra);
@@ -158,7 +288,9 @@ namespace mk8p::pace {
                 bool race = s_RaceStep;
                 s_RaceStep = false;
                 s_Steps = 1;
-                if (race && config::Get().realspeed && RealRace()) {
+                if (race && config::Get().calcprof && !config::Get().realspeed && RealRace())
+                    s_RacePictures++;
+                else if (race && config::Get().realspeed && RealRace()) {
                     s_RacePictures++;
                     s_Debt += passed - Step;                       /* this frame's own step covers one */
                     if (s_Debt < Jitter && s_Debt > -Jitter)
@@ -185,7 +317,11 @@ namespace mk8p::pace {
                     EndOfRace();
                 }
                 u64 from = Now();
+                s_MainTls = Tls();
+                s_Profile = race && config::Get().calcprof;
+                s_Depth = s_Stage = 0;
                 Orig(framework);
+                s_Profile = false;
                 if (s_RaceStep)
                     s_MainTime += Now() - from;
             }
@@ -218,7 +354,22 @@ namespace mk8p::pace {
 
     void OnRaceStep() { s_RaceStep = true; }
 
+    Pass::Pass(s32 v, u32 p) : view(v), pass(p), from(s_Profile ? Now() : 0) {}
+    Pass::~Pass() {
+        if (from == 0 || view < 0 || view > 7 || pass > 10)
+            return;
+        u64 t = Now() - from;
+        __atomic_add_fetch(&s_ViewTime[view], t, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&s_CoreTime[svcGetCurrentProcessorNumber() & 3], t, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&s_PassTime[pass], t, __ATOMIC_RELAXED);
+    }
+
     void Install() {
         ProcCalc::InstallAtOffset(game::ProcCalc.offset);
+        if (config::Get().calcprof) {
+            ProfNode::InstallAtOffset(game::TreeWalk.offset);
+            ProfWait::InstallAtOffset(game::JobWait.offset);
+            ProfSubmit::InstallAtOffset(game::JobSubmit.offset);
+        }
     }
 }

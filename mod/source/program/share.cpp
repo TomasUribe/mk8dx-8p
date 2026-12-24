@@ -200,6 +200,8 @@ namespace mk8p::share {
         return k >= 0 && k < 4 && s_XLayer[k] != nullptr && LayerVisible(s_XLayer[k]) ? s_XLayer[k] : nullptr;
     }
 
+    bool ExtraLayersReady() { return s_XReady; }
+
     bool IsExtraLayer(u8* layer) {
         for (s32 v = 0; v < 4; v++)
             if (layer != nullptr && layer == s_XLayer[v])

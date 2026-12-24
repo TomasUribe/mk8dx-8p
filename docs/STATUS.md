@@ -1,5 +1,53 @@
 # Status log (newest first)
 
+## 2026-12-24 (0.12.0): the on/off app; release
+
+- `app/`: a homebrew app that switches the mod on and off by renaming its two files (DETAILS.md). Order: main.npdm goes on first and off last, so the code never
+  stands there without it; a failed second rename puts the first one back.
+- PC test (address and undefined-behaviour checkers): every state, a switch cut short by power loss, a failing rename, another mod's files, 300 damaged files.
+  Eden: ten presses, nine switched (the first came with the window's focus); then the game itself, on: "mk8dx-8p 0.12.0 loaded", off: no mod log. **Not on a console.**
+- The TV picture's fourth view once spilled 3 pixels over the frame while sliding, and stayed there: the PC test now checks that nothing is painted outside.
+- The mod's code is the console-tested one; only the version number changed. The user reports the loud noise gone on the console.
+- The console's card is back as it was before the first test (no mod installed, the old October config and logs).
+
+## 2026-12-24 (console, automatic test of `spread58` + `wind58`): 7 and 8 players at 59-60 pictures a second, one race with a dip
+
+- **8 of 8 passed, no crash** (docked), 59-60 logic steps/s everywhere. Pictures/s, 9b5cd18 -> this build (slowest 2 s): **7 players 50 (44) -> 59 (59); whole 8-player
+  race 56 (48) -> 60 (59), the race after it 56 (49) -> 60 (59); short 8-player race (test 2) 46 (39) -> 57 (46)**; battle 59 (53) -> 60 (59); 2, 4, 5, 6 players 59-60.
+- Open: the dip in test 2. A video capture was being saved during that race, which may or may not be the cause; the report has no times for the slow stretch.
+- `wind58` acted in test 2: up to 3 slipstream and 4 passing winds at once, turned down. The user heard no loud noise any more.
+  The two new captures (character screen; the start of test 2) show no picture faults. They don't contain a stretch that proves the noise gone.
+- The colour check that lost a press last time passed.
+
+## 2026-12-24 (emulator; console result above): the loud noise found and fixed (`wind58`); eight views on three cores (`spread58`)
+
+- **The noise is the wind of a slipstream**, `SE_KT_SLIP_STREAM_DASH`: a loop of hiss up to 16.8 kHz that players 1-4 each hold at full volume; in a pack it adds up.
+  Played on purpose in an 8-player race: 4 copies raise 6-14 kHz by 8.5 dB (console captures: about 8), one copy by 1.7, 4 at half volume are as loud as one in the
+  15-16.8 kHz band (6.5 / 6.7 dB). `wind58`: n copies at 1/sqrt(n), 5-8 players only; one alone is untouched. The passing wind (`SE_KT_SLASH_WIND`) gets the same.
+- Checked with `windtest` (4-6 copies, `wind58` off and on in one race): the band drops by typically 4-6 dB when on, not in every phase. 3 at once also came up naturally.
+- Wrong on the way: the kart sound's own slipstream loop (AF53C) looked like the culprit but never plays; a wall-riding player 1 makes no noise.
+- **`spread58`**: players 5-8's views were all recorded on player 1's core, because their commands were otherwise painted over the HUD. The real reason was the sort key;
+  with keys of their own they run on all cores. The longest view takes 2.6 ms instead of 9.6 (8 players) and 3.1 instead of 10.5 (7); in an earlier pair of runs the
+  calc per picture went from 16.5 to 12.6 ms.
+- **Pictures/s, same build, off / on, nothing else running: 7 players 55 / 58 (slowest 46 / 52), 8 players 54 / 54 (47 / 46).** One run each; runs differ by up to 5.
+  In the emulator something else holds 8 players back. A console is limited by the processor (18-20 ms a step), so it should gain more there: to be measured.
+- Whole test, strict, 2-8 players: 8 passed, 0 failed, no crash. All 32 kept flagged frames looked at: menu fades and explosions at the camera. After it only `windtest` and
+  a log line were added; 4, 7 and 8 players passed again on the final build. On in `play-dual8.txt`, `play-dual8-wide.txt`, `hwtest.txt`.
+
+## 2026-12-24 (console, automatic test of 9b5cd18): full speed proven on a Switch; why 8 players don't look smooth
+
+- **`realspeed` works on the console** (docked): 59-60 logic steps/s in every race. Pictures/s: 8 players 46 (slowest 39), whole 8-player race 56 (48), 7 players
+  50 (44), 2-6 players and the battle 59-60. Before it, 8 players ran at 50 pictures/s and 50 steps/s: it costs about 4 pictures/s there. No crash, 7 of 8 passed.
+- The one failure (test 2, players 5-8's colours) is the script's: a press was lost as the screen opened, so players 5 and 8 stood one column off, on characters
+  without colours. The other four 5-8 player tests passed it. Player 1 drives little in all console runs, the first one, too (stuck at walls).
+- **Not smooth:** at 46-56 pictures/s some pictures stay for one screen refresh and some for two. The processor is the limit: an 8-player step with its
+  picture takes 18-20 ms on the console, 60 pictures/s allow 16.7.
+- `calcprof` (new, testing) logs where a step's time goes. Emulator, 8 players, 16.3 ms: scene logic 4.7, menus / models / particles about 3.5, **recording the draw
+  commands of the eight views (`RenderDisplay::draw` jobs, the last stage of calcFrame) 7.5**. The whole calcFrame is 11.4 ms with 8 players, 4.4 with 4.
+- **Loud noise** (user's report). In the captures the race has no jump that isn't an explosion, a boost or many karts together; in the emulator 8 players are 1-2 LU
+  louder than 4. On the character screen the sound jumps 17 LU over the music whenever several players press A in the same frame: the same chime once per player, exactly
+  on top of each other (not fixed). The noise in races was something else: the entry above.
+
 ## 2026-12-23 (emulator, after 0.11.4, not released): full game speed below 60 pictures a second (`realspeed`)
 
 - The game runs one logic step per picture and measures no time, so 8 players at 50 pictures/s played at 5/6 speed. Now a clock counts the steps real time is

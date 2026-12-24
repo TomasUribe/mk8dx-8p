@@ -13,4 +13,12 @@ namespace mk8p::pace {
     /* around SystemTask::calcFrame: effects and model animations get the time of all steps since the last picture */
     void BeforePicture(u8* task);
     void AfterPicture(u8* task);
+    /* calcprof: the time of a 3D layer's drawing pass, per view and per core */
+    struct Pass {
+        Pass(s32 view, u32 pass);
+        ~Pass();
+        s32 view;
+        u32 pass;
+        u64 from;
+    };
 }

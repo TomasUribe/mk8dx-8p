@@ -13,11 +13,10 @@ mod has to build the missing pieces into the game, one milestone at a time.
 
 ## Status
 
-**Status (0.11.4): complete in the Eden emulator; its automatic test passed on a real Switch.** With `configs/play-dual8.txt`, 5–8 players pick
+**Status (0.12.0): complete in the Eden emulator; its automatic test passed on a real Switch, 8 of 8.** With `configs/play-dual8.txt`, 5–8 players pick
 character and kart on one screen, race with eight real views and a HUD each in the Switch 2 layout, use items, pause and finish.
-On the console (docked) 5 and 6 players ran at 60 pictures/s, 7 and 8 at about 50, and the game slowed down with them
-(since then `realspeed` keeps races at full speed; in the source, not in 0.11.4, and not tried on a console yet). Two picture faults
-seen in that run (0.11.1) are changed since 0.11.2 and have to be looked at on the console again. Nobody has played it with eight real controllers yet.
+On the console (docked) 5 and 6 players run at 60 pictures/s, 7 at 59, 8 at 57-60 (once 46 for a moment), and races keep their full speed
+(`realspeed`, `spread58`; up to 0.11.4 it was about 50 with 7 and 8, and the game slowed down with it). Nobody has played it with eight real controllers yet.
 
 The mod targets the v23 update (`v1507328`, `main` build id `158C0C7399AABD7BF83795C2EF3484C7`). On any other version it checks its
 code sites, finds a mismatch, logs it and does nothing. Unpacking a release zip replaces an existing `mk8dx-8p/config.txt`.
@@ -29,6 +28,8 @@ Known limits: the controller screen is the Switch 1 system's own, with a slot pe
 
 ```bash
 scripts/build.sh                      # devkitPro in Docker -> mod/deploy/
+scripts/build-app.sh                  # the on/off app -> app/mk8dx-8p.nro
+scripts/pack-release.sh               # both and the config as a release zip
 scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"
 ```
 
@@ -39,6 +40,13 @@ the same), `play-dual8-shared.txt` for time-shared views (two players per view; 
 This writes `atmosphere/contents/0100152000022000/exefs/{subsdk9,main.npdm}`.
 Remove that folder (`scripts/deploy-sd.sh --uninstall`) to get the stock game
 back.
+
+## The on/off app
+
+`app/` is a homebrew app (`switch/mk8dx-8p.nro`). It renames `subsdk9` and `main.npdm` in the game's `exefs` folder to `subsdk9.off` and
+`main.npdm.off` and back; Atmosphère loads only the exact names, so with the mod off nothing of it runs. It recognises the mod by the version
+text inside `subsdk9` and never touches another mod's files. The picture is drawn by the processor (`draw.c`, `ui.c`), without game assets.
+`tests/run_app_test.sh` checks the renaming on the PC (also interrupted and failing switches); `tests/run_app_test.sh shots <dir>` draws every screen.
 
 ## Settings
 
@@ -88,8 +96,14 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash) and speak when picked; in `configs/play-dual8.txt` |
 | `hudcol58` | with `hud58`: players 5-8's item box, place number and minimap ring in red / blue / purple / orange, as on Switch 2 |
 | `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, all players have their assist panel in their own column in their own colour, players 1-4 at the top and 5-8 at the bottom (as on Switch 2), and L / Y / R (SL / d-pad / SR on a sideways Joy-Con) switch their own smart steering / motion control / auto-accelerate. |
-| `realspeed` | full game speed below 60 pictures a second: a race runs the missing steps of its logic without drawing them, down to 20 pictures/s (`pace.cpp`); real races only, from the countdown on; emulator-proven, console untested |
+| `realspeed` | full game speed below 60 pictures a second: a race runs the missing steps of its logic without drawing them, down to 20 pictures/s (`pace.cpp`); real races only, from the countdown on; proven on a console |
+| `spread58` | players 5-8's views are recorded by all three cores at once like players 1-4's (their draw commands get their place in the picture by sort key); console: 8 players 46-56 -> 57-60 pictures/s, 7 players 50 -> 59 |
+| `wind58` | several players in a slipstream at once: their wind noise together is as loud as that of one (5-8 players only) |
 | `fpscap=NN` | testing: at most NN pictures a second in races (10-99), to try `realspeed` |
+| `calcprof` | testing: logs at the end of a race what a logic step and its picture spend their time on |
+| `windtest` | testing, with `wind58`: every kart keeps a slipstream's wind going, `wind58` off and on every 2.5 s |
+| `sndlog`, `sndprobe` | testing: logs each sound effect by name as it starts; the race's kart sounds every 4 s (without `wind58`) |
+| `p1wild`, `nosndsteps` | testing: player 1 drives straight into the wall; catch-up steps without the sound jobs |
 | `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 | `sel58` | players 5-8 pick in a second round of the select screens (the older alternative to `dual8`) |

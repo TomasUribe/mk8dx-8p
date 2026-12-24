@@ -22,6 +22,7 @@ namespace mk8p::pause {
     bool Paused();
     /* the race state word (race page +0x2E8 -> +0x38: 6 racing, 7 finished), or null */
     u8* RaceState();
+    void SetSmartSteering14(s32 k, bool on);   /* players 1-4, before the race loads (hwtest) */
     /* Player 5 + slot turned auto-accelerate on in their pause menu (the drive58 input then holds Accelerate). */
     bool AutoAccelerate(s32 slot);
     /* After a controller read of the game's (raw state in `style`): on the pausing player 5-8's controller L, R, X, Y stay player 1's own. */

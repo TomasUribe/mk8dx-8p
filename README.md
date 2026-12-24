@@ -49,21 +49,30 @@ mod brings it to Switch consoles running Atmosphère custom firmware.
    unzip it onto the root of the SD card.
 3. Start the game, choose **Multiplayer** and pick 5 to 8 players.
 
-To remove it, delete `subsdk9` and `main.npdm` from `atmosphere/contents/0100152000022000/exefs/`.
+## Turn it on and off
+
+<p align="center">
+  <img src="docs/media/app.jpg" width="70%" alt="The app: a large on/off switch beside a TV with eight split-screen views">
+</p>
+
+Open **MK8DX 8 Players** in the homebrew menu and press **A**. With the mod off, the game starts unmodified.
+If the game is open, close it and start it again.
+
+To remove the mod, delete the `exefs` folder's `subsdk9` and `main.npdm` (with `.off` at the end if the mod is off) in
+`atmosphere/contents/0100152000022000/`, and `switch/mk8dx-8p.nro`.
 
 ## Good to know
 
-- **It is an early release.** The current version has only been tested in the emulator. An earlier one (0.11.1)
-  passed its automatic test on a real Switch, but nobody has played with eight real controllers yet.
-- **7 and 8 players run slower.** Measured on that Switch, docked:
+- **Tested on a real Switch.** The mod in 0.12.0 passed its whole automatic test on a console: races with 2 to 8 players,
+  a battle, pausing, results and the next race. The on/off app has only been tested in the emulator so far, and nobody has played
+  with eight real controllers yet.
+- **Races run at full speed**, at about 60 frames per second. Measured on that Switch, docked:
 
   | players | 5 | 6 | 7 | 8 |
   |---|:---:|:---:|:---:|:---:|
-  | frames per second | 60 | 60 | 51 | 50 |
+  | frames per second | 60 | 60 | 59 | 57–60 |
 
-  In the current download (0.11.4) the whole game slows down with the frame rate, by about a sixth with 8 players.
-  The next version keeps races at full speed when the frame rate drops. That already works in the emulator
-  and in the source code here, but it hasn't been tried on a Switch yet.
+  One of the 8-player races dipped to 46 for a moment. The race keeps its speed when that happens.
 - **Miis:** players 5-8 can only use the console user's own Mii.
 - **Something wrong?** [Open an issue](https://github.com/TomasUribe/mk8dx-8p/issues) and attach `mk8dx-8p/log.txt` from the SD card.
 

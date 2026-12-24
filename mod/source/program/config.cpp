@@ -40,7 +40,7 @@ namespace mk8p::config {
             F(wait58) F(stateprobe) F(camhalf1) F(widebattle58) F(hudcol58) F(autodrive58) F(podium8chars) F(cap58)
             F(drivemanual) F(padstack) F(applet8) F(slow58) F(phase58) F(ahead58) F(target58) F(noclip58) F(flip58)
             F(frametrace) F(blank58) F(hud58) F(grid58) F(spare58) F(iconstress) F(vpad58) F(selprobe) F(slotprobe) F(hwtest) F(vmirror58) F(steady58)
-            F(randpicks58) F(verbose) F(realspeed)
+            F(randpicks58) F(verbose) F(realspeed) F(calcprof) F(p1wild) F(nosndsteps) F(spread58) F(sndprobe) F(sndlog) F(wind58) F(windtest)
         };
 #undef F
 

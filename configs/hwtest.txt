@@ -61,5 +61,9 @@ pause58
 podium58
 podium8chars
 # the game keeps its full speed when the console draws fewer than 60 pictures a second: the race runs the missing steps of its logic
-# without drawing them (down to 20 pictures a second; proven in the emulator, not yet on a console)
+# without drawing them (down to 20 pictures a second; proven on a console, 2026-12-24)
 realspeed
+# players 5-8's views are drawn by all three processor cores at once, like players 1-4's (emulator: 16.5 -> 12.6 ms of work per picture)
+spread58
+# several players in a slipstream at once: their wind noise together is as loud as that of one
+wind58

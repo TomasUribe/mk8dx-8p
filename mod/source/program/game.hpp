@@ -345,6 +345,12 @@ namespace mk8p::game {
      */
     constexpr Site ModelDrawLists       { "Model::buildDrawLists",     0x6E131C, 0xD10303FF };
     constexpr Site Layer3DPriority      { "Layer3D::updatePriority",   0x68D474, 0x39779008 };
+    /*
+     * agl DisplayList begin(record pool, ctx, name, s32 key) -> index: every step of a layer is recorded into its own command list, on
+     * whichever core runs the layer's job; the renderer sorts the lists by key (684590, comparator 684A64) and submits them in that order.
+     * key = 0xFFFF + layer id * 0x102 + step (680F2C); 0 = the renderer's begin, 0x201FF = its end.
+     */
+    constexpr Site RecordBegin          { "agl::DisplayList::begin",   0x684FA4, 0xD10203FF };
     constexpr Site Layer3DPass          { "gsys::Layer3D::pass",       0x68D1D8, 0xA9BE4FF4 };   /* (layer, passInfo: u32 pass at +0) */
     constexpr Site SceneJobCalc         { "ModelScene::jobCalc",       0x7210F0, 0xD101C3FF };
     constexpr Site ModelViewCalc        { "Model::viewCalc",           0x6E2430, 0xFC190FE8 };
@@ -594,6 +600,19 @@ namespace mk8p::game {
      */
     constexpr Site ProcCalc             { "Framework::procCalc",      0xA84AF4, 0xF81E0FF3 };
     constexpr Site TreeWalk             { "MethodTreeNode::call",     0x6020DC, 0xA9BE4FF4 };   /* pace.cpp has its own copy */
+    /*
+     * Every sound effect starts here by name: (user, asset, handle), asset +8 -> u32 offset into the name table, whose base is the two globals
+     * (or-mask, wrap). A kart's own slipstream loop (KartSound AF53C) never plays: its test is y < y - 200.
+     */
+    constexpr Site SoundEmit            { "xlink2::User::emit",        0x78C92C, 0xA9BB67FA };
+    constexpr ptrdiff_t SoundNameMask   = 0x12FA2E8;
+    constexpr ptrdiff_t SoundNameWrap   = 0x12FA2E0;
+    constexpr ptrdiff_t SoundEventId    = 0x20;     /* u32, against the handle's */
+    constexpr ptrdiff_t SoundEventSet   = 0x98, SoundEventChanged = 0x9A;   /* u16, bit 0 = volume */
+    constexpr ptrdiff_t SoundEventVolume = 0x9C;
+    constexpr Site KartSoundsCalc       { "KartSoundMgr::calc",       0x0AA16C, 0xA9BD57F6 };   /* (mgr): its lists of karts, see AudioHumanReg */
+    constexpr Site JobWait              { "JobQueue::wait",           0x6223F0, 0xA9BD57F6 };
+    constexpr Site JobSubmit            { "JobQueue::submit",         0x62211C, 0xD10183FF };   /* (queue, name, list, most threads, ...) */
     constexpr ptrdiff_t FrameworkTreeMgr  = 0x40;
     constexpr ptrdiff_t TreeMgrCalcRoot   = 0x48;
     constexpr ptrdiff_t TaskModelStep     = 0x5C0;      /* SystemTask: f32 model time step (1.0), x each scene's own rate (6AB60C) */
@@ -604,7 +623,7 @@ namespace mk8p::game {
     constexpr ptrdiff_t TaskGameCallback  = 0x598;
     constexpr ptrdiff_t TaskJobQueue      = 0x588;
     constexpr ptrdiff_t TaskStageQueue    = 0x5A0;
-    constexpr s32 TaskStages              = 7;
+    constexpr s32 TaskStages              = 12;     /* 0-11; 12-14 belong to the picture. The sound's are after the draw jobs (8-10) */
     constexpr uintptr_t JobQueueRun       = 0x62222C;
     constexpr uintptr_t JobQueueWait      = 0x6223F0;
     constexpr uintptr_t CsLock            = 0x618088;
@@ -619,9 +638,9 @@ namespace mk8p::game {
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
-        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
+        RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, RecordBegin, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
-        PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk,
+        PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, SoundEmit, JobWait, JobSubmit,
     };
 
     constexpr u32 InstNop = 0xD503201F;

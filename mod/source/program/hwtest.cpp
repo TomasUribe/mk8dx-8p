@@ -703,6 +703,10 @@ namespace mk8p::hwtest {
         s32 phase = static_cast<s32>(d % 4400);
         s32 tri = phase < 2200 ? phase : 4400 - phase;       /* 0..2200..0 */
         st->lx = (tri - 1100) * (StickMax / 3300);           /* +- a third */
+        if (config::Get().p1wild && id == 0 && t - s_DriveFrom > 9000) {   /* straight on into the next wall, and on against it */
+            st->lx = 0;
+            return;
+        }
         if (d % 6000 < 150)
             st->buttons |= L;
         if (d % 13000 < 500)
