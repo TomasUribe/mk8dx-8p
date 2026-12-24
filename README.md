@@ -14,8 +14,8 @@ mod brings it to Switch consoles running Atmosphère custom firmware.
 </p>
 
 <p align="center">
-  <a href="docs/media/showcase.mp4"><img src="docs/media/showcase-preview.webp" width="60%" alt="Animated preview of the showcase video"></a><br>
-  <sub><a href="docs/media/showcase.mp4">Watch the showcase (1 minute, with sound)</a></sub>
+  <a href="https://youtu.be/kHIL3J42LIY"><img src="docs/media/showcase-preview.webp" width="60%" alt="Animated preview of the showcase video"></a><br>
+  <sub><a href="https://youtu.be/kHIL3J42LIY">Watch the showcase on YouTube (1 minute, with sound)</a></sub>
 </p>
 
 ## Features
