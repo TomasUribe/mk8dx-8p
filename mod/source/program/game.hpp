@@ -588,6 +588,28 @@ namespace mk8p::game {
     constexpr ptrdiff_t ItemOwnerDir      = 0x3C;   /* f32 throw direction (CPU path) */
     constexpr ptrdiff_t ItemOwnerKart     = 0x40;
 
+    /*
+     * The frame loop (realspeed, pace.cpp): framework procFrame (A8475C) = draw (A8482C), calc (A84AF4: the calc tree), wait for the screen (A84D44).
+     * One logic step per picture, all on one thread. The tree's root node is at +0x48 of the method tree manager (framework +0x40).
+     */
+    constexpr Site ProcCalc             { "Framework::procCalc",      0xA84AF4, 0xF81E0FF3 };
+    constexpr Site TreeWalk             { "MethodTreeNode::call",     0x6020DC, 0xA9BE4FF4 };   /* pace.cpp has its own copy */
+    constexpr ptrdiff_t FrameworkTreeMgr  = 0x40;
+    constexpr ptrdiff_t TreeMgrCalcRoot   = 0x48;
+    constexpr ptrdiff_t TaskModelStep     = 0x5C0;      /* SystemTask: f32 model time step (1.0), x each scene's own rate (6AB60C) */
+    constexpr uintptr_t ParticleMgrPtr    = 0x12FBE58;  /* -> pointer to the particle manager */
+    constexpr ptrdiff_t ParticleRates     = 0xC258;     /* f32 time step per effect group (6F0EBC, 6F14E4), 1.0 */
+    constexpr s32 ParticleGroups          = 0x40;
+    /* SystemTask::calcFrame's job stages: the game's callback object (vtable[0](obj, stage 0-6, &queue): 3DE50C) */
+    constexpr ptrdiff_t TaskGameCallback  = 0x598;
+    constexpr ptrdiff_t TaskJobQueue      = 0x588;
+    constexpr ptrdiff_t TaskStageQueue    = 0x5A0;
+    constexpr s32 TaskStages              = 7;
+    constexpr uintptr_t JobQueueRun       = 0x62222C;
+    constexpr uintptr_t JobQueueWait      = 0x6223F0;
+    constexpr uintptr_t CsLock            = 0x618088;
+    constexpr uintptr_t CsUnlock          = 0x618098;
+
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
@@ -599,7 +621,7 @@ namespace mk8p::game {
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
-        PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams,
+        PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk,
     };
 
     constexpr u32 InstNop = 0xD503201F;

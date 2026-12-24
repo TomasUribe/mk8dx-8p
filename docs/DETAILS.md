@@ -15,7 +15,8 @@ mod has to build the missing pieces into the game, one milestone at a time.
 
 **Status (0.11.4): complete in the Eden emulator; its automatic test passed on a real Switch.** With `configs/play-dual8.txt`, 5–8 players pick
 character and kart on one screen, race with eight real views and a HUD each in the Switch 2 layout, use items, pause and finish.
-On the console (docked) 5 and 6 players ran at 60 pictures/s, 7 and 8 at about 50, and the game slows down with them. Two picture faults
+On the console (docked) 5 and 6 players ran at 60 pictures/s, 7 and 8 at about 50, and the game slowed down with them
+(since then `realspeed` keeps races at full speed; in the source, not in 0.11.4, and not tried on a console yet). Two picture faults
 seen in that run (0.11.1) are changed since 0.11.2 and have to be looked at on the console again. Nobody has played it with eight real controllers yet.
 
 The mod targets the v23 update (`v1507328`, `main` build id `158C0C7399AABD7BF83795C2EF3484C7`). On any other version it checks its
@@ -87,6 +88,8 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash) and speak when picked; in `configs/play-dual8.txt` |
 | `hudcol58` | with `hud58`: players 5-8's item box, place number and minimap ring in red / blue / purple / orange, as on Switch 2 |
 | `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, all players have their assist panel in their own column in their own colour, players 1-4 at the top and 5-8 at the bottom (as on Switch 2), and L / Y / R (SL / d-pad / SR on a sideways Joy-Con) switch their own smart steering / motion control / auto-accelerate. |
+| `realspeed` | full game speed below 60 pictures a second: a race runs the missing steps of its logic without drawing them, down to 20 pictures/s (`pace.cpp`); real races only, from the countdown on; emulator-proven, console untested |
+| `fpscap=NN` | testing: at most NN pictures a second in races (10-99), to try `realspeed` |
 | `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
 | `sel58` | players 5-8 pick in a second round of the select screens (the older alternative to `dual8`) |

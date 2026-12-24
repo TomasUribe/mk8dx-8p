@@ -61,7 +61,9 @@ To remove it, delete `subsdk9` and `main.npdm` from `atmosphere/contents/0100152
   |---|:---:|:---:|:---:|:---:|
   | frames per second | 60 | 60 | 51 | 50 |
 
-  60 is full speed. Below that the whole game slows down, by about a sixth with 8 players.
+  In the current download (0.11.4) the whole game slows down with the frame rate, by about a sixth with 8 players.
+  The next version keeps races at full speed when the frame rate drops. That already works in the emulator
+  and in the source code here, but it hasn't been tried on a Switch yet.
 - **Miis:** players 5-8 can only use the console user's own Mii.
 - **Something wrong?** [Open an issue](https://github.com/TomasUribe/mk8dx-8p/issues) and attach `mk8dx-8p/log.txt` from the SD card.
 

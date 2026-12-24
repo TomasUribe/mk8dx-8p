@@ -40,7 +40,7 @@ namespace mk8p::config {
             F(wait58) F(stateprobe) F(camhalf1) F(widebattle58) F(hudcol58) F(autodrive58) F(podium8chars) F(cap58)
             F(drivemanual) F(padstack) F(applet8) F(slow58) F(phase58) F(ahead58) F(target58) F(noclip58) F(flip58)
             F(frametrace) F(blank58) F(hud58) F(grid58) F(spare58) F(iconstress) F(vpad58) F(selprobe) F(slotprobe) F(hwtest) F(vmirror58) F(steady58)
-            F(randpicks58) F(verbose)
+            F(randpicks58) F(verbose) F(realspeed)
         };
 #undef F
 
@@ -66,6 +66,8 @@ namespace mk8p::config {
                     s_Flags.testitem = s_Flags.testitem * 10 + (tok[10] - '0');
             } else if (tok.size() == 7 && tok.substr(0, 6) == "block=" && tok[6] >= '0' && tok[6] <= '9') {
                 s_Flags.block58 = static_cast<u32>(tok[6] - '0');
+            } else if (tok.size() == 9 && tok.substr(0, 7) == "fpscap=" && tok[7] >= '1' && tok[7] <= '9' && tok[8] >= '0' && tok[8] <= '9') {
+                s_Flags.fpscap = static_cast<u32>((tok[7] - '0') * 10 + (tok[8] - '0'));
             } else if (tok.size() == 6 && tok.substr(0, 5) == "hide=" && tok[5] >= '0' && tok[5] <= '9') {
                 s_Flags.hide58 = static_cast<u32>(tok[5] - '0');
             } else if (!picks::ParseToken(tok) && s_UnknownLen + tok.size() + 2 < sizeof(s_Unknown)) {   /* p5=.. p8= */

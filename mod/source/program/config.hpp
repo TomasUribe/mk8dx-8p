@@ -87,6 +87,8 @@ namespace mk8p::config {
         bool pause58 = false;  /* players 5-8 can pause the race (Plus / Minus on their controller); that controller then runs the pause menu */
         bool hud58 = false;    /* views58: a race HUD for players 5-8 (an extra RaceView page per shared quarter) */
         bool verbose = false;  /* the periodic and per-button log lines too (each line is an SD card write on a game thread) */
+        bool realspeed = false; /* full game speed below 60 pictures a second: the race runs the missing logic steps (pace.cpp) */
+        u32 fpscap = 0;         /* testing: at most this many pictures a second in races (0 = off) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };
 

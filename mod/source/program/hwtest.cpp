@@ -298,8 +298,11 @@ namespace mk8p::hwtest {
         void MeasureEnd() {
             s_Measure = false;
             u64 ms = std::max<u64>(1, Now() - s_FpsFromAt);
+            u64 steps = (s_RaceFrames - s_FpsFrames) * 1000ul / ms;
             Report("        speed: %lu pictures/s on average, %u at the slowest; game logic %lu steps/s (60 = full speed)",
-                   (share::ShownFrames() - s_FpsFrom) * 1000ul / ms, s_FpsMin == 999 ? 0 : s_FpsMin, (s_RaceFrames - s_FpsFrames) * 1000ul / ms);
+                   (share::ShownFrames() - s_FpsFrom) * 1000ul / ms, s_FpsMin == 999 ? 0 : s_FpsMin, steps);
+            if (config::Get().realspeed)
+                Check(steps >= 57 && steps <= 62, "the game runs at full speed whatever the picture rate");
             char line[160];
             s32 n = 0, moved = 0, players = Now_().players;
             for (s32 k = 0; k < players; k++) {

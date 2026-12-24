@@ -54,3 +54,6 @@ pause58
 # row, no crash) and speak when picked
 podium58
 podium8chars
+# the game keeps its full speed when the console draws fewer than 60 pictures a second: the race runs the missing steps of its logic
+# without drawing them (down to 20 pictures a second; proven in the emulator, not yet on a console)
+realspeed

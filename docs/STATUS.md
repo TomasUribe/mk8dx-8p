@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-12-23 (emulator, after 0.11.4, not released): full game speed below 60 pictures a second (`realspeed`)
+
+- The game runs one logic step per picture and measures no time, so 8 players at 50 pictures/s played at 5/6 speed. Now a clock counts the steps real time is
+  owed, and a race runs the missing ones right before the next picture, without preparing a picture for them (`pace.cpp`; frame loop in RE-NOTES.md). Up to 2 a
+  picture: full speed down to 20 pictures/s; a longer hitch (loading) is not caught up. The controllers are read in every step.
+- Effects and model animations take their time while the picture is prepared: that picture gets the time of all its steps (the engine has a time step for both).
+- **Same build, 8 players, off / on (emulator): 50 / 48 pictures/s, 50 / 59 logic steps/s**, karts drive about 20 % further in the same time.
+- Two things broke first. (1) Menu and HUD updates are jobs started inside the picture step (`calcUI`): left out, a button first seen in a catch-up step was lost. A
+  catch-up step runs those jobs, too. (2) Catch-up steps in the menus (a race runs behind them) broke the scene switch, and the race never loaded. They run in real races
+  only, from the countdown to the results; menus and the course intro still follow the picture rate.
+- Whole test, strict, 2-8 players: **8 passed, 0 failed, twice**, no crash: held at 40 pictures/s by `fpscap=40`, and at the natural rate (8 players 46-55,
+  7 players 48, the rest 59). 59 steps/s in every part. 8 players also passed at 30 pictures/s. Flagged frames looked at: menu fades and explosions at the camera.
+- On in `play-dual8.txt`, `play-dual8-wide.txt` and `hwtest.txt` (which now checks for 57-62 steps/s). **Not on a console yet.** Open there: what the extra steps cost
+  its slower CPU. In the emulator one takes about 7 ms, against 17 ms for a whole 8-player step with its picture; it works as long as a step takes well under 16.7 ms.
+
 ## 2026-12-23 (emulator, 0.11.4, first public release): cursor colours, the parts screen's closing, showcase video
 
 - **Eight different cursors.** Players 5 and 8's character cursors came out nearly the same red as each other and close to player 3's; players 5-8's cursor

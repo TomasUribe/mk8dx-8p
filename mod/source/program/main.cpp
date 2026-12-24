@@ -6,6 +6,7 @@
 #include "hwtest.hpp"
 #include "npad.hpp"
 #include "motion.hpp"
+#include "pace.hpp"
 #include "pause.hpp"
 #include "sd_log.hpp"
 #include "picks.hpp"
@@ -476,6 +477,7 @@ namespace {
 
     HOOK_DEFINE_TRAMPOLINE(KartCalcAI) {
         static void Callback(u8* director) {
+            pace::OnRaceStep();
             static u8* s_Director = nullptr;
             static s32 s_Count = -1;
             static u64 s_Buttons[8] = {};
@@ -833,7 +835,9 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(CalcFrame) {
         static void Callback(u8* task) {
             ftrace::OnCalcFrame(true);
+            pace::BeforePicture(task);
             Orig(task);
+            pace::AfterPicture(task);
             ftrace::OnCalcFrame(false);
         }
     };
@@ -1972,8 +1976,10 @@ namespace {
 
         if (f.trace)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
-        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58 || f.frametrace)
+        if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58 || f.frametrace || f.realspeed || f.fpscap != 0)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
+        if (f.realspeed || f.fpscap != 0)
+            pace::Install();
         if (f.drive58)
             HumanFill::InstallAtOffset(game::HumanFill.offset);
         if (f.drive58 && f.hud58) {
@@ -2113,8 +2119,9 @@ namespace {
             Layer3DPassHook::InstallAtOffset(game::Layer3DPass.offset);
             gpupool::Install();
         }
-        if (f.frametrace) {
+        if (f.frametrace || f.realspeed)
             CalcFrame::InstallAtOffset(game::CalcFrame.offset);
+        if (f.frametrace) {
             FrameCalc::InstallAtOffset(game::FrameCalc.offset);
             CalcCommand::InstallAtOffset(game::CalcCommand.offset);
             DrawGate::InstallAtOffset(game::DrawGate.offset);
