@@ -2,6 +2,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/TomasUribe/mk8dx-8p)](https://github.com/TomasUribe/mk8dx-8p/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/TomasUribe/mk8dx-8p/total)](https://github.com/TomasUribe/mk8dx-8p/releases)
+[![Buy Me a Coffee](https://img.shields.io/badge/support-buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/papux200)
 
 **Play Mario Kart 8 Deluxe with 5 to 8 players in split screen, on an original Nintendo Switch.**
 
@@ -81,6 +82,13 @@ To remove the mod, delete the `exefs` folder's `subsdk9` and `main.npdm` (with `
 - [Settings, building from source and how it works](docs/DETAILS.md)
 - [Testing, also without eight controllers](docs/TESTING.md)
 - [What is proven and what is not](docs/PROTOTYPE.md)
+
+## Support
+
+If you like the project and want to support it, you can
+[buy me a coffee](https://www.buymeacoffee.com/papux200). Thank you!
+
+[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/papux200)
 
 ## Licence
 
