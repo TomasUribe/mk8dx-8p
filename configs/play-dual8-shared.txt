@@ -26,7 +26,7 @@ crashlog
 # it off on the next start) and an active camera per extra kart (since 2026-12-09 all of players 5-8 drive their karts)
 hud58
 cam58
-# players 5-8 pick in this file (README "Picks"), e.g.:
+# players 5-8 pick in this file (docs/DETAILS.md "Picks"), e.g.:
 # p5=yoshi
 # p6=funkykong/prancer/roller/mktvparafoil
 block=3

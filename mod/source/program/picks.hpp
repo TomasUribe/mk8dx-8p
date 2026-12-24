@@ -9,7 +9,7 @@
  *   p5=yoshi                       character only (parts stay the CPU slot's)
  *   p6=funkykong/prancer/roller/mktvparafoil
  *   p7=shyguy@3/7/0/1              names or numbers; @N = colour variant
- * Names are the English ones, lower case without spaces or punctuation (README "Picks"); the ids are
+ * Names are the English ones, lower case without spaces or punctuation (docs/DETAILS.md "Picks"); the ids are
  * the game's own (characters 412B5C, parts 40C5F4: index - 1 in those name tables).
  */
 namespace mk8p::picks {

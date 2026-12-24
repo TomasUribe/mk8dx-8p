@@ -1,238 +1,77 @@
 # mk8dx-8p
 
-> Where things stand and what is unproven: [docs/PROTOTYPE.md](docs/PROTOTYPE.md); the full log: [docs/STATUS.md](docs/STATUS.md).
+[![Latest release](https://img.shields.io/github/v/release/TomasUribe/mk8dx-8p)](https://github.com/TomasUribe/mk8dx-8p/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/TomasUribe/mk8dx-8p/total)](https://github.com/TomasUribe/mk8dx-8p/releases)
 
-[![Preview: 5-8 players on an original Nintendo Switch](docs/media/showcase-preview.webp)](docs/media/showcase.mp4)
+**Play Mario Kart 8 Deluxe with 5 to 8 players in split screen, on an original Nintendo Switch.**
 
-*Click the preview for the [showcase video with sound](docs/media/showcase.mp4) (1 minute, recorded in the Eden emulator with automatic drivers).*
+Nintendo's free update gives 8-player split screen only to the Switch 2. This
+mod brings it to Switch consoles running Atmosphère custom firmware.
 
-An experimental code mod that aims to bring **8-player local split screen** to
-**Mario Kart 8 Deluxe on the original Nintendo Switch** (Atmosphère CFW).
+<p align="center">
+  <img src="docs/media/race-8p.jpg" width="90%" alt="Eight players racing in split screen, two rows of four views">
+</p>
 
-The official free update gives 8-player split screen only to Switch 2. The
-Switch 1 build of that update (v23) has the 5–8 player buttons in its menu but
-refuses them with a "Switch 2 only" dialog. It contains no 8-view rendering at
-all: only 4 race-view slots and 1P/2P/4P HUD layouts (see
-[docs/FINDINGS.md](docs/FINDINGS.md)). So this isn't a one-byte unlock. The
-mod has to build the missing pieces into the game, one milestone at a time.
+<p align="center">
+  <a href="docs/media/showcase.mp4"><img src="docs/media/showcase-preview.webp" width="60%" alt="Animated preview of the showcase video"></a><br>
+  <sub><a href="docs/media/showcase.mp4">Watch the showcase (1 minute, with sound)</a></sub>
+</p>
 
-> **Status (0.11.4): complete in the Eden emulator; its automatic test passed on a real Switch.** With `configs/play-dual8.txt`, 5–8 players pick
-> character and kart on one screen, race with eight real views and a HUD each in the Switch 2 layout, use items, pause and finish.
-> On the console (docked) 5 and 6 players ran at 60 pictures/s, 7 and 8 at about 50, and the game slows down with them. Two picture faults
-> seen in that run (0.11.1) are changed since 0.11.2 and have to be looked at on the console again. Nobody has played it with eight real controllers yet.
+## Features
 
-## Requirements
+- **5, 6, 7 or 8 players**, picked in the normal Multiplayer menu.
+- **A real view for everyone**, with their own items, coins, laps and position.
+- **Everyone picks at once**: character, colour, kart, wheels and glider.
+- **VS Race, Grand Prix and Balloon Battle.**
+- **Anyone can pause** and switch their own smart steering, tilt controls and auto-accelerate.
+- **Laid out like the Switch 2 version**, down to the player colours.
 
-- A Switch running Atmosphère (CFW). The mod targets the **v23 update**
-  (`v1507328`, `main` build id `158C0C7399AABD7BF83795C2EF3484C7`). On any
-  other version it checks its code sites, finds a mismatch, logs it and does
-  nothing.
-- Your own copy of the game. This repo contains **no game code, assets or
-  keys**, only offsets and the mod's own code.
-- Play **offline**. Modified game code online is a ban risk.
+## Screenshots
 
-## Install
+| ![The Multiplayer menu with 8 players selected](docs/media/menu.jpg)<br>**Pick up to 8 players** | ![Eight players choosing characters and colours](docs/media/characters.jpg)<br>**Characters and colours** |
+|:---:|:---:|
+| ![Eight players choosing kart parts](docs/media/karts.jpg)<br>**Karts, wheels and gliders** | ![An 8-player race with item boxes in the players' colours](docs/media/items.jpg)<br>**Items for everyone** |
+| ![Balloon Battle with eight players](docs/media/battle.jpg)<br>**Balloon Battle** | ![The pause menu with assist settings for all eight players](docs/media/pause.jpg)<br>**Anyone can pause** |
+| ![A 5-player race with a spare view on the leader](docs/media/race-5p.jpg)<br>**5 players: the spare view follows the leader** | ![A 6-player race](docs/media/race-6p.jpg)<br>**6 players: larger views** |
 
-**Ready-made:** download `mk8dx-8p-<version>.zip` from the [releases](https://github.com/TomasUribe/mk8dx-8p/releases), unpack it into the root of
-the SD card and start the game: Multiplayer, 5 to 8 players. Back up your save first, and stay offline. The zip replaces an existing
-`mk8dx-8p/config.txt`.
+<p align="center"><sub>Screenshots and video were recorded in the Eden emulator, with the karts driving themselves.</sub></p>
 
-**From source:**
+## What you need
 
-```bash
-scripts/build.sh                      # devkitPro in Docker -> mod/deploy/
-scripts/deploy-sd.sh --config configs/play.txt "/media/$USER/SWITCH SD"
-```
+- A Switch running [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere/releases)
+- Your own copy of the game, with the **v23 update** (`v1507328`). With any other version the mod does nothing.
+- A controller for each player
 
-`configs/` holds ready-made flag sets: `play.txt` for normal 4+N play,
-`play-dual8.txt` for 5-8 players picking on one screen with eight real views and 3D podiums for players 5-8 (`play-dual8-wide.txt` is
-the same), `play-dual8-shared.txt` for time-shared views (two players per view; wrong pictures in the Eden emulator, console experiments only), `run<N>*.txt` for the hardware tests.
+## Quick start
 
-This writes `atmosphere/contents/0100152000022000/exefs/{subsdk9,main.npdm}`.
-Remove that folder (`scripts/deploy-sd.sh --uninstall`) to get the stock game
-back.
+1. **Back up your save**, and **stay offline**: playing online with a modified game can get your console banned.
+2. Download the zip from the **[latest release](https://github.com/TomasUribe/mk8dx-8p/releases/latest)** and
+   unzip it onto the root of the SD card.
+3. Start the game, choose **Multiplayer** and pick 5 to 8 players.
 
-On first launch the mod creates `sd:/mk8dx-8p/config.txt` (feature flags) and
-writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
+To remove it, delete `subsdk9` and `main.npdm` from `atmosphere/contents/0100152000022000/exefs/`.
 
-| flag | effect |
-|---|---|
-| `unlock` | 5–8 players skip the "Switch 2 only" dialog in the title menu |
-| `split4` | 5–8 players get the split-screen setup the game uses for 3–4 |
-| `trace`  | log menu decisions, page transitions, controller-applet calls |
-| `ctrlfix` | controller assignment searches every controller object, not just ids 0–3 |
-| `share` | if no controller is free, share one instead of crashing (debug aid) |
-| `crashlog` | on an abort/crash, write the reason and registers to `log.txt` |
-| `cap4` | picking 5–8 runs the game as 4 local players (rest become CPU-kart drivers) |
-| `npad8` | keep controller slots No1–No8 alive (the game narrows to No1–No4) |
-| `probe` | in races, log the kart table and button presses on controllers 5–8 |
-| `keep58` | with more than 4 picked, ignore disconnects of controllers 5–8 |
-| `inputtrace` | in races, log controllers 1–4 and their karts' input |
-| `drive58` | players 5–8 drive CPU karts 5–8 with controllers 5–8 |
-| `copypicks` | players 5–8 get players 1–4's character and kart parts |
-| `view5`, `halfviews` | screen experiments (DESIGN-8VIEWS.md) |
-| `viewprobe`, `racerprobe` | log the view setup / racer configs |
-| `camprobe` | log which camera each view gets, and camera/kart positions in races |
-| `cam58` | karts 5–8 get an active kart camera like players 1–4 (needed for their views) |
-| `human58` | karts 5–8 are built as human karts: player camera, kart-parts stats |
-| `items58` | players 5–8 use items (item button and stick feed their karts' item owners) |
-| `views58` | quarter i shows player i (left half) and player i+4 (right half), for every player 5–8 present |
-| `bind58`, `flip58` | `views58` by per-frame rebinding (fallback) / with the halves swapped |
-| `slow58`, `phase58` | switch the halves every two frames (needed: the game takes its drawing state every other frame) / pairs on odd frames; Minus/Plus on controller 5-8 shifts the pairs live |
-| `ahead58`, `target58` | the shared views' camera one frame early / the view's target kart following the half |
-| `noclip58` | shared quarters ignore course clip areas (no track pieces hidden for players 5-8) |
-| `hudalt` | `target58` + a shared quarter's HUD alternates between its two players' halves |
-| `blank58` | `views58 slow58`: shared views drawn only on the second frame of each pair, so the pairing can't come out a frame off (Minus on controller 5 switches it; Plus shifts the pairs) |
-| `grid58` | the Switch 2 layouts: two rows of equal cells, 3 columns for 5–6 players and 4 for 7–8, players left to right, top row first (instead of split quarters); HUD sides as on Switch 2 (3 columns: item box and coins / lap left, place right; 4 columns: all of them on the screen's outer side) |
-| `spare58` | with wide mode (`layers58`), 5 / 7 players: the bottom row starts at the left and the spare bottom-right cell shows a chase camera on the leader, as on Switch 2 (otherwise the bottom row is centred with black sides) |
-| `vpad58` | players 5–8 without a controller are driven by a virtual autopilot pad (accelerates, weaves, pulses the item button): test 5–8 players with the controllers at hand |
-| `vmirror58` | ... or by a copy of player 1's pad |
-| `hwtest` | the automatic test for a console without 8 controllers: eight virtual controllers and a script play through menus, races, pauses and quits with 2-8 players and write `hwtest-report.txt` (docs/TESTING.md "Automatic test"); `configs/hwtest.txt`, + and - for 2 s stop it |
-| `randpicks58` | players 5–8 get random characters (distinct, no Mii) and kart parts every race; `p5=`..`p8=` fields win |
-| `hud58` | `views58`: players 5-8 get a race HUD in their half (an extra RaceView page per shared quarter) |
-| `sel8` | the select screens in the Switch 2 arrangement: four rows of half-size player panels per side around the character grid |
-| `dual8` | with `sel8`: players 5-8 pick on the same screens at the same time as players 1-4 (a second instance of the select pages, pads 5-8, Switch 2 colours red / blue / purple / orange); `configs/play-dual8.txt` |
-| `layers58`, `wide58` | eight real 3D views instead of time sharing (every cell drawn every frame), with particle effects, ink and Lakitu in all eight; emulator-proven through a whole 8-player Grand Prix, VS races and Balloon Battle, console memory untested; `configs/play-dual8.txt` |
-| `widebattle58` | with `layers58 wide58` and the time-shared views58: battles drawn with eight real views, races time-shared |
-| `podium8` | with `layers58 wide58`: players 5-8's 3D podiums on the character screen |
-| `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash) and speak when picked; in `configs/play-dual8.txt` |
-| `hudcol58` | with `hud58`: players 5-8's item box, place number and minimap ring in red / blue / purple / orange, as on Switch 2 |
-| `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, all players have their assist panel in their own column in their own colour, players 1-4 at the top and 5-8 at the bottom (as on Switch 2), and L / Y / R (SL / d-pad / SR on a sideways Joy-Con) switch their own smart steering / motion control / auto-accelerate. |
-| `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
-| `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
-| `sel58` | players 5-8 pick in a second round of the select screens (the older alternative to `dual8`) |
-| `applet8` | the controller screen is opened for up to 8 players, so controllers 5-8 stay connected |
-| `steady58` | time-shared views: three frames per half, so no pairing can freeze a view |
-| `wait58` | the race waits for players 5-8 to finish too |
-| `rumble58` | controllers 5-8 rumble like players 1-4's |
-| `padcpu58` | the CPU drives a player 5-8 whose controller is gone for 3 s, until it is back |
-| `assist58` | testing: players 5-8 start with auto-accelerate on (smart steering is on from the start for everyone, as in the game) |
-| `autodrive14` | testing: `autodrive58` for players 1-4 only |
-| `verbose` | also write the periodic and per-button log lines (each one is an SD card write on a game thread) |
+## Good to know
 
-Probes and dead ends, not for playing: `selprobe`, `stateprobe`, `rateprobe`, `padstack`, `hudtest`, `iconstress`, `showb`, `drivemanual`,
-`camhalf1`, `occl58`, `cap58`, `xhide58`, `skipapplet` (freezes the menu). Each is described in `mod/source/program/config.hpp`. A word the
-mod doesn't know is reported in the log (`config: unknown words`).
+- **It is an early release.** The current version has only been tested in the emulator. An earlier one (0.11.1)
+  passed its automatic test on a real Switch, but nobody has played with eight real controllers yet.
+- **7 and 8 players run slower.** Measured on that Switch, docked:
 
-## Picks for players 5-8
+  | players | 5 | 6 | 7 | 8 |
+  |---|:---:|:---:|:---:|:---:|
+  | frames per second | 60 | 60 | 51 | 50 |
 
-With `dual8` players 5-8 pick on the select screens. Without it they either
-copy players 1-4 (`copypicks`) or take what the config file says, one token per
-player (it wins over `copypicks`; left-out parts keep the other value):
+  60 is full speed. Below that the whole game slows down, by about a sixth with 8 players.
+- **Miis:** players 5-8 can only use the console user's own Mii.
+- **Something wrong?** [Open an issue](https://github.com/TomasUribe/mk8dx-8p/issues) and attach `mk8dx-8p/log.txt` from the SD card.
 
-```
-p5=yoshi
-p6=funkykong/prancer/roller/mktvparafoil
-p7=shyguy@3/7/0/1
-p8=/teddybuggy//paraglider
-```
+## More
 
-`character/kart/tires/glider`, by name (lower case, no spaces) or the game's
-number; `@N` picks a colour variant (only for characters that have colours,
-e.g. Yoshi, Shy Guy, Birdo, Inklings; an unknown variant is untested). `mii` is
-the console user's own Mii.
-
-- Characters (0-52): mario luigi peach daisy yoshi toad toadette koopatroopa
-  bowser donkeykong wario waluigi rosalina metalmario pinkgoldpeach lakitu
-  shyguy babymario babyluigi babypeach babydaisy babyrosalina larry lemmy
-  wendy ludwig iggy roy morton (mii) tanookimario link villagerboy isabelle
-  catpeach drybowser villagergirl goldmario drybones bowserjr kingboo
-  inklinggirl inklingboy linkbotw birdo kamek peteypiranha wiggler diddykong
-  funkykong peachette pauline (mii). Short forms: koopa dk villager inkling
-  championlink petey diddy funky.
-- Karts (0-40): standardkart pipeframe mach8 steeldriver catcruiser
-  circuitspecial trispeeder badwagon prancer biddybuggy landship sneeker
-  sportscoupe goldstandard standardbike comet sportbike theduke flamerider
-  varmint mrscooty jetbike yoshibike standardatv wildwiggler teddybuggy gla
-  w25silverarrow 300slroadster bluefalcon tanookikart bdasher mastercycle
-  streetle pwing citytripper bonerattler koopaclown splatbuggy inkstriker
-  mastercyclezero.
-- Tires (0-21): standard monster roller slim slick metal button offroad sponge
-  wood cushion bluestandard hotmonster azureroller crimsonslim cyberslick
-  retrooffroad goldtires glatires triforcetires leaftires ancienttires.
-- Gliders (0-14): superglider cloudglider wariowing waddlewing peachparasol
-  parachute parafoil flowerglider bowserkite planeglider mktvparafoil
-  goldglider hyliankite paperglider paraglider.
-
-The order is the game's own (its name tables at `main+412B5C` and
-`main+40C5F4`); names for the newer parts are inferred from their internal
-names and the usual list order, so a few may be off by one in that group.
-
-## How it works
-
-[exlaunch](https://github.com/shadowninja108/exlaunch) (GPL-2.0) builds a
-`subsdk9` module that the game's loader runs before the game starts. It hooks
-`nn::fs::MountRom` to know when the filesystem is up, opens the SD log, checks
-every code site against the expected v23 instruction, then applies patches and
-hooks. `main.npdm` is generated from `mod/config.json`. It mirrors the game's
-own npdm (same program id, services, thread and memory settings) and adds the
-memory-mapping SVCs exlaunch needs plus SD-card access.
-
-## Repo layout
-
-| path | what |
-|---|---|
-| `mod/` | the exlaunch-based mod (`source/program/` is ours, the rest is exlaunch) |
-| `mod/source/program/game.hpp` | every game offset, with the instruction expected there |
-| `tools/` | PC tools: decrypt/extract exefs from your NSP/NSZ, RE helpers, site checker |
-| `docs/` | findings, RE notes, roadmap, test procedure, hardware-run log |
-| `scripts/` | build (Docker), deploy to SD, collect logs after a run |
-
-## PC tools
-
-```bash
-# decrypt the update's exefs with your own keys (needs: cryptography, zstandard)
-python3 tools/nxextract.py ~/prod.keys "MK8DX [v1507328].nsz" work/v23
-# check every offset in game.hpp against it
-python3 tools/check_sites.py mod/source/program/game.hpp work/v23/main.bin
-```
-
-## Ghidra
-
-```bash
-# ELF at base 0x7100000000 (address = 0x7100000000 + main offset), with SDK import names,
-# game.hpp sites and tools/labels_v23.txt as symbols
-python3 tools/nso2elf.py work/v23/main.bin work/v23/main main_v23.elf mod/source/program/game.hpp tools/labels_v23.txt
-# headless import + analysis (JDK 21; stops itself if the machine runs low on memory)
-tools/ghidra/analyze.sh <ghidra dir> <jdk dir> <project dir> mk8dx_v23 main_v23.elf
-# decompile functions by main offset
-tools/ghidra/decompile.sh <ghidra dir> <jdk dir> <project dir> mk8dx_v23 out.c 179940 3FDD70
-```
+- [Settings, building from source and how it works](docs/DETAILS.md)
+- [Testing, also without eight controllers](docs/TESTING.md)
+- [What is proven and what is not](docs/PROTOTYPE.md)
 
 ## Licence
 
-GPL-2.0 (inherited from exlaunch). Mario Kart is a trademark of Nintendo. This
-project isn't affiliated with or endorsed by Nintendo.
-
-## Limits
-
-- The controller screen is the Switch 1 system's own, with a slot per player; it doesn't look like Switch 2's.
-- Players 5-8's Mii is the console user's; there is no Mii list to choose from.
-- On a console, only the automatic test of 0.11.1 has run so far (all 8 parts passed, docked). Later changes are emulator-proven only (see docs/STATUS.md).
-
-## Testing 5-8 players with the controllers at hand
-
-Players 1–4 are normal local players and need real controllers (the game's own rule). Players 5–8 only
-need one if you want to drive them:
-
-- `vpad58`: a player 5–8 without a controller is driven by a virtual autopilot pad (accelerates, weaves,
-  pulses the item button every ~6 s), so each shared view, HUD and item box has something to show.
-- `vmirror58`: the same, but the virtual pad copies player 1's pad (karts drive like player 1).
-- `randpicks58`: every race players 5–8 get other characters and karts without editing the config.
-- `configs/test8.txt` is these plus the Switch 2 grid, ready to deploy.
-
-The same setups run in the Eden emulator on the PC without any console or controller: `emu/eden.sh start`, `emu/eden.sh race 5`
-(see `emu/README.md`).
-
-Connect a real controller No5.. and that player is driven by it again (Plus on it shifts the frame pairs,
-Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the next game
-start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
-view) and says so in `sd:/mk8dx-8p/log.txt` (`loadguard: ...`); `scripts/deploy-sd.sh` resets it.
-With `podium58`, a start that dies in its first ~10 s of menus leaves `bootguard.txt`; the next start then switches `podium58` and
-`podium8chars` off (`bootoff.txt`, reset by `scripts/deploy-sd.sh`).
-
-A PC-side alternative exists as separate homebrew: [sys-hidplus](https://github.com/PaskaPinishkes/sys-hidplus)
-(a sysmodule that takes gamepads over the network; documented limit 3 controllers) and the
-[sys-hidplus-client-rs](https://github.com/kenesu-h/sys-hidplus-client-rs) client (up to 8, experimental).
-Not installed or tested here: it needs a download, runs beside this mod, and the virtual pads above need none of it.
-
+GPL-2.0, built on [exlaunch](https://github.com/shadowninja108/exlaunch). This repo contains no game code, assets or keys.
+Unofficial fan project, not affiliated with or endorsed by Nintendo.
