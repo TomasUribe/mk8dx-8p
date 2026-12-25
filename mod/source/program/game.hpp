@@ -149,6 +149,8 @@ namespace mk8p::game {
      * built from the screen size by 3C9E30; full screen = rect 1 at +0xA48) into each layer.
      * Quadrant rects: 4 {0,h/2,w/2,h}, 5 {w/2,h/2,w,h}, 6 {0,0,w/2,h/2}, 7 {w/2,0,w,h/2}.
      */
+    constexpr Site MenuViewFill         { "ViewConfig::fill",         0x7E7950, 0xA9BD57F6 };   /* (cfg, kind*): 2 and 6 = the menu's podiums */
+    constexpr s32 MenuViews4P = 2, MenuViews2P = 6;
     constexpr Site ViewSetup            { "RenderEngine::setupViews", 0x3CBD94, 0xD10103FF };
     constexpr Site ApplyLayout          { "RenderEngine::applyLayout", 0x3CD194, 0x6DBA2BEB };
     constexpr ptrdiff_t ReSlots           = 0x9BC;
@@ -580,7 +582,8 @@ namespace mk8p::game {
     constexpr ptrdiff_t RacePageInfo      = 0x2E8;  /* the race info object: +0x38 = race state (6 racing, 7 finished) */
     constexpr ptrdiff_t RaceInfoMode      = 0x38;
     constexpr u32 UnitAssistSetup         = 0x1728A0;   /* (unit, bool players-1-4) -> result via x8: smart steering (Player +0x20C), auto-accelerate */
-    constexpr ptrdiff_t RaceInfoKind      = 0x8;    /* RaceInfoCur() +0x8: 1 VS race, 3 battle */
+    constexpr ptrdiff_t RaceInfoKind      = 0x8;    /* RaceInfoCur() +0x8: 1 VS race, 3 battle, 5 the menu's podium scene */
+    constexpr s32 KindMenu                = 5;
     constexpr ptrdiff_t RacePauseOwner    = 0x3F3;
     /* a controller's pad object (motion.cpp; built in 7C53EC): +0x120 the tilt, or the stick without sensors, +0x1EC the stick, +0x178 its block in the pad manager */
     constexpr size_t    PadObjSize        = 0x298;
@@ -611,6 +614,70 @@ namespace mk8p::game {
     constexpr ptrdiff_t SoundEventSet   = 0x98, SoundEventChanged = 0x9A;   /* u16, bit 0 = volume */
     constexpr ptrdiff_t SoundEventVolume = 0x9C;
     constexpr Site KartSoundsCalc       { "KartSoundMgr::calc",       0x0AA16C, 0xA9BD57F6 };   /* (mgr): its lists of karts, see AudioHumanReg */
+    /*
+     * Wireless / LAN play with 2 players on this console (title select, button 0x29): the count goes to the settings, the player manager and the
+     * network login (8544C8 -> +0x14). lan4 makes them 3 or 4, too: the Pia library and the session code hold 4 players per console (987D18, 9073C8).
+     */
+    constexpr Site LanStoreCount        { "lan: mov w9,#2",           0x4DA0F4, 0x321F03E9 };
+    constexpr Site LanMgrCount          { "lan: mov w1,#2",           0x4DA100, 0x321F03E1 };
+    constexpr Site LanLoginCount        { "lan: mov w0,#2",           0x4DA2E0, 0x321F03E0 };
+    constexpr Site LanIsPair            { "lan: cset w0,eq",          0x852348, 0x1A9F17E0 };
+    constexpr Site LanPlayerPool        { "lan: mov w2,#2 (pool)",    0x84CDE8, 0x321F03E2 };   /* records of this console's players (0x130 each) */
+    /* network play picks "1 player" or "2 players" pages by number; 3-4 players have their own (0x2D -> 0x2E characters, 0x30 -> 0x31 kart parts) */
+    constexpr Site LanCountStored       { "lan: str w9,[count]",      0x4DA0F8, 0xB91FA509 };
+    constexpr Site PageLinkSet          { "PageLink::set",            0x8B1FBC, 0xB9400028 };   /* (link, page*, state*, back*, s32, s32) */
+    constexpr Site PageLinkNext         { "PageLink::setNext",        0x8B209C, 0xB9400028 };   /* (link, page*, state*, s32) */
+    constexpr Site PageById             { "getPage",                  0x8BF0EC, 0xF81E0FF3 };   /* (page*) */
+    constexpr ptrdiff_t SettingsPlayers = 0x1FA4;
+    constexpr s32 ModeWireless2P        = 7;
+    constexpr Site NetSetError          { "net error",                0x5568FC, 0xB9400028 };   /* (mgr, code*) */
+    constexpr Site NetReport            { "net report",               0x854E50, 0xD100C3FF };   /* (kind*, reason string) */
+    constexpr Site LanAlone             { "lan: cmp w0,w21 (alone)",  0x829754, 0x6B15001F };   /* players in the session <= own players: disconnect */
+    constexpr Site LanInfoPack          { "lan: pack player info",    0x397414, 0xD10243FF };   /* (module): +68 buffer (0x442 bytes), +70 count and +78 list of the local players' records */
+    constexpr Site LanPlayerRecord      { "lan: player -> record",   0x84B98C, 0xF81C0FF7 };   /* (net players, player, key, force, local index): kart, Mii and name of a local player */
+    constexpr Site LanPlayerUpdate      { "lan: player -> record 2", 0x849874, 0xD10103FF };   /* (net players, local index): the same after a change */
+    constexpr Site LanSecondMii         { "lan: second Mii chosen",  0x4DC608, 0xD10143FF };   /* (page): gives player 2 the Mii chosen */
+    constexpr uintptr_t PlayerGuest     = 0x86575C;     /* (player, 1, 1): a guest without an account, named after the Mii */
+    constexpr uintptr_t PlayerSetMii    = 0x864B58;     /* (player, Mii*): data, face and name */
+    constexpr uintptr_t RatingReset     = 0x86BBD0;
+    constexpr ptrdiff_t LanOwnMiis      = 0x6B0;        /* net players: -> player 1's Mii (+0x6C0 player 2's) */
+    constexpr uintptr_t PlayerManager   = 0x8ACE28;     /* () -> +0x50 count, +0x58 players */
+    constexpr ptrdiff_t PlayerMii       = 0xE4;         /* player (+0xD0 kart, ...): its Mii */
+    constexpr uintptr_t UiData          = 0x8BF0B0;     /* (kind*) -> kind 3 = the menu's data */
+    constexpr ptrdiff_t MiiListCount    = 0x498;        /* menu data: the console's Miis, +8 -> list of { Mii*, account } */
+    constexpr Site LanAloneRace         { "lan: cmp w0,w21 (race)",   0x829EA4, 0x6B15001F };   /* the same comparison while racing */
+    constexpr Site LanEnough            { "lan: cinc w20 (own)",      0x4F8C10, 0x1A881514 };   /* the lobby's OK needs more players than this */
+    /*
+     * The main menu's rows (mn_TopMenuNX_00): one class, +0x3CC type (0 single, 1 multiplayer, 2 online, 3 wireless; 5 = multiplayer with 4 buttons,
+     * unused), +0x3D0 up to 7 buttons, +0x408 how many, +0x40C the chosen one. All rows share a layout with 7 buttons. TopRowInit creates them
+     * by type (TopRowButtons), gives them ids and texts, and picks the "On" animation (as wide as the buttons, TopRowAnim).
+     */
+    constexpr Site TopRowInit           { "TopMenuRow::init",         0x4383C4, 0xD101C3FF };
+    constexpr Site TopRowButtons        { "top row: type (buttons)",  0x4383F4, 0x71001D1F };
+    constexpr Site TopRowAnim           { "top row: type (anim)",     0x4395A0, 0x71001D1F };
+    constexpr ptrdiff_t TopRowType      = 0x3CC, TopRowList = 0x3D0, TopRowCount = 0x408, TopButtonId = 0x48;
+    constexpr s32 TopRowWireless        = 3, TopRowFour = 5;
+    constexpr f32 TopButtonPitch        = 98.f;
+    constexpr s32 ButtonWireless1P      = 0x28;
+    constexpr uintptr_t MessageById     = 0x8ADB88;     /* (id) -> text */
+    constexpr uintptr_t PaneSetText     = 0x8ADC54;     /* (pane, text) */
+    constexpr s32 MessagePlayers2       = 0x843;        /* "2p", then "3p", "4p" */
+    /*
+     * "This console's players: single player mode ? 1 : 2" (3FE658): tst w0,#1 / mov wN,#1 / cinc wD,wN,eq. lan4 turns it into ? 1 : n
+     * (and w0,w0,#1 or, for 4, ubfiz w0,w0,#1,#1 / mov wN,#n / lsr wD,wN,w0).
+     */
+    struct OneOrTwo { ptrdiff_t tst, mov, cinc; u32 n, d; };
+    constexpr OneOrTwo LanOneOrTwo[] = {
+        { 0x424E88, 0x424E8C, 0x424E94, 8, 21 },   /* picks submitted */
+        { 0x424F04, 0x424F08, 0x424F10, 8, 21 },   /* picks reset */
+        { 0x4615D8, 0x4615E0, 0x4615E4, 9, 9 },   /* room list: seats */
+        { 0x461680, 0x461688, 0x46168C, 9, 9 },   /* room list: join */
+        { 0x4E2D68, 0x4E2D6C, 0x4E2D70, 8, 22 },   /* lobby: enough players */
+        { 0x4F8C08, 0x4F8C0C, 0x4F8C10, 8, 20 },   /* lobby: OK button */
+        { 0x4FAD18, 0x4FAD1C, 0x4FAD20, 8, 19 },   /* lobby page */
+        { 0x532808, 0x53280C, 0x532810, 8, 0 },   /* 532810 */
+    };
+    constexpr Site LanSessionInfo       { "lan session info",         0x8380B4, 0xD10143FF };
     constexpr Site JobWait              { "JobQueue::wait",           0x6223F0, 0xA9BD57F6 };
     constexpr Site JobSubmit            { "JobQueue::submit",         0x62211C, 0xD10183FF };   /* (queue, name, list, most threads, ...) */
     constexpr ptrdiff_t FrameworkTreeMgr  = 0x40;
@@ -634,13 +701,14 @@ namespace mk8p::game {
         SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, DriverUnitSetCpu, RaceOver, RowHighlight,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
-        ViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
+        ViewFill, MenuViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, RecordBegin, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
         PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, SoundEmit, JobWait, JobSubmit,
+        LanStoreCount, LanMgrCount, LanLoginCount, LanIsPair, LanPlayerPool, LanCountStored, TopRowInit, TopRowButtons, TopRowAnim, PageLinkSet, PageLinkNext, PageById, NetSetError, NetReport, LanInfoPack, LanPlayerRecord, LanPlayerUpdate, LanSecondMii, LanAlone, LanAloneRace, LanEnough, LanSessionInfo,
     };
 
     constexpr u32 InstNop = 0xD503201F;

@@ -25,7 +25,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.12.1"
+#define MK8P_VERSION "0.13.0-beta.1"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -54,6 +54,9 @@ namespace {
     uintptr_t Off(void* p) { return reinterpret_cast<uintptr_t>(p) - Base(); }
     u32 ReadInst(uintptr_t off) { return *reinterpret_cast<const u32*>(Base() + off); }
 
+    template<typename T>
+    T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
+
     void WriteInst(const game::Site& site, u32 inst, const char* why) {
         exl::patch::CodePatcher p(site.offset);
         p.Write<u32>(inst);
@@ -74,20 +77,6 @@ namespace {
 
     /* ---- trace hooks (observation only; they never change what the game does) ---- */
 
-    HOOK_DEFINE_TRAMPOLINE(TitleSelectOnEvent) {
-        static u64 Callback(u8* self, u8* ev) {
-            s32 id = *reinterpret_cast<s32*>(ev + 0x8);
-            s32 type = *reinterpret_cast<s32*>(ev + 0x28);
-            if (*reinterpret_cast<void**>(ev) != nullptr && type == 2) {
-                if (id >= 0x14 && id <= 0x1A)
-                    LOG("title-select: decide button 0x%x (%d players)", id, id - 0x12);
-                else
-                    LOG("title-select: decide button 0x%x", id);
-            }
-            return Orig(self, ev);
-        }
-    };
-
     HOOK_DEFINE_INLINE(StorePlayerCount) {
         static void Callback(exl::hook::InlineCtx* ctx) {
             u8* settings = reinterpret_cast<u8*>(ctx->X[8]);
@@ -104,6 +93,234 @@ namespace {
                 return;
             }
             LOG("race settings %p: local players = %d, split mode = %d", settings, count, split);
+        }
+    };
+
+    /*
+     * lan4: 1 to 4 players of this console in wireless / LAN play (the game: 1 or 2). The main menu's wireless row gets buttons 3 and 4; the game
+     * only knows "2 players", so choosing one of them runs the game's own path for 2 with the constants of that path changed to the number chosen.
+     */
+    s32 s_LanPlayers = 2;
+
+    void SetLanPlayers(s32 n) {
+        if (n == s_LanPlayers)
+            return;
+        s_LanPlayers = n;
+        auto write = [](ptrdiff_t at, u32 inst) { exl::patch::CodePatcher p(at); p.Write<u32>(inst); };
+        const u32 mov = n == 4 ? 0x321E03E0 : n == 3 ? 0x320007E0 : 0x321F03E0;   /* mov w0, #n */
+        write(game::LanStoreCount.offset, mov | 9);
+        write(game::LanMgrCount.offset, mov | 1);
+        write(game::LanLoginCount.offset, mov);
+        for (const auto& s : game::LanOneOrTwo) {   /* bit ? 1 : n = n >> (bit << (n == 4)) */
+            write(s.tst, n == 4 ? 0x531F0000 : 0x12000000);
+            write(s.mov, mov | s.n);
+        }
+        LOG("lan4: %d players on this console", n);
+    }
+
+    HOOK_DEFINE_INLINE(TopRowButtons) {   /* the row's type picks its buttons: 5 = 4 of them, as 3 (wireless) has 2 */
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            if (ctx->W[8] == game::TopRowWireless)
+                ctx->W[8] = game::TopRowFour;
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(TopRowInit) {
+        static void Callback(u8* row) {
+            Orig(row);
+            if (At<s32>(row, game::TopRowType) != game::TopRowWireless || At<s32>(row, game::TopRowCount) != 4)
+                return;
+            auto find = [](u8* part, const char* name) {
+                struct SafeString { uintptr_t vtable; const char* str; } n {
+                    *reinterpret_cast<uintptr_t*>(Base() + game::SafeStringVtableGot) + 0x10, name };
+                return reinterpret_cast<u8* (*)(u8*, SafeString*)>(Base() + game::FindPane.offset)(part + 0x30, &n);
+            };
+            if (u8* cursor = find(row, "N_Cursor_00"); cursor != nullptr) {   /* the gold frame around the row: two buttons wider */
+                At<f32>(cursor, game::PaneSize) += 2 * game::TopButtonPitch;
+                At<f32>(cursor, game::PaneTranslate) += game::TopButtonPitch;
+            }
+            for (s32 k = 2; k < 4; k++) {
+                u8* button = At<u8*>(row, game::TopRowList + 8 * k);
+                At<s32>(button, game::TopButtonId) = game::ButtonWireless1P + k;
+                u8* pane = find(button, "T_Num_00");
+                void* text = reinterpret_cast<void* (*)(s32)>(Base() + game::MessageById)(game::MessagePlayers2 + k - 1);
+                reinterpret_cast<void (*)(void*, void*)>(Base() + game::PaneSetText)(pane, text);
+            }
+            LOG("lan4: wireless play for 1 to 4 players in the main menu");
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(TitleSelectOnEvent) {
+        static u64 Callback(u8* self, u8* ev) {
+            s32& id = *reinterpret_cast<s32*>(ev + 0x8);
+            const s32 type = *reinterpret_cast<s32*>(ev + 0x28), button = id;
+            if (*reinterpret_cast<void**>(ev) == nullptr)
+                return Orig(self, ev);
+            const bool decide = type == 2 && button >= 0xA && button < 0x64;
+            if (decide) {
+                s32 row = button / 10, players = button % 10 + (row == 2 ? 2 : 1);   /* 0xA single, 0x14 2-8 players, 0x1E online, 0x28 wireless */
+                LOG("title-select: decide button 0x%x (%d players)", button, players);
+                if (config::Get().lan4)
+                    SetLanPlayers(row == 4 && players > 2 ? players : 2);
+                if (row != 2 && config::g_RequestedPlayers > 4) {   /* a game for 5-8 before: over (only that row stores a count) */
+                    config::g_RequestedPlayers = players;
+                    sel::Reset();
+                }
+            }
+            if (button <= game::ButtonWireless1P + 1 || button > game::ButtonWireless1P + 3)
+                return Orig(self, ev);
+            id = game::ButtonWireless1P + 1;
+            u64 r = Orig(self, ev);
+            id = button;
+            return r;
+        }
+    };
+
+    /* lan4: what this console tells the session about itself (+0 = its players, then name and Mii) */
+    HOOK_DEFINE_TRAMPOLINE(LanSessionInfo) {
+        struct Info { u8 raw[0x80]; };   /* returned through x8 */
+        static Info Callback(s32 players) {
+            LOG("lan4: session info for %d players -> %d", players, players == 2 ? s_LanPlayers : players);
+            return Orig(players == 2 ? s_LanPlayers : players);
+        }
+    };
+
+    u8* s_LanSettings = nullptr;
+    HOOK_DEFINE_INLINE(LanCountStored) {
+        static void Callback(exl::hook::InlineCtx* ctx) { s_LanSettings = reinterpret_cast<u8*>(ctx->X[8]); }
+    };
+    bool LanFour() {   /* wireless or LAN play with 3 or 4 players on this console */
+        return s_LanSettings != nullptr && *reinterpret_cast<s32*>(s_LanSettings + game::SettingsSplitMode) == game::ModeWireless2P
+            && *reinterpret_cast<s32*>(s_LanSettings + game::SettingsPlayers) > 2;
+    }
+    s32 LanPage(s32 id) {
+        return (id == 0x2D || id == 0x30) && LanFour() ? id + 1 : id;
+    }
+    /* lan4: the podiums of the 2-player character and kart screens (two half-screen views) -> those of local play with 3-4 players (four views) */
+    HOOK_DEFINE_TRAMPOLINE(MenuViews) {
+        static void Callback(u8* cfg, const s32* kind) {
+            s32 k = *kind;
+            if (k == game::MenuViews2P && LanFour())
+                k = game::MenuViews4P;
+            if (config::Get().selprobe)
+                LOG("menu views: kind %d -> %d", *kind, k);
+            Orig(cfg, &k);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(NetSetError) {
+        static void Callback(void* mgr, const s32* code) {
+            LOG("lan4: net error %d from main+%lx", *code, Off(__builtin_return_address(0)));
+            Orig(mgr, code);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(NetReport) {
+        static void Callback(const s32* kind, const char* why) {
+            LOG("lan4: net report %d \"%s\" from main+%lx", *kind, why, Off(__builtin_return_address(0)));
+            Orig(kind, why);
+        }
+    };
+    /*
+     * lan4: a console sends the records of its players (0x118 bytes + 0x10 each: kart, Mii, name) in one message. The network packet around it
+     * has room for two players' next to the other modules' messages (more: net error 11, "communication error"). The message is repeated until
+     * every console has it, and the receiver takes each record on its own: send two at a time.
+     */
+    HOOK_DEFINE_TRAMPOLINE(LanInfoPack) {
+        static void Callback(u8* module) {
+            s32& count = *reinterpret_cast<s32*>(module + 0x70);
+            void**& list = *reinterpret_cast<void***>(module + 0x78);
+            const s32 all = count;
+            void** const first = list;
+            if (all <= 2)
+                return Orig(module);
+            static u32 s_Turn = 0;
+            s32 from = (s_Turn++ & 1) != 0 ? 2 : 0;
+            if (s_Turn == 1)
+                LOG("lan4: %d players' records: two messages", all);
+            list = first + from;
+            count = from == 0 ? 2 : all - 2;
+            Orig(module);
+            list = first;
+            count = all;
+        }
+    };
+    /*
+     * lan4: the game lets one choose a Mii for player 2 only; players 3 and 4 had player 1's and no name. They get the console's next Miis that
+     * nobody here uses, the way the game gives player 2 theirs (LanSecondMii). A console with fewer Miis than players keeps player 1's.
+     */
+    void LanGiveMii(u32 index) {
+        u8* mgr = reinterpret_cast<u8* (*)()>(Base() + game::PlayerManager)();
+        u8** players = At<u8**>(mgr, 0x58);
+        s32 kind = 3;
+        u8* data = reinterpret_cast<u8* (*)(s32*)>(Base() + game::UiData)(&kind);
+        if (data == nullptr || index >= At<u32>(mgr, 0x50))
+            return;
+        u8* player = players[index];
+        const s32 count = At<s32>(data, game::MiiListCount);
+        for (s32 i = 0; i < count; i++) {
+            u8* m = At<u8*>(At<u8**>(data, game::MiiListCount + 8)[i], 0);
+            bool used = m == nullptr;
+            for (u32 k = 0; k < index && !used; k++)   /* (a Mii's first 16 bytes are its id) */
+                used = __builtin_memcmp(players[k] + game::PlayerMii, m, 16) == 0;
+            if (used)
+                continue;
+            reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + game::PlayerGuest)(player, 1, 1);
+            reinterpret_cast<void (*)(u8*, const u8*)>(Base() + game::PlayerSetMii)(player, m);
+            At<u8>(player, 0x236) = 1;
+            reinterpret_cast<void (*)(u8*)>(Base() + game::RatingReset)(player + 0xDC);
+            reinterpret_cast<void (*)(u8*)>(Base() + game::RatingReset)(player + 0xE0);
+            LOG("lan4: player %d gets Mii %d of %d", index + 1, i + 1, count);
+            return;
+        }
+        LOG("lan4: no Mii left for player %d (%d on this console)", index + 1, count);
+    }
+    HOOK_DEFINE_TRAMPOLINE(LanSecondMii) {   /* "Select a second Mii": decided */
+        static void Callback(u8* page) {
+            Orig(page);
+            for (s32 i = 2; i < s_LanPlayers; i++)
+                LanGiveMii(i);
+        }
+    };
+    /*
+     * lan4: the network module keeps the Miis of its two local players to see changes, and takes players 3 and 4 for the first one: player 1's
+     * would be overwritten.
+     */
+    struct LanOwnMii {
+        u8* mii;
+        u8 saved[game::MiiSize];
+        LanOwnMii(u8* self, u32 index) : mii(index >= 2 ? At<u8*>(self, game::LanOwnMiis) : nullptr) {
+            if (mii != nullptr) __builtin_memcpy(saved, mii, sizeof(saved));
+        }
+        ~LanOwnMii() {
+            if (mii != nullptr) __builtin_memcpy(mii, saved, sizeof(saved));
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(LanPlayerRecord) {
+        static void Callback(u8* self, u8* player, void* key, u32 force, u32 index) {
+            LanOwnMii keep(self, index);
+            Orig(self, player, key, force, index);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(LanPlayerUpdate) {
+        static void Callback(u8* self, u32 index) {
+            LanOwnMii keep(self, index);
+            Orig(self, index);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(PageLinkSet) {
+        static void Callback(void* link, const s32* page, const s32* state, const s32* back, s32 a, s32 b) {
+            s32 id = LanPage(*page), prev = LanPage(*back);
+            Orig(link, &id, state, &prev, a, b);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(PageLinkNext) {
+        static void Callback(void* link, const s32* page, const s32* state, s32 a) {
+            s32 id = LanPage(*page);
+            Orig(link, &id, state, a);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(PageById) {
+        static void* Callback(const s32* page) {
+            s32 id = LanPage(*page);
+            return Orig(&id);
         }
     };
 
@@ -308,9 +525,6 @@ namespace {
     };
 
     /* ---- controller assignment (run 1: player 5 got NULL here) ---- */
-
-    template<typename T>
-    T& At(u8* p, ptrdiff_t off) { return *reinterpret_cast<T*>(p + off); }
 
     u8* ControllerMgr() {
         return reinterpret_cast<u8* (*)()>(Base() + game::GetControllerMgr.offset)();
@@ -1071,8 +1285,34 @@ namespace {
     /* dual8: after the scene updated its active pages, tick instance B's pages. */
     bool s_Podium8 = false;  /* the menu's kart director holds 8 karts (podium58) */
 
+    /* lansolo: the state of the network lobby whenever it changes (2 players against 4) */
+    void LanProbe() {
+        if (s_LanSettings == nullptr || *reinterpret_cast<s32*>(s_LanSettings + game::SettingsSplitMode) != game::ModeWireless2P)
+            return;
+        u8* scene = reinterpret_cast<u8* (*)()>(Base() + 0x7E73D8)();
+        u8* net = scene ? *reinterpret_cast<u8**>(scene + 0x1C8) : nullptr;
+        if (net == nullptr)
+            return;
+        s32 v[10] = {};
+        s32 id = 0x4F;   /* the lobby page: its state */
+        u8* page = reinterpret_cast<u8* (*)(s32*)>(Base() + game::PageById.offset)(&id);
+        if (page) { v[0] = *reinterpret_cast<s32*>(page + 0x120); v[1] = *reinterpret_cast<s32*>(page + 0x124); }
+        u8* flow = reinterpret_cast<u8* (*)()>(Base() + 0x4222C8)();
+        if (flow) { v[2] = *reinterpret_cast<s32*>(flow + 0x1D8); v[3] = *reinterpret_cast<u16*>(flow + 0x1DC); }
+        v[4] = *reinterpret_cast<s32*>(net + 0x348); v[5] = *reinterpret_cast<s32*>(net + 0x388);
+        v[6] = *reinterpret_cast<s32*>(net + 0x38C); v[7] = *reinterpret_cast<s32*>(net + 0x3A0);
+        v[8] = *reinterpret_cast<s32*>(net + 0x2E8); v[9] = *reinterpret_cast<u16*>(net + 0x588);
+        static s32 s_Old[10];
+        if (__builtin_memcmp(s_Old, v, sizeof(v)) == 0)
+            return;
+        __builtin_memcpy(s_Old, v, sizeof(v));
+        LOG("lanprobe: page %x/%x flow %x flags %x | role %d session %d +38c %x +3a0 %x err %x spect %x", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]);
+    }
+
     HOOK_DEFINE_TRAMPOLINE(SceneUpdateHook) {
         static void Callback(u8* scene) {
+            if (config::Get().lansolo)
+                LanProbe();
             if (config::Get().dual8)
                 selscreen::BeforeSceneUpdate();
             Orig(scene);
@@ -1578,11 +1818,17 @@ namespace {
      * 4-entry racer states (junk that was a readable pointer in most boots: the "intermittent boot null reads" at 0x48C / 0x108) and got no
      * entry of the +0x240 list (150C80 reads it without a check: 0x41 / 0x58). So the count is 8 while each of these parts is built.
      */
-    static bool MenuScene() {   /* is the scene being built the menu's? (a race's racer states are another class) */
+    /*
+     * Is the scene being built the menu's? The racer states' class doesn't tell: a race of 4 racers (LAN with only one console's 4 players,
+     * No COM) uses it as well, got 8 racer states and crashed while loading (77EB30, 2026-12-25). The kind of game does: 5 in the menu, 1 in a race.
+     */
+    static bool MenuScene() {
+        u8* rc = reinterpret_cast<u8* (*)()>(Base() + game::RaceInfoCur)();
         u8* sc = reinterpret_cast<u8* (*)(s32)>(Base() + game::SceneState)(4);
         u8* parts = sc != nullptr ? *reinterpret_cast<u8**>(sc + 0x1B0) : nullptr;
         u8* racers = parts != nullptr ? *reinterpret_cast<u8**>(parts + 0x218) : nullptr;
-        return racers != nullptr && *reinterpret_cast<uintptr_t*>(racers) == Base() + game::MenuRacersVtable;
+        return rc != nullptr && At<s32>(rc, game::RaceInfoKind) == game::KindMenu && racers != nullptr &&
+               *reinterpret_cast<uintptr_t*>(racers) == Base() + game::MenuRacersVtable;
     }
 
     struct EightRacers {   /* the racer count, 8 for as long as this lives (menu scene only) */
@@ -2328,6 +2574,44 @@ namespace {
         }
 
         StorePlayerCount::InstallAtOffset(game::StorePlayerCount.offset);
+        TitleSelectOnEvent::InstallAtOffset(game::TitleSelectOnEvent.offset);
+        if (f.lansolo) {
+            WriteInst(game::LanAlone, 0x7100001F, "lansolo: never alone");
+            WriteInst(game::LanAloneRace, 0x7100001F, "lansolo: never alone");
+            WriteInst(game::LanEnough, 0x2A1F03F4, "lansolo: any number of players may start");
+        }
+        if (f.lan4 || f.lansolo) {
+            LanCountStored::InstallAtOffset(game::LanCountStored.offset);
+            NetSetError::InstallAtOffset(game::NetSetError.offset);
+            NetReport::InstallAtOffset(game::NetReport.offset);
+        }
+        if (f.lan4) {
+            for (const auto& s : game::LanOneOrTwo) {
+                
+                u32 tst = 0x7200001F, mov = 0x320003E0 | s.n, cinc = 0x1A801400 | s.n << 16 | s.n << 5 | s.d;
+                if (ReadInst(s.tst) != tst || ReadInst(s.mov) != mov || ReadInst(s.cinc) != cinc) {
+                    LOG("lan4: no \"1 or 2 players\" at main+%lx", s.tst);
+                    continue;
+                }
+                WriteInst({ "lan: 1 or 2", static_cast<uintptr_t>(s.tst), tst }, 0x12000000, "lan4: 1 or n");
+                WriteInst({ "lan: 1 or 2", static_cast<uintptr_t>(s.mov), mov }, 0x321F03E0 | s.n, "lan4: 1 or n");
+                WriteInst({ "lan: 1 or 2", static_cast<uintptr_t>(s.cinc), cinc }, 0x1AC02400 | s.n << 5 | s.d, "lan4: 1 or n");
+            }
+            TopRowButtons::InstallAtOffset(game::TopRowButtons.offset);
+            TopRowButtons::InstallAtOffset(game::TopRowAnim.offset);
+            TopRowInit::InstallAtOffset(game::TopRowInit.offset);
+            WriteInst(game::LanIsPair, 0x1A9F37E0, "lan4: 2 or more players");   /* cset w0, hs */
+            WriteInst(game::LanPlayerPool, 0x321E03E2, "lan4: 4 player records");
+            PageLinkSet::InstallAtOffset(game::PageLinkSet.offset);
+            PageLinkNext::InstallAtOffset(game::PageLinkNext.offset);
+            PageById::InstallAtOffset(game::PageById.offset);
+            LanSessionInfo::InstallAtOffset(game::LanSessionInfo.offset);
+            LanInfoPack::InstallAtOffset(game::LanInfoPack.offset);
+            LanPlayerRecord::InstallAtOffset(game::LanPlayerRecord.offset);
+            LanPlayerUpdate::InstallAtOffset(game::LanPlayerUpdate.offset);
+            LanSecondMii::InstallAtOffset(game::LanSecondMii.offset);
+            MenuViews::InstallAtOffset(game::MenuViewFill.offset);
+        }
         if (f.dual8 || f.pause58 || f.rumble58 || f.hud58)
             SceneUpdateHook::InstallAtOffset(game::SceneUpdate.offset);
         if (f.dual8)
@@ -2342,7 +2626,6 @@ namespace {
             NpadStateRightHook::InstallAtFuncPtr(static_cast<void (*)(nn::hid::NpadJoyRightState*, u32 const&)>(nn::hid::GetNpadState));
         }
         if (f.trace) {
-            TitleSelectOnEvent::InstallAtOffset(game::TitleSelectOnEvent.offset);
             PlayerMgrSetup::InstallAtOffset(game::PlayerMgrSetup.offset);
         }
         if (f.sel58 || f.trace || f.dual8)

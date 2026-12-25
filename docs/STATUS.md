@@ -1,5 +1,12 @@
 # Status log (newest first)
 
+## 2026-12-25 (0.13.0-beta.1, emulator): 3 and 4 players per console in wireless / LAN play
+
+- `lan4`, on in the everyday settings: 1p to 4p on the main menu's wireless row; podium, Mii and name tag for players 3 and 4. How and what: `LAN-NOTES.md`.
+- Two emulators over LAN: 4 + 4 and 4 + 1 up to the race start, 4 + 3 a whole race, results and the next vote. Never on real consoles.
+- **Crash fixed:** a race with exactly 4 racers (also local: 4 players, VS race, "No COM") crashed while loading; 0.12.1 has this bug.
+- The normal game again: 4-player race, 8-player race and 8-player battle of the automatic test passed.
+
 ## 2026-12-24 (0.12.1, emulator): the parts screen's assist buttons switched another player's settings
 
 - **Report** (GBAtemp, Nandru, 6 players on a console, stock clocks): on the kart screen, controllers 3 and 6 switch each other's assists.

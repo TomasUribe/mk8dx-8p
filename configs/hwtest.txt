@@ -67,3 +67,5 @@ realspeed
 spread58
 # several players in a slipstream at once: their wind noise together is as loud as that of one
 wind58
+# wireless and LAN play with 1 to 4 players on this console (the game: 1 or 2); emulator only so far, docs/LAN-NOTES.md
+lan4

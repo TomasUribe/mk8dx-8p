@@ -96,6 +96,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `podium58`, `podium8chars` | an 8-kart podium director on the character screen whose karts 5-8 show the characters players 5-8 pick (emulator: dozens of changes, light to heavy characters, no crash) and speak when picked; in `configs/play-dual8.txt` |
 | `hudcol58` | with `hud58`: players 5-8's item box, place number and minimap ring in red / blue / purple / orange, as on Switch 2 |
 | `pause58` | players 5-8 pause with Plus / Minus and run the pause menu with their controller; while paused, all players have their assist panel in their own column in their own colour, players 1-4 at the top and 5-8 at the bottom (as on Switch 2), and L / Y / R (SL / d-pad / SR on a sideways Joy-Con) switch their own smart steering / motion control / auto-accelerate. |
+| `lan4` | wireless and LAN play with 3 or 4 players on this console, too: 1p to 4p on the main menu's wireless row (two emulators; [notes](LAN-NOTES.md)) |
 | `realspeed` | full game speed below 60 pictures a second: a race runs the missing steps of its logic without drawing them, down to 20 pictures/s (`pace.cpp`); real races only, from the countdown on; proven on a console |
 | `spread58` | players 5-8's views are recorded by all three cores at once like players 1-4's (their draw commands get their place in the picture by sort key); console: 8 players 46-56 -> 57-60 pictures/s, 7 players 50 -> 59 |
 | `wind58` | several players in a slipstream at once: their wind noise together is as loud as that of one (5-8 players only) |

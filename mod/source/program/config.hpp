@@ -92,6 +92,8 @@ namespace mk8p::config {
         bool nosndsteps = false; /* testing: catch-up steps without the sound jobs (0.11.4+ until 2026-12-24) */
         bool spread58 = false;  /* players 5-8's views are recorded on whichever core is free, not all after player 1's (layers58) */
         bool wind58 = false;    /* 5-8 players: the wind noise of several slipstreams at once is as loud as that of one */
+        bool lan4 = false;     /* wireless and LAN play with up to 4 players on this console (main menu: 1p to 4p) */
+        bool lansolo = false;  /* testing, lan4: a network race starts with this console alone (the game: "StandaloneAfterFixedPlayer") */
         bool windtest = false;  /* testing: every kart starts a slipstream's wind and keeps it; wind58 off and on every 2.5 s */
         bool sndlog = false;    /* testing: the name of every sound effect of a race, with its time */
         bool sndprobe = false;  /* log how the race's sound treats every kart */
