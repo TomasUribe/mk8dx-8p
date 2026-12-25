@@ -242,6 +242,41 @@ namespace mk8p::pause {
 
     bool Paused() { return s_Paused; }
 
+    static void Defaults() {   /* assist58 (testing): players 5-8 start with auto-accelerate on, too */
+        static bool s_Done = false;
+        if (s_Done || !config::Get().assist58)
+            return;
+        s_Done = true;
+        for (auto& a : s_Assist)
+            a.accel = 1;
+    }
+
+    /*
+     * The parts screen's Plus / Minus window has the same three switches, on local slots 0-3. While players 5-8's copy of the screen is switched in
+     * (selscreen EnterB / ExitB), the slots' Players hold their settings; before that, player 6 switched player 2's auto-accelerate.
+     */
+    static Assist s_SlotOwn[4] = {};
+    void AssistsIn(s32 k, u8* pl) {
+        Defaults();
+        s_SlotOwn[k] = Get(pl);
+        Put(pl, s_Assist[k]);
+    }
+    void AssistsOut(s32 k, u8* pl) {
+        Assist now = Get(pl);
+        if (now.smart != s_Assist[k].smart || now.accel != s_Assist[k].accel || now.tilt != s_Assist[k].tilt)
+            LOG("player %d's assists on the parts screen: smart steering %u, auto-accelerate %d, motion %d", 5 + k, now.smart, now.accel, now.tilt);
+        s_Assist[k] = now;
+        Put(pl, s_SlotOwn[k]);
+    }
+
+    u32 Assists(s32 player) {
+        u8* pl = player < 4 ? LocalPlayer(player) : nullptr;
+        if (player < 4 && pl == nullptr)
+            return 0;
+        Assist a = player < 4 ? Get(pl) : s_Assist[player - 4];
+        return (a.smart != 0) | (a.accel != 0) << 1 | (a.tilt != 0) << 2;
+    }
+
     void SetSmartSteering14(s32 k, bool on) {
         u8* pl = LocalPlayer(k);
         if (pl != nullptr) {
@@ -258,14 +293,6 @@ namespace mk8p::pause {
         return reinterpret_cast<uintptr_t>(info) >= 0x10000 ? info + game::RaceInfoMode : nullptr;
     }
 
-    static void Defaults() {   /* assist58 (testing): players 5-8 start with auto-accelerate on, too */
-        static bool s_Done = false;
-        if (s_Done || !config::Get().assist58)
-            return;
-        s_Done = true;
-        for (auto& a : s_Assist)
-            a.accel = 1;
-    }
 
     void ForgetPanels() {
         s_PanelId = 0;
@@ -404,6 +431,9 @@ namespace mk8p::pause {
         if (pl == nullptr || At<u8*>(pl, game::PlayerController) == nullptr) {
             orig(sw, flag);
             u8* page = PageOf(sw);
+            u8** pics = At<u8**>(sw, 0x70);
+            if (kind == 1 && k >= 0 && k < 4 && selscreen::IsPanelsB(page) && pics != nullptr && At<u32>(sw, 0x68) >= 3)   /* the parts screen: player 5 + k's controller */
+                reinterpret_cast<void (*)(f32, u8*, s32)>(Base() + game::AnimSetFrameAt.offset)(ControllerFrame(PadStyle(k)), pics[2], 0);
             if (k == 0 && kind == 0 && page != nullptr && At<u32>(page, game::PageId) == game::PausePageId)
                 PlacePanels(page, 0);
             return;
@@ -429,7 +459,8 @@ namespace mk8p::pause {
     void ButtonIconUpdate(u8* icon, void (*orig)(u8*)) {
         s32 k = At<s32>(icon, 0xB4);
         u8** anims = At<u8**>(icon, 0x70);
-        if (k < 0 || k >= 4 || At<s32>(icon, 0xB8) == 2 || anims == nullptr || anims[0] == nullptr || !IsPanels(PageOf(icon))) {
+        if (k < 0 || k >= 4 || At<s32>(icon, 0xB8) == 2 || anims == nullptr || anims[0] == nullptr
+            || !(IsPanels(PageOf(icon)) || selscreen::IsPanelsB(PageOf(icon)))) {
             orig(icon);
             return;
         }

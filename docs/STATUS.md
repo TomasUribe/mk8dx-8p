@@ -1,5 +1,16 @@
 # Status log (newest first)
 
+## 2026-12-24 (0.12.1, emulator): the parts screen's assist buttons switched another player's settings
+
+- **Report** (GBAtemp, Nandru, 6 players on a console, stock clocks): on the kart screen, controllers 3 and 6 switch each other's assists.
+- **Reproduced, but as player 6 -> 2 and 5 -> 1** (7 -> 3, 8 -> 4 by the same rule): auto-accelerate went to the local slot's own player; smart steering went to a copy
+  the race never read; motion (Y) did nothing. 3 <-> 6 itself was not seen; the report doesn't say which 8-player mod it was.
+- **Fix**: the slots' Players hold players 5-8's settings while their copy of the screen is switched in (`pause::AssistsIn` / `AssistsOut`), the same ones the pause menu
+  and the race use. Y is passed on. The window's bars have the player's colour, its motion picture shows their own controller.
+- The pause menu in a race was right already. hwtest now checks both with one player pressing at a time (before, everybody pressed at once, which hid this).
+- Whole test on 0.12.1, strict, 2-8 players: 8 of 8 passed. The battle first failed the new check: the game has no auto-accelerate in battles, for anybody, which the
+  check now expects (a test-only change, then the battle and 2 players again). Left: the button letters in the window keep the local slot's colour.
+
 ## 2026-12-24 (0.12.0): the on/off app; release
 
 - `app/`: a homebrew app that switches the mod on and off by renaming its two files (DETAILS.md). Order: main.npdm goes on first and off last, so the code never

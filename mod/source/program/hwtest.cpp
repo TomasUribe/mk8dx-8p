@@ -100,7 +100,8 @@ namespace mk8p::hwtest {
         u32 s_FpsMin = 0;
         s32 s_HudMin = 0, s_ViewMin = 0;
         u32 s_BadStart = 0, s_BoxesBefore = 0;
-        s32 s_Colour = 0;
+        s32 s_Colour = 0, s_Assists = 0;
+        u32 s_AssistWas[2] = {};
         u32 s_ColourWas[2] = {};
 
         u64 Now() { return sdlog::NowMs(); }
@@ -451,7 +452,7 @@ namespace mk8p::hwtest {
                     break;
                 }
                 if (s_Shown[50] || s_Shown[52] || s_Shown[54] || s_Shown[55] || s_Shown[58]) {
-                    s_Colour = 0;
+                    s_Colour = s_Assists = 0;
                     if (sc.players > 4) {
                         /* the game remembers the last colour, and the list goes round: another one than before is what counts */
                         Check(selscreen::BColour(0, 0x10) != s_ColourWas[0] && (sc.players < 8 || selscreen::BColour(3, 4) != s_ColourWas[1]), "players 5-8 can choose a character's colour");
@@ -497,6 +498,30 @@ namespace mk8p::hwtest {
                     }
                     const auto& w = Way[s_Colour++];
                     Press(w.pads & AllPads(), w.key, w.wait);
+                    break;
+                }
+                /* the last player's window on the parts screen: every switch there and back; nobody else's settings may move.
+                 * (the game has no auto-accelerate in battles, for anybody) */
+                if (sc.players > 4 && selscreen::Phase() == 1 && s_Assists < 9) {
+                    static const struct { u64 key, wait; } Way[] = { { 0, 2000 }, { Plus, 1200 }, { L, 700 }, { R, 700 }, { Y, 700 }, { Y, 700 }, { R, 700 }, { L, 700 }, { Plus, 1000 } };
+                    const s32 last = sc.players - 1;
+                    if (s_Assists == 0 || s_Assists == 5 || s_Assists == 8) {
+                        u32 others = 0;
+                        for (s32 p = 0; p < last; p++)
+                            others = others << 3 | pause::Assists(p);
+                        const u32 own = pause::Assists(last);
+                        LOG("hwtest: assists: the others' %o, player %d's %o", others, last + 1, own);
+                        if (s_Assists == 0) {
+                            s_AssistWas[0] = others;
+                            s_AssistWas[1] = own;
+                        } else if (s_Assists == 5) {
+                            Check((own ^ s_AssistWas[1]) == (sc.mode == Battle ? 5u : 7u) && others == s_AssistWas[0], "the last player's assist buttons on the parts screen switch their own settings");
+                        } else {
+                            Check(own == s_AssistWas[1] && others == s_AssistWas[0], "and back");
+                        }
+                    }
+                    const auto& w = Way[s_Assists++];
+                    Press(1u << last, w.key, w.wait);
                     break;
                 }
                 /* players 1-4 and 5-8 in turns; character, then three times for the parts */
@@ -563,9 +588,26 @@ namespace mk8p::hwtest {
             case Paused:
                 if (s_Step == 0)
                     Check(true, sc.players > 4 ? "the last player (5-8) pauses the race" : "the last player pauses the race");
+                /* one player's assist buttons there and back (the last one, then player 1 or 3): nobody else's settings may move */
+                if (s_Step < 8) {
+                    const s32 p = s_Step < 4 ? sc.players - 1 : sc.players > 3 ? 2 : 0;
+                    u32 all = 0;
+                    for (s32 i = 0; i < sc.players; i++)
+                        all = all << 3 | pause::Assists(i);
+                    if (s_Step % 4 == 0)
+                        s_AssistWas[0] = all;
+                    else if (s_Step % 4 == 2) {
+                        LOG("hwtest: assists in the pause menu: %o, now %o", s_AssistWas[0], all);
+                        Check((all ^ s_AssistWas[0]) == (sc.mode == Battle ? 1u : 3u) << 3 * (sc.players - 1 - p), s_Step < 4 ? "the last player's assist buttons in the pause menu switch their own settings"
+                                                                                                    : "another player's do, too");
+                    }
+                    Press(1u << p, s_Step % 2 == 0 ? L : R, 700);
+                    s_Step++;
+                    break;
+                }
                 /* everybody's assist buttons twice: smart steering, auto-accelerate */
-                if (s_Step < 4) {
-                    Press(AllPads(), s_Step < 2 ? L : R, 700);
+                if (s_Step < 12) {
+                    Press(AllPads(), s_Step < 10 ? L : R, 700);
                     s_Step++;
                     break;
                 }

@@ -66,7 +66,7 @@ To remove the mod, delete the `exefs` folder's `subsdk9` and `main.npdm` (with `
 
 - **Tested on a real Switch.** The mod in 0.12.0 passed its whole automatic test on a console: races with 2 to 8 players,
   a battle, pausing, results and the next race. The on/off app has only been tested in the emulator so far, and nobody has played
-  with eight real controllers yet.
+  with eight real controllers yet. The assist button fix in 0.12.1 has only been tested in the emulator.
 - **Races run at full speed**, at about 60 frames per second. Measured on that Switch, docked:
 
   | players | 5 | 6 | 7 | 8 |

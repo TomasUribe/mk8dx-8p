@@ -24,6 +24,10 @@ namespace mk8p::pause {
     u8* RaceState();
     void SetSmartSteering14(s32 k, bool on);   /* players 1-4, before the race loads (hwtest) */
     /* Player 5 + slot turned auto-accelerate on in their pause menu (the drive58 input then holds Accelerate). */
+    /* players 5-8's settings in local slot k's Player (parts screen), and back out */
+    void AssistsIn(s32 k, u8* pl);
+    void AssistsOut(s32 k, u8* pl);
+    u32 Assists(s32 player);   /* 0-7: bit 0 smart steering, 1 auto-accelerate, 2 motion steering */
     bool AutoAccelerate(s32 slot);
     /* After a controller read of the game's (raw state in `style`): on the pausing player 5-8's controller L, R, X, Y stay player 1's own. */
     void AfterPadRead(u32 id, u32 style, npad::StateRaw& st);

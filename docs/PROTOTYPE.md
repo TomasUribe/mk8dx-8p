@@ -1,6 +1,6 @@
-# Where the prototype stands (2026-12-24, mod 0.12.0)
+# Where the prototype stands (2026-12-24, mod 0.12.1)
 
-## Proven on the console (automatic test, docked, 8 of 8 passed)
+## Proven on the console (automatic test of 0.12.0, docked, 8 of 8 passed)
 
 - 2-8 player VS races, an 8-player battle, a whole 8-player race with results and the next race; pausing and quitting by any player.
 - Eight views and the 8-kart select screen fit in memory. 59-60 logic steps/s; 5 and 6 players 60 pictures/s, 7 59, 8 57-60.
@@ -26,6 +26,7 @@ Play offline, pick 5-8 players in Multiplayer -> VS Race. Bring `sd:/mk8dx-8p/lo
 
 - A game with **eight real controllers**, and the frame rate in handheld mode.
 - The **on/off app** (0.12.0): tested on the PC and in Eden only.
+- Players 5-8's **assist buttons on the parts screen** (0.12.1): Eden only.
 - What single sideways Joy-Cons feel like for players 5-8 (the mapping is unit-tested only).
 
 ## If something goes wrong

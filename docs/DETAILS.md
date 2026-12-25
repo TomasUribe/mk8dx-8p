@@ -13,7 +13,7 @@ mod has to build the missing pieces into the game, one milestone at a time.
 
 ## Status
 
-**Status (0.12.0): complete in the Eden emulator; its automatic test passed on a real Switch, 8 of 8.** With `configs/play-dual8.txt`, 5–8 players pick
+**Status (0.12.1): complete in the Eden emulator; 0.12.0's automatic test passed on a real Switch, 8 of 8.** With `configs/play-dual8.txt`, 5–8 players pick
 character and kart on one screen, race with eight real views and a HUD each in the Switch 2 layout, use items, pause and finish.
 On the console (docked) 5 and 6 players run at 60 pictures/s, 7 at 59, 8 at 57-60 (once 46 for a moment), and races keep their full speed
 (`realspeed`, `spread58`; up to 0.11.4 it was about 50 with 7 and 8, and the game slowed down with it). Nobody has played it with eight real controllers yet.

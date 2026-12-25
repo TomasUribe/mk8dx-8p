@@ -9,6 +9,7 @@
 
 #include "select.hpp"
 #include "npad.hpp"
+#include "pause.hpp"
 #include "lib.hpp"
 
 namespace mk8p::selscreen {
@@ -434,7 +435,9 @@ namespace mk8p::selscreen {
         const char* nm = PaneName(p);
         if (!std::strncmp(nm, "L_Name_", 7) && hue >= 0) {   /* banners: ColourBanners58 (an empty slot's goes grey with the rest) */
             s32 nth = 0;
-            TintTree(FindDeep(p, "N_DetailIcon_00", nth), hue, depth + 1);   /* but the -/+ hint beside them is one of these */
+            TintTree(FindDeep(p, "N_DetailIcon_00", nth), hue, depth + 1);   /* but the -/+ hint beside them is one of these, */
+            nth = 0;
+            TintTree(FindDeep(p, "N_Parameter_All_00", nth), hue, depth + 1);   /* and so are the bars of its window */
             return;
         }
         uintptr_t vt = *reinterpret_cast<uintptr_t*>(p) - Base();
@@ -642,6 +645,7 @@ namespace mk8p::selscreen {
         return cell >= 0 && cell < 3 ? cell : -1;
     }
 
+    bool IsPanelsB(u8* page) { return page != nullptr && s_BReady && page == s_BPages[0]; }
     u32 BColour(s32 k, u32 chara) {
         if (k < 0 || k >= 4 || At<u32>(s_BPlayer[k], 0x10) != chara || !sel::HasColours(chara))
             return 0;
@@ -1590,6 +1594,7 @@ namespace mk8p::selscreen {
             if (u8* pl = PlayerObj(k)) {
                 std::memcpy(s_APlayer[k], pl + PlPick, PlPickSize);
                 std::memcpy(pl + PlPick, s_BPlayer[k], PlPickSize);
+                pause::AssistsIn(k, pl);   /* (its first word is smart steering) */
             }
         for (s32 k = 0; k < 4; k++)
             if (u8* ls = Fn<u8* (*)(u32)>(game::LocalSlotGet)(k)) {
@@ -1811,7 +1816,7 @@ namespace mk8p::selscreen {
 
 
     /* Pads 5-8 in the game's UI input bits (LocalSlot +0x10 / +0x14, measured with pad 1): A 0x1, B 0x4, Plus 0x8, Minus 0x10, Up 0x20, Down 0x40, Left 0x80, Right 0x100,
-     * L 0x800, R 0x1000. The left stick counts as the d-pad. Held buttons repeat after 20 frames, every 5. */
+     * Y 0x400, L 0x800, R 0x1000. The left stick counts as the d-pad. Held buttons repeat after 20 frames, every 5. */
     static void ReadBInput() {
         static u32 prev[4] = {};
         static s32 held[4] = {};
@@ -1829,6 +1834,7 @@ namespace mk8p::selscreen {
                 if ((b & npad::Down) || st.ly < -0x4000) now |= 0x40;
                 if ((b & npad::Left) || st.lx < -0x4000) now |= 0x80;
                 if ((b & npad::Right) || st.lx > 0x4000) now |= 0x100;
+                if (b & npad::Y) now |= 0x400;   /* motion steering, in the parts screen's window */
                 if (b & npad::L) now |= 0x800;
                 if (b & npad::R) now |= 0x1000;
             }
@@ -2169,6 +2175,7 @@ namespace mk8p::selscreen {
         for (s32 k = 0; k < 4; k++)
             if (u8* pl = PlayerObj(k)) {
                 std::memcpy(s_BPlayer[k], pl + PlPick, PlPickSize);
+                pause::AssistsOut(k, pl);
                 std::memcpy(pl + PlPick, s_APlayer[k], PlPickSize);
             }
         for (s32 k = 0; k < 4; k++)
