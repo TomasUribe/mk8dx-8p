@@ -193,8 +193,12 @@ Connect a real controller No5.. and that player is driven by it again (Plus on i
 Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the next game
 start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
 view) and says so in `sd:/mk8dx-8p/log.txt` (`loadguard: ...`); `scripts/deploy-sd.sh` resets it.
-With `podium58`, a start that dies in its first ~10 s of menus leaves `bootguard.txt`; the next start then switches `podium58` and
-`podium8chars` off (`bootoff.txt`, reset by `scripts/deploy-sd.sh`).
+With `podium58`, closing from HOME in the first 600 menu frames (about 10 seconds) can leave `bootguard.txt`
+behind just like a crash. The next start retries once. Two consecutive interruptions disable the 3D podiums
+for players 5–8 on the following start (`bootoff.txt`). The same rule applies to interrupted kart reloads
+on the character screen (`podiumguard.txt` and `podiumoff.txt`). A completed reload resets its own counter.
+After 600 menu frames in fallback mode, the mod clears both off files, including those from older versions.
+The next start uses the configured podium settings again.
 
 A PC-side alternative exists as separate homebrew: [sys-hidplus](https://github.com/PaskaPinishkes/sys-hidplus)
 (a sysmodule that takes gamepads over the network; documented limit 3 controllers) and the

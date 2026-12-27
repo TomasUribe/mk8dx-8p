@@ -31,7 +31,8 @@ Play offline, pick 5-8 players in Multiplayer -> VS Race. Bring `sd:/mk8dx-8p/lo
 
 ## If something goes wrong
 
-- The game dies in the menus: start it again. The boot guard switches the 3D podiums off (`bootoff.txt`).
+- If the game stops twice in a row during startup or a kart reload, the next start disables the extra 3D podiums.
+  If players 5–8 see an empty platform or a coin, stay in the menus for at least 10 seconds, then restart the game.
 - A race never loads: start it again. The load guard first switches the eight real views off, then older features (`loadguard:` in the log).
 - `scripts/deploy-sd.sh` resets both guards. Stock game: `scripts/deploy-sd.sh --uninstall`.
 - If wide mode is too heavy: `configs/play.txt` is the time-shared setup that has run on the console in parts.
