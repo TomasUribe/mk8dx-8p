@@ -206,16 +206,29 @@ namespace mk8p::config {
     namespace {
         constexpr const char* GuardPath = "sd:/mk8dx-8p/loadguard.txt";
         constexpr const char* GuardStagePath = "sd:/mk8dx-8p/guardstage.txt";
-        /* podium guard: written while players 5-8's podium karts reload on the character screen; still there at the next start (a hang or a
-         * crash mid-reload) -> podiumoff.txt, and podium8chars stays off until scripts/deploy-sd.sh removes it */
+        /* Closing from HOME can leave either marker behind. Allow one retry before falling back.
+         * The old "1" markers count as one interruption. Old off files also recover after a stable start. */
         constexpr const char* PodiumGuardPath = "sd:/mk8dx-8p/podiumguard.txt";
         constexpr const char* PodiumOffPath = "sd:/mk8dx-8p/podiumoff.txt";
         bool s_PodiumArmed = false;
-        /* boot guard: with podium58, written at the start and removed after ~10 s of menu frames; still there at the next start (the game
-         * died early, as the 8-kart menu did now and then until its racer lists were 8 long too, docs/STATUS.md 2026-12-22) -> bootoff.txt, podium58 / podium8chars off */
+        bool s_PodiumRetry = false;
         constexpr const char* BootGuardPath = "sd:/mk8dx-8p/bootguard.txt";
         constexpr const char* BootOffPath = "sd:/mk8dx-8p/bootoff.txt";
         bool s_BootArmed = false;
+        bool s_PodiumsOff = false;
+
+        bool RetryGuard(const char* path, const char* offPath) {
+            char marker[4];
+            if (ReadSmall(path, marker, sizeof(marker)) < 0)
+                return false;
+            if (marker[0] != '2')
+                return true;
+            nn::fs::DeleteFile(path);
+            WriteWhole(offPath, "1\n", 2);
+            LOG("loadguard: two interruptions in a row (%s)", path);
+            return false;
+        }
+
         u32 s_BootFrames = 0;
         s32 s_GuardStage = 0;
         bool s_GuardArmed = false;
@@ -247,30 +260,18 @@ namespace mk8p::config {
             LOG("loadguard: the last race load never finished -> stage %d", stage);
         }
         s_GuardStage = stage;
-        char pm[16];
-        if (ReadSmall(PodiumGuardPath, pm, sizeof(pm)) >= 0) {
-            nn::fs::DeleteFile(PodiumGuardPath);
-            WriteWhole(PodiumOffPath, "1\n", 2);
-            LOG("loadguard: players 5-8's podium karts never finished reloading last time -> podium8chars off");
-        }
-        if (s_Flags.podium8chars && ReadSmall(PodiumOffPath, pm, sizeof(pm)) >= 0) {
+        s_PodiumRetry = RetryGuard(PodiumGuardPath, PodiumOffPath);
+        bool bootRetry = RetryGuard(BootGuardPath, BootOffPath);
+        if ((s_Flags.podium8chars && ReadSmall(PodiumOffPath, mark, sizeof(mark)) >= 0) ||
+            (s_Flags.podium58 && ReadSmall(BootOffPath, mark, sizeof(mark)) >= 0)) {
+            s_PodiumsOff = true;
+            s_Flags.podium58 = false;   /* without reloads, karts 4-7 would keep players 1-4's released files */
             s_Flags.podium8chars = false;
-            s_Flags.podium58 = false;   /* without the reloads karts 4-7 keep players 1-4's files after those are given back */
-            LOG("loadguard: podium58 and podium8chars off (podiumoff.txt; scripts/deploy-sd.sh resets it)");
-        }
-        if (ReadSmall(BootGuardPath, pm, sizeof(pm)) >= 0) {
-            nn::fs::DeleteFile(BootGuardPath);
-            WriteWhole(BootOffPath, "1\n", 2);
-            LOG("loadguard: the last start never got through 10 s of menus -> podium58 off");
-        }
-        if (s_Flags.podium58 && ReadSmall(BootOffPath, pm, sizeof(pm)) >= 0) {
-            s_Flags.podium58 = false;
-            s_Flags.podium8chars = false;
-            LOG("loadguard: podium58 and podium8chars off (bootoff.txt; scripts/deploy-sd.sh resets it)");
+            LOG("loadguard: podium58 and podium8chars off for this start");
         }
         if (s_Flags.podium58 && !s_BootArmed) {
             s_BootArmed = true;
-            WriteWhole(BootGuardPath, "1\n", 2);
+            WriteWhole(BootGuardPath, bootRetry ? "2\n" : "1\n", 2);
         }
         /* wide mode (layers58) is the newest and heaviest part of a 5-8 player race: the first thing to go (back to the time-shared views
          * when the config has them) */
@@ -311,8 +312,15 @@ namespace mk8p::config {
     }
 
     void BootGuardTick() {
-        if (!s_BootArmed || ++s_BootFrames < 600)
+        if ((!s_BootArmed && !s_PodiumsOff) || ++s_BootFrames < 600)
             return;
+        if (s_PodiumsOff) {   /* this start is fine without them: the next one tries them again */
+            s_PodiumsOff = false;
+            nn::fs::DeleteFile(BootOffPath);
+            nn::fs::DeleteFile(PodiumOffPath);
+            LOG("loadguard: 10 s of menu frames without the podiums: back on at the next start");
+            return;
+        }
         s_BootArmed = false;
         nn::fs::DeleteFile(BootGuardPath);
         LOG("loadguard: 10 s of menu frames: boot guard removed");
@@ -322,13 +330,14 @@ namespace mk8p::config {
         if (s_PodiumArmed)
             return;
         s_PodiumArmed = true;
-        WriteWhole(PodiumGuardPath, "1\n", 2);
+        WriteWhole(PodiumGuardPath, s_PodiumRetry ? "2\n" : "1\n", 2);
     }
 
     void PodiumGuardDisarm() {
         if (!s_PodiumArmed)
             return;
         s_PodiumArmed = false;
+        s_PodiumRetry = false;
         nn::fs::DeleteFile(PodiumGuardPath);
     }
 
