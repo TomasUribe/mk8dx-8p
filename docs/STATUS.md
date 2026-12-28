@@ -1,5 +1,22 @@
 # Status log (newest first)
 
+## 2026-12-28 (0.13.0-beta.3, emulator): shimmer with 5 and 6 players fixed; `redraw60`, off by default
+
+- **Shimmer, docked, 5 and 6 players, in every version with the 3-column grid up to beta 2:** players 1-4's views changed sharpness by 26-33 % and moved a quarter of a pixel in
+  every other frame. The game draws those views every other frame and shows a copy in between; the grid's edges were whole pixels of 1280 (427, 853) but not of 1920
+  (640.5, 1279.5), so the copy lay half a pixel off. Edges are even numbers now (`layout::Snap`). Filmed, 5 and 6 players: 0.4-0.6 %, as with 8; borders without gaps.
+- **`redraw60`** (asked for in issue 1, place found by Palawizard, MIT): one instruction, no copies, so every view is drawn in every frame. Filmed in the emulator, share of
+  the 60 pictures a second in which a view is new, off -> on, and pictures/s:
+
+  | players | 1-4 | 5-8 | pictures/s |
+  |---|---|---|---|
+  | 4 | 53 % -> 99 % | - | 60 -> 60 |
+  | 6 | 50 % -> 86 % | 99 % -> 86 % | 59 -> 52 |
+  | 8 | 52 % -> 73 % | 93 % -> 74 % | 58 -> 43 |
+
+  All views get equally many pictures with it, but with 5-8 players the whole game gets fewer. **Not on a console**, whose graphics chip decides.
+- An 8-player race, 6 players and 4 players with it passed the strict run.
+
 ## 2026-12-28 (0.13.0-beta.2, emulator): stuck in the reduced mode, real rumble, players 5-8 hear their karts
 
 - **Report** (GBAtemp, semsem, 0.12.1, 5 players on a console): no drift sparks, glider wind, lightning or trick effects for player 5, none of their kart's sounds, no

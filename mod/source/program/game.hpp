@@ -26,6 +26,13 @@ namespace mk8p::game {
     constexpr uintptr_t Switch2GateNormalPath = 0x4D9748;
     /* Player-count handler: `cmp w21,#4; b.gt skip_split_setup` (5-8 skip the split-mode write). */
     constexpr Site SplitSetupCmp        { "split: cmp w21,#4",        0x4D9894, 0x710012BF };
+    /*
+     * With 3 or more views the game draws each one only every other frame: AFECC8 gives every view a mode per frame, 2 = draw it and keep a copy
+     * (AFEE4C, this branch: any other mode returns), 1 = show the copy (AFED3C). Without a copy the mode is always 2, so leaving always = a new
+     * picture of every view in every frame. The place was found by Palawizard (mk8dx-60fps-splitscreen, MIT).
+     */
+    constexpr Site ViewKeepBranch       { "view copy: b.ne return",   0xAFEE98, 0x54000FE1 };
+    constexpr uintptr_t ViewKeepReturn = 0xAFF094;
     constexpr Site SplitSetupBranch     { "split: b.gt skip",         0x4D9898, 0x5400048C };
     /* `str w21, [x8, #0x1fa4]`: local player count into the race settings (x8). Split mode is at +0x1fa8. */
     constexpr Site StorePlayerCount     { "store player count",       0x4D99A8, 0xB91FA515 };
@@ -714,7 +721,7 @@ namespace mk8p::game {
 
     constexpr Site AllSites[] = {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
-        SplitSetupCmp, SplitSetupBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
+        SplitSetupCmp, SplitSetupBranch, ViewKeepBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, DriverUnitSetCpu, RaceOver, RowHighlight,
         KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
         ViewFill, MenuViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,

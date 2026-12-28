@@ -52,7 +52,7 @@ int main() {
                 GridCell(full, players, p + 1, r);
                 CHECK(Snap(sc * l[2]) == Snap(sc * r[0]) && Snap(sc * l[2]) == std::floor(Snap(sc * l[2])));
             }
-    CHECK(Snap(853.333f) == 853.0f && Snap(426.667f) == 427.0f && Snap(0.0f) == 0.0f && Snap(1280.0f) == 1280.0f);
+    CHECK(Snap(853.333f) == 854.0f && Snap(426.667f) == 426.0f && Snap(213.333f) == 214.0f && Snap(1066.667f) == 1066.0f && Snap(0.0f) == 0.0f && Snap(1280.0f) == 1280.0f);
 
     /* 5 players: three on top (players 1-3), two below (4-5) centred: half a cell of black on each side */
     float c[4];

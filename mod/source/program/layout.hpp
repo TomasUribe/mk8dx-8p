@@ -29,8 +29,12 @@ namespace mk8p::layout {
         out[3] = out[1] + h * 0.5f;
     }
 
-    /* A cell edge on a whole pixel: thirds of 1280 aren't (853.33), and neither neighbour drew the pixel column between them. */
-    inline float Snap(float px) { return static_cast<float>(static_cast<int>(px + 0.5f)); }
+    /*
+     * A cell edge on a whole pixel of the 1280 x 720 (handheld) and the 1920 x 1080 picture (docked, 1.5 times): even numbers. Thirds of 1280 aren't
+     * whole (853.33), and neither neighbour drew the pixel column between them; whole but odd (853 -> 1279.5) made the copy that the game shows of
+     * players 1-4's views in every other frame lie half a pixel off: they shimmered 30 times a second with 5 and 6 players.
+     */
+    inline float Snap(float px) { return static_cast<float>(static_cast<int>(px * 0.5f + 0.5f) * 2); }
 
     /* Quadrant r (4 = bottom left, 5 = bottom right, 6 = top left, 7 = top right) of `full`, whole or its left half. */
     inline void Quadrant(const float (&full)[4], int r, bool half, float (&out)[4]) {

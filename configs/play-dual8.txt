@@ -63,5 +63,8 @@ spread58
 # several players in a slipstream at once: their wind noise together is as loud as that of one
 wind58
 sound58
+# 3 and more players: every view gets a new picture in every frame instead of every other one. More work for the graphics chip, slower with
+# 7 and 8 players in the emulator, not tested on a console. To try it, delete the # in front of the next line
+#redraw60
 # wireless and LAN play with 1 to 4 players on this console (the game: 1 or 2); emulator only so far, docs/LAN-NOTES.md
 lan4

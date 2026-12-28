@@ -26,7 +26,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.13.0-beta.2"
+#define MK8P_VERSION "0.13.0-beta.3"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -2405,6 +2405,9 @@ namespace {
                       "5-8 players skip the Switch 2 dialog");
         if (f.split4)
             WriteInst(game::SplitSetupBranch, game::InstNop, "5-8 players get the 3-4 player split setup");
+
+        if (f.redraw60)
+            WriteInst(game::ViewKeepBranch, game::InstBranch(game::ViewKeepBranch.offset, game::ViewKeepReturn), "every view is drawn in every frame");
 
         if (f.ctrlfix)
             GetFreeController::InstallAtOffset(game::GetFreeController.offset);
