@@ -61,3 +61,4 @@ realspeed
 spread58
 # several players in a slipstream at once: their wind noise together is as loud as that of one
 wind58
+sound58

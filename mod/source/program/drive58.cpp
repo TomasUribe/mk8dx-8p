@@ -101,51 +101,21 @@ namespace mk8p::drive {
         }
     }
 
-    /*
-     * rumble58: players 5-8's controllers rumble like players 1-4's. The game's human input fill (179990) computes a level per frame from
-     * the driver unit's flags (+0x1CC) and hands it to the controller (7C8904): 0 none; hit / spin (flags & 0x18): 2, or 1 with bit 3;
-     * boost (flags & 0x800080): 2 when the body's boost value (+0x28 -> +0x274) is >= 1, else 1. Karts 4-7 take their input from
-     * FillInput instead, so the same level goes straight to their pad (nn::hid vibration, sent when it changes).
-     */
-    namespace {
-        nn::hid::VibrationDeviceHandle s_Vib[MaxExtra][2] = {};
-        s32 s_VibCount[MaxExtra] = {};
-        u32 s_VibStyle[MaxExtra] = {};
-        s32 s_VibLevel[MaxExtra] = {};
-        u32 s_FillTicks2[4] = {};
-        volatile u32 s_FillTicks = 0;   /* FillInput calls (race logic thread); the watchdog stops the motors when they stop */
+    static u32 s_FillTicks2[4] = {};
+    static volatile u32 s_FillTicks = 0;   /* FillInput calls (race logic thread); the watchdog stops the motors when they stop */
 
-        s32 RumbleLevel(u8* unit) {
-            u32 f = At<u32>(unit, 0x1CC);
-            if ((f & 0x18) != 0)
-                return (f & 0x8) == 0 ? 2 : 1;
-            if ((f & 0x800080) == 0)
-                return 0;
-            u8* body = At<u8*>(unit, 0x28);
-            return body != nullptr && At<f32>(body, 0x274) >= 1.0f ? 2 : 1;
-        }
+    constexpr u32 IdleLimit = 6;
+    static volatile u32 s_Idle = IdleLimit;   /* scene updates without race input */
 
-        void Rumble(s32 slot, u32 style, s32 level) {
-            if (style == 0)
-                return;
-            if (s_VibStyle[slot] != style) {   /* (re)fetch the pad's motors when its style changes */
-                s_VibStyle[slot] = style;
-                u32 id = FirstPad + static_cast<u32>(slot);
-                nn::util::BitFlagSet<32, nn::hid::NpadStyleTag> st{ { style } };
-                s_VibCount[slot] = nn::hid::GetVibrationDeviceHandles(s_Vib[slot], 2, id, st);
-                for (s32 i = 0; i < s_VibCount[slot] && i < 2; i++)
-                    nn::hid::InitializeVibrationDevice(s_Vib[slot][i]);
-                s_VibLevel[slot] = -1;
-                LOG("rumble58: player %d's controller has %d vibration motors", 5 + slot, s_VibCount[slot]);
-            }
-            if (level == s_VibLevel[slot])
-                return;
-            s_VibLevel[slot] = level;
-            static const f32 Amp[3] = { 0.0f, 0.22f, 0.45f };
-            nn::hid::VibrationValue v{ Amp[level], 160.0f, Amp[level], 320.0f };
-            for (s32 i = 0; i < s_VibCount[slot] && i < 2; i++)
-                nn::hid::SendVibrationValue(s_Vib[slot][i], v);
-        }
+    /* rumble58: a pattern for kart k, whose controller the game doesn't know: the stand-in's index for a player 5-8 with a controller, else -1. Not in the menus: the karts on
+     * the podiums land there too, and s_Unit is the last race's. */
+    s32 RumbleIndex(s32 k) {
+        s32 slot = k - FirstKart;
+        if (s_Idle >= IdleLimit || slot < 0 || slot >= s_Extra || s_Unit[slot] == nullptr || s_Unit[slot][game::KartInfoIsCpu] != 0)
+            return -1;
+        u32 style;
+        StateRaw st;
+        return Read(FirstPad + static_cast<u32>(slot), style, st) ? motion::RumbleIndex(slot) : -1;
     }
 
     /*
@@ -176,19 +146,13 @@ namespace mk8p::drive {
     }
 
     void RumbleWatchdog() {
-        static u32 s_Seen = 0, s_Idle = 0;
+        static u32 s_Seen = 0;
         u32 t = s_FillTicks;
         s_Idle = t == s_Seen ? s_Idle + 1 : 0;
         s_Seen = t;
-        if (s_Idle != 6)   /* six scene updates without race input (race over, paused, menus): motors off once */
+        if (s_Idle != IdleLimit)   /* six scene updates without race input (race over, paused, menus): motors off once */
             return;
-        for (s32 slot = 0; slot < MaxExtra; slot++)
-            if (s_VibLevel[slot] > 0) {
-                nn::hid::VibrationValue v{ 0.0f, 160.0f, 0.0f, 320.0f };
-                for (s32 i = 0; i < s_VibCount[slot] && i < 2; i++)
-                    nn::hid::SendVibrationValue(s_Vib[slot][i], v);
-                s_VibLevel[slot] = 0;
-            }
+        motion::RumbleStop();
     }
 
     bool FillInput(u8* unit, u8* input) {
@@ -296,7 +260,7 @@ namespace mk8p::drive {
             bits |= Accelerate;
         if (real && config::Get().rumble58) {
             s_FillTicks = s_FillTicks + 1;
-            Rumble(slot, style, RumbleLevel(unit));
+            motion::RumbleFrame(slot);
         }
         if (config::Get().stateprobe && (s_FillTicks2[slot]++ % 600) == 0) {   /* players 5-8's karts read controller 0 (player 1's): smart steering is per controller (+0x394) */
             u8* src = At<u8*>(unit, game::UnitHumanSource);

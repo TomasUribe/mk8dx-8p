@@ -1020,6 +1020,7 @@ namespace mk8p::selscreen {
     constexpr s32 MaxWindowPanes = 1024;
     PaneShown s_NewShown[MaxWindowPanes];
     s32 s_NNewShown = 0;
+    s32 s_NNewStrips = 0;   /* of them the part strips'; the "Ready!" plates' follow */
     f32 s_NewCut = 1.0f;   /* the strips' cut (CutStrips) that the saved sizes have */
 
     static void SaveShown(u8* p, s32 depth) {
@@ -1482,6 +1483,13 @@ namespace mk8p::selscreen {
         At<u8>(bp, 0x158) = 0;
         Fn<void (*)(u8*, s32)>(game::PageHide)(bp, -4);
         Fn<void (*)(u8*, s32)>(game::PageHide)(s_BPages[KPCursor], -4);
+        /* players 5-8 who were ready: their "Ready!" plates go (the game folds them only when their own player takes it back; seen: over the characters) */
+        for (s32 i = s_NNewStrips; i < s_NNewShown; i++) {
+            u8* p = s_NewShown[i].pane;
+            p[game::PaneFlags] = static_cast<u8>((p[game::PaneFlags] & ~1) | s_NewShown[i].visible | game::PaneMtxDirty);
+            p[game::PaneAlpha] = s_NewShown[i].alpha;
+            std::memcpy(p + game::PaneTranslate, s_NewShown[i].place, sizeof(s_NewShown[i].place));
+        }
         s_Phase = 0;
         s_PartsStarted = false;
         /* the character screen's setup again for B (panels back in character mode, cursors placed), in B's context, then running with everyone un-confirmed */
@@ -1637,13 +1645,15 @@ namespace mk8p::selscreen {
             u8* b = s_BPages[KChara];
             if (s_NNewShown == 0) {
                 s_NewCut = s_StripPage[1] == RootPane(s_BPages[0]) ? s_StripCut[1] : 1.0f;
-                for (const char* part : { "L_KartSlot", "L_KartPartsOKWin" })
+                for (const char* part : { "L_KartSlot", "L_KartPartsOKWin" }) {
+                    s_NNewStrips = s_NNewShown;   /* the second time: the strips are in */
                     for (s32 k = 0; k < 4; k++) {
                         char name[24];
                         std::snprintf(name, sizeof(name), "%s_%02d", part, k);
                         s32 nth = 0;
                         SaveShown(FindDeep(RootPane(s_BPages[0]), name, nth), 0);
                     }
+                }
                 LOG("dual8: %d panes in players 5-8's kart windows%s", s_NNewShown, s_NNewShown == MaxWindowPanes ? " (more than fit)" : "");
             }
             Fn<void (*)(u8*)>(game::SelSetup)(b);   /* the screen setup A ran when it was shown: grid navigator, cursor placement, picks */
@@ -1824,7 +1834,7 @@ namespace mk8p::selscreen {
             u32 style = 0;
             npad::StateRaw st;
             u32 now = 0;
-            if (npad::Read(4 + k, style, st)) {
+            if (k < config::g_RequestedPlayers - 4 && npad::Read(4 + k, style, st)) {   /* a controller too many doesn't work an empty place ("Ready!" on it) */
                 u64 b = st.buttons;
                 if (b & npad::A) now |= 0x1;
                 if (b & npad::B) now |= 0x4;

@@ -1,5 +1,28 @@
 # Status log (newest first)
 
+## 2026-12-28 (0.13.0-beta.2, emulator): stuck in the reduced mode, real rumble, players 5-8 hear their karts
+
+- **Report** (GBAtemp, semsem, 0.12.1, 5 players on a console): no drift sparks, glider wind, lightning or trick effects for player 5, none of their kart's sounds, no
+  rumble except a strong one while gliding, a wiggling camera at the start, "Ready!" staying on the screen, two players' assists mixed up, overlapping characters.
+- **The effects and the camera: the load guard's reduced mode** (most likely; no log yet). Closing the game from HOME in the 2 s of a race load looked like a hang,
+  switched the eight views off **for good**, and only `deploy-sd.sh` undid that. Worse, the podiums stayed on and the character screen then crashed (read at 0x230).
+  Now: one retry first, the podiums go together with the views, and a race that loads takes the guard back a stage. The podiums' own guards: PR 2 by brendongl.
+- **Rumble**: the game's own patterns. 7C9284 plays them for all karts and asks for a controller by index; players 5-8 get stand-in controllers (0x40 + slot) with the pad
+  objects that motion steering made. Same patterns at the same moments as players 1-4 (log), and the game's rumble setting counts. The old constant buzz is gone.
+- **Sounds** (`sound58`): the game listens at the points players 1-4's cameras look at, so karts 5-8 were silent unless near one. Their sounds are now placed relative to a
+  listener as the kart is to its own camera, and the kart counts as watched (all its sounds, and those only its own player hears).
+- **Kart screen**: going back to the characters left "Ready!" plates over the grid and player 5's glider out; a connected controller without a player could press "Ready!"
+  on an empty place. All three fixed.
+- Emulator, strict, all passed: 5 players stuck at stage 1 (heals itself), the start after it (eight views again), two interrupted loads in a row, races with 2, 4, 5, 7
+  and 8, 8-player battle; 5 and 8 players driven by hand for the rumble (2 motors each, like player 1's) and the sounds. **Not on a console**, and nobody has felt the
+  rumble or listened to the mix yet. What happens near players 5-8 without being their own kart (items, rivals) still sounds from players 1-4's places.
+- The automatic test on the final build: 8 of 8 passed. Part 8 first failed its speed check (0 pictures at the slowest) when the laptop's display was switched off in
+  the middle of it; repeated whole with the display off all the time it passed (59 steps/s).
+- **Assists of players 1 and 5 on the kart screen, reproduced**: with both Plus / Minus windows open, the game hands a press to every open switch of that local slot, so
+  player 1's button switched their setting there and back and turned player 5's picture around (same for 2 / 6, 3 / 7, 4 / 8). 0.12.1 and the beta have this; its check
+  only ever had one window open. Now a press counts only for its own player's window (`PauseSwitchPress`), and hwtest opens both.
+- Not reproduced: overlapping characters, slower 4-player races.
+
 ## 2026-12-25 (0.13.0-beta.1, emulator): 3 and 4 players per console in wireless / LAN play
 
 - `lan4`, on in the everyday settings: 1p to 4p on the main menu's wireless row; podium, Mii and name tag for players 3 and 4. How and what: `LAN-NOTES.md`.

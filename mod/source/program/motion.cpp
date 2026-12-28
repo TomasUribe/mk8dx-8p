@@ -79,6 +79,56 @@ namespace mk8p::motion {
         return true;
     }
 
+    namespace {
+        constexpr s32 FirstIndex = 0x40;
+        constexpr s32 NoPattern = 0x1C, Steering = 9;
+        alignas(16) u8 s_Ctrl[Extra][0x400] = {};
+        s32& Pattern(s32 slot) { return At<s32>(s_Ctrl[slot], 0x364); }
+        s32& Age(s32 slot) { return At<s32>(s_Ctrl[slot], 0x368); }
+    }
+
+    s32 RumbleIndex(s32 slot) {
+        if (slot < 0 || slot >= Extra || s_Owner == nullptr)
+            return -1;
+        u8* c = s_Ctrl[slot];
+        if (At<u8*>(c, 0x158) == nullptr) {
+            At<u8*>(c, 0x158) = s_Pad[slot];
+            c[0x160] = 1;   /* in use; +0x238 and +0x34C stay 0 */
+            Pattern(slot) = NoPattern;
+            Age(slot) = 0x14;
+        }
+        Fn<void (*)(u8*, u32, u32)>(game::PadObjCalc)(s_Pad[slot], 0, 0);   /* which kind of controller it is */
+        static bool s_Told[Extra] = {};
+        if (!s_Told[slot]) {
+            s_Told[slot] = true;
+            /* 7CAC10 plays a pattern on the manager's motors for the pad's block (+0x84 how many), once the pad says it is connected (vtable +0x28) */
+            u8* pad = s_Pad[slot];
+            u8* mgr = Fn<u8* (*)(u8*, s32)>(game::ControllerDevice)(s_Owner, 0xE);
+            bool there = (*reinterpret_cast<bool (**)(u8*)>(At<uintptr_t>(pad, 0) + 0x28))(pad);
+            LOG("rumble58: player %d gets the game's rumble: %d motors (player 1: %d), pad kind %d, block %d, connected %d", 5 + slot,
+                mgr != nullptr ? At<s32>(mgr + (FirstBlock + slot) * PadBlock, 0x84) : -1, mgr != nullptr ? At<s32>(mgr, 0x84) : -1, pad[0x17D], At<s32>(pad, 0x178), there);
+        }
+        return FirstIndex + slot;
+    }
+
+    u8* RumbleController(u32 index) { return index - FirstIndex < static_cast<u32>(Extra) ? s_Ctrl[index - FirstIndex] : nullptr; }
+
+    void RumbleFrame(s32 slot) {   /* 7C868C */
+        if (At<u8*>(s_Ctrl[slot], 0x158) == nullptr || Age(slot) > 0x13)
+            return;
+        if (++Age(slot) > 3 && Pattern(slot) == Steering)
+            Pattern(slot) = NoPattern;
+    }
+
+    void RumbleStop() {
+        for (s32 k = 0; k < Extra; k++)
+            if (At<u8*>(s_Ctrl[k], 0x158) != nullptr) {
+                Fn<void (*)(u8*)>(game::RumbleStop)(s_Ctrl[k]);
+                Pattern(k) = NoPattern;
+                Age(k) = 0x14;
+            }
+    }
+
     bool Flipped() {
         u8* ctrl = Player1();
         return ctrl != nullptr && ctrl[0x363] != 0;

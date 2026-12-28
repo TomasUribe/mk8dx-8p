@@ -11,6 +11,14 @@ namespace mk8p::motion {
     void AfterPadsCreate(u8* owner);   /* the game just made players 1-4's pads: makes players 5-8's */
     /* once per race frame for a player that steers with motion: the tilt -1..1, false without sensors */
     bool Tilt(s32 slot, f32& x);
+    /*
+     * Rumble: the game's own patterns for players 5-8. Its rumble code only wants a controller's pad object, whether it may rumble, and the last
+     * pattern with its age (a weaker one doesn't cut a stronger one short): a stand-in controller per player, found by an index of its own.
+     */
+    s32 RumbleIndex(s32 slot);         /* the stand-in's controller index; its pad object is brought up to date */
+    u8* RumbleController(u32 index);   /* nullptr: one of the game's own */
+    void RumbleFrame(s32 slot);        /* once per race step */
+    void RumbleStop();                 /* every motor of players 5-8 off */
     /* the game flips player 1's steering (mirrored course) */
     bool Flipped();
 }

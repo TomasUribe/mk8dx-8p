@@ -99,11 +99,12 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `lan4` | wireless and LAN play with 3 or 4 players on this console, too: 1p to 4p on the main menu's wireless row (two emulators; [notes](LAN-NOTES.md)) |
 | `realspeed` | full game speed below 60 pictures a second: a race runs the missing steps of its logic without drawing them, down to 20 pictures/s (`pace.cpp`); real races only, from the countdown on; proven on a console |
 | `spread58` | players 5-8's views are recorded by all three cores at once like players 1-4's (their draw commands get their place in the picture by sort key); console: 8 players 46-56 -> 57-60 pictures/s, 7 players 50 -> 59 |
+| `sound58` | players 5-8 hear their own kart (engine, drift, sparks, boost, gliding ...) like players 1-4, wherever it is (needs `layers58`) |
 | `wind58` | several players in a slipstream at once: their wind noise together is as loud as that of one (5-8 players only) |
 | `fpscap=NN` | testing: at most NN pictures a second in races (10-99), to try `realspeed` |
 | `calcprof` | testing: logs at the end of a race what a logic step and its picture spend their time on |
 | `windtest` | testing, with `wind58`: every kart keeps a slipstream's wind going, `wind58` off and on every 2.5 s |
-| `sndlog`, `sndprobe` | testing: logs each sound effect by name as it starts; the race's kart sounds every 4 s (without `wind58`) |
+| `sndlog`, `sndprobe` | testing: logs each sound effect by name as it starts; the race's kart sounds every 4 s |
 | `p1wild`, `nosndsteps` | testing: player 1 drives straight into the wall; catch-up steps without the sound jobs |
 | `autodrive58` | testing: 25 s into a race every player's kart is driven by the CPU, so races finish without input (`configs/emu-autodrive.txt`) |
 | `frametrace` | probe: per-frame order of the game's calc / camera / draw steps in short windows, written to the log during pauses |
@@ -111,7 +112,7 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `applet8` | the controller screen is opened for up to 8 players, so controllers 5-8 stay connected |
 | `steady58` | time-shared views: three frames per half, so no pairing can freeze a view |
 | `wait58` | the race waits for players 5-8 to finish too |
-| `rumble58` | controllers 5-8 rumble like players 1-4's |
+| `rumble58` | controllers 5-8 rumble like players 1-4's: the game's own patterns, at the same moments, and only with its rumble setting on |
 | `padcpu58` | the CPU drives a player 5-8 whose controller is gone for 3 s, until it is back |
 | `assist58` | testing: players 5-8 start with auto-accelerate on (smart steering is on from the start for everyone, as in the game) |
 | `autodrive14` | testing: `autodrive58` for players 1-4 only |
@@ -190,9 +191,11 @@ The same setups run in the Eden emulator on the PC without any console or contro
 (see `emu/README.md`).
 
 Connect a real controller No5.. and that player is driven by it again (Plus on it shifts the frame pairs,
-Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the next game
-start switches the newest suspect off (stage 1 hud58, 2 grid58 / steady58 / blank58, 3 every shared
-view) and says so in `sd:/mk8dx-8p/log.txt` (`loadguard: ...`); `scripts/deploy-sd.sh` resets it.
+Minus switches blank58). A hang while a 5–8 player race loads is handled by the load guard: the race is tried once more, and
+after two in a row the next start switches the newest suspect off (stage 1 the eight real views and the
+podiums made for them, 2 hud58, 3 grid58 / steady58 / blank58, 4 every shared view) and says so in
+`sd:/mk8dx-8p/log.txt` (`loadguard: ...`). A race that loads takes it one stage back for the next start, so
+nothing has to be deleted from the card.
 With `podium58`, closing from HOME in the first 600 menu frames (about 10 seconds) can leave `bootguard.txt`
 behind just like a crash. The next start retries once. Two consecutive interruptions disable the 3D podiums
 for players 5–8 on the following start (`bootoff.txt`). The same rule applies to interrupted kart reloads

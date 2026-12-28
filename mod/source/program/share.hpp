@@ -40,6 +40,8 @@ namespace mk8p::share {
     bool MenuKartIdle(s32 kart);
     /* layers58: the kart extra layer k follows in a race (the leader in the spare cell), or -1; `eye` = its camera's eye, then its target */
     s32 ExtraTarget(s32 k, const f32*& eye);
+    /* view v's camera, players 1-4: position, look-at point, up; nullptr outside a race */
+    const f32* ViewCamera(s32 v);
     /* Whether this is view 0's 2D layer, and the rect of extra layer k (nullptr while hidden). */
     bool IsFirstLayer2D(const u8* layer);
     const f32* ExtraRect(s32 k);

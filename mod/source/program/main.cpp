@@ -21,11 +21,12 @@
 #include "lakitu.hpp"
 #include "hud.hpp"
 #include "share.hpp"
+#include "sounds.hpp"
 #include "views.hpp"
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.13.0-beta.1"
+#define MK8P_VERSION "0.13.0-beta.2"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -818,6 +819,13 @@ namespace {
 
     HOOK_DEFINE_TRAMPOLINE(PauseSwitchUpdateHook) {
         static void Callback(u8* sw, bool flag) { pause::SwitchUpdate(sw, flag, [](u8* s, bool f) { Orig(s, f); }); }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(PauseSwitchPressHook) {
+        static void Callback(u8* sw, u8* event) {
+            if (pause::SwitchTakesPress(sw))
+                Orig(sw, event);
+        }
     };
 
     /* pause58: a panel for each of the 8 players (pause.cpp) */
@@ -2142,6 +2150,32 @@ namespace {
             }
         }
     };
+    /*
+     * sndprobe: every 4 s how the race's sound treats each kart: racer +0x1624, view that listens to it +0x1628 (-1 none), human +0x1641,
+     * +0x16F4 (1 = in the quiet list, fewer sounds), distance to the nearest listener +0x10C and its limit +0x110.
+     */
+    static void ProbeSounds(u8* mgr) {
+            static u32 s_N = 0;
+            if (++s_N % 240 != 0)
+                return;
+            char buf[400];
+            s32 p = std::snprintf(buf, sizeof(buf), "full %d quiet %d, budget %d, listeners %d, humans %d:", At<s32>(mgr, 0x80), At<s32>(mgr, 0x98), At<s32>(mgr, 0x110),
+                At<s32>(mgr, 0x10C), At<s32>(mgr, 0x104));
+            for (ptrdiff_t list : { 0x50, 0x70, 0x88 })
+                for (u8* n = At<u8*>(mgr, list + 8); n != nullptr && n != mgr + list && p < 340; n = At<u8*>(n, 8)) {
+                    u8* k = At<u8*>(n, 0x10);
+                    p += std::snprintf(buf + p, sizeof(buf) - p, " [%d v%d h%d q%d d%d/%d]", At<s32>(k, 0x1624), At<s32>(k, 0x1628), k[0x1641], k[0x16F4],
+                        static_cast<s32>(At<f32>(k, 0x10C)), static_cast<s32>(At<f32>(k, 0x110)));
+                }
+            LOG("sndprobe: %s", buf);
+    }
+    HOOK_DEFINE_TRAMPOLINE(KartSoundsProbe) {
+        static void Callback(u8* mgr) {
+            Orig(mgr);
+            ProbeSounds(mgr);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(WindVolumes) {
         static void Callback(void* mgr) {
             static u32 s_Test = 0;
@@ -2186,29 +2220,8 @@ namespace {
                 }
             }
             Orig(mgr);
-        }
-    };
-
-    /*
-     * sndprobe: every 4 s how the race's sound treats each kart: racer +0x1624, view that listens to it +0x1628 (-1 none), human +0x1641,
-     * +0x16F4 (1 = in the quiet list, fewer sounds), distance to the nearest listener +0x10C and its limit +0x110.
-     */
-    HOOK_DEFINE_TRAMPOLINE(KartSoundsProbe) {
-        static void Callback(u8* mgr) {
-            Orig(mgr);
-            static u32 s_N = 0;
-            if (++s_N % 240 != 0)
-                return;
-            char buf[400];
-            s32 p = std::snprintf(buf, sizeof(buf), "full %d quiet %d, budget %d, listeners %d, humans %d:", At<s32>(mgr, 0x80), At<s32>(mgr, 0x98), At<s32>(mgr, 0x110),
-                At<s32>(mgr, 0x10C), At<s32>(mgr, 0x104));
-            for (ptrdiff_t list : { 0x50, 0x70, 0x88 })
-                for (u8* n = At<u8*>(mgr, list + 8); n != nullptr && n != mgr + list && p < 340; n = At<u8*>(n, 8)) {
-                    u8* k = At<u8*>(n, 0x10);
-                    p += std::snprintf(buf + p, sizeof(buf) - p, " [%d v%d h%d q%d d%d/%d]", At<s32>(k, 0x1624), At<s32>(k, 0x1628), k[0x1641], k[0x16F4],
-                        static_cast<s32>(At<f32>(k, 0x10C)), static_cast<s32>(At<f32>(k, 0x110)));
-                }
-            LOG("sndprobe: %s", buf);
+            if (config::Get().sndprobe)
+                ProbeSounds(static_cast<u8*>(mgr));
         }
     };
 
@@ -2219,6 +2232,35 @@ namespace {
             Orig(owner, ids);
             motion::AfterPadsCreate(owner);
         }
+    };
+
+    /* rumble58 (motion.hpp) */
+    HOOK_DEFINE_INLINE(RumbleKartCtrlHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            if (config::Get().stateprobe) {   /* which patterns each kart got: the first, the 10th and the 100th time */
+                static u16 s_Count[12][32] = {};
+                u32 k = ctx->W[25], id = At<u32>(reinterpret_cast<u8*>(ctx->X[21]), 0);
+                if (k < 12 && id < 32)
+                    if (u32 n = ++s_Count[k][id]; n == 1 || n == 10 || n == 100)
+                        LOG("rumble58: kart %u pattern %u (x %u), controller %d", k, id, n, static_cast<s32>(ctx->W[0]));
+            }
+            if (static_cast<s32>(ctx->W[0]) == -1)
+                ctx->W[0] = static_cast<u32>(drive::RumbleIndex(static_cast<s32>(ctx->W[25])));
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(ControllerByIdxHook) {
+        static u8* Callback(u32 index) { u8* c = motion::RumbleController(index); return c != nullptr ? c : Orig(index); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(ControllerByIdx2Hook) {
+        static u8* Callback(u32 index) { u8* c = motion::RumbleController(index); return c != nullptr ? c : Orig(index); }
+    };
+
+    /* sound58 (sounds.hpp) */
+    HOOK_DEFINE_TRAMPOLINE(KartSoundPosHook) {
+        static void Callback(u8* sound) { Orig(sound); sounds::AfterPosition(sound); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(KartSoundViewsHook) {
+        static void Callback(u8* mgr) { Orig(mgr); sounds::AfterViews(mgr); }
     };
 
     /* testitem=N: player 1's item boxes always give item N (5 = Blooper) */
@@ -2379,8 +2421,10 @@ namespace {
             RowHighlight::InstallAtOffset(game::RowHighlight.offset);
             RowSet::InstallAtOffset(game::RowSet.offset);
         }
-        if (f.drive58 && f.pause58)
+        if (f.drive58 && f.pause58) {
             PauseSwitchUpdateHook::InstallAtOffset(game::PauseSwitchUpdate.offset);
+            PauseSwitchPressHook::InstallAtOffset(game::PauseSwitchPress.offset);
+        }
         if (f.hud58 && f.views58 && f.pause58) {
             PauseCreateHook::InstallAtOffset(game::PauseCreate.offset);
             PauseSetupHook::InstallAtOffset(game::PauseSetup.offset);
@@ -2543,6 +2587,15 @@ namespace {
             ItemOwnerInput::InstallAtOffset(game::ItemOwnerInput.offset);
         if (f.drive58 && f.npad8)
             PadsCreateHook::InstallAtOffset(game::PadsCreate.offset);   /* motion steering for players 5-8 */
+        if (f.rumble58 && f.drive58 && f.npad8) {
+            RumbleKartCtrlHook::InstallAtOffset(game::RumbleKartCtrl.offset);
+            ControllerByIdxHook::InstallAtOffset(game::ControllerByIdx.offset);
+            ControllerByIdx2Hook::InstallAtOffset(game::ControllerByIdx2.offset);
+        }
+        if (f.sound58 && f.layers58) {
+            KartSoundPosHook::InstallAtOffset(game::KartSoundPos.offset);
+            KartSoundViewsHook::InstallAtOffset(game::KartSoundViews.offset);
+        }
         if (f.testitem >= 0)
             ItemBoxGiveHook::InstallAtOffset(game::ItemBoxGive.offset);
         if (f.camprobe)

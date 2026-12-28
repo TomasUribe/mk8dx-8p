@@ -33,8 +33,9 @@ Play offline, pick 5-8 players in Multiplayer -> VS Race. Bring `sd:/mk8dx-8p/lo
 
 - If the game stops twice in a row during startup or a kart reload, the next start disables the extra 3D podiums.
   If players 5–8 see an empty platform or a coin, stay in the menus for at least 10 seconds, then restart the game.
-- A race never loads: start it again. The load guard first switches the eight real views off, then older features (`loadguard:` in the log).
-- `scripts/deploy-sd.sh` resets both guards. Stock game: `scripts/deploy-sd.sh --uninstall`.
+- A race never loads: start it again. After two in a row the load guard switches the eight real views off (players 5-8 then have no effects such as drift sparks), then
+  older features (`loadguard:` in the log). Finish loading one race that way and restart the game: everything is back on.
+- `scripts/deploy-sd.sh` resets both guards at once. Stock game: `scripts/deploy-sd.sh --uninstall`.
 - If wide mode is too heavy: `configs/play.txt` is the time-shared setup that has run on the console in parts.
 
 ---
@@ -84,8 +85,8 @@ Read this first when you come back. Details per run are in STATUS.md, how to run
 
 ## Recovery
 
-- Game won't load a 5-8 player race: `loadguard.txt` / `guardstage.txt` on the card (stage 1 hud58, 2 grid / steady /
-  blank, 3 all shared views); `scripts/deploy-sd.sh` resets it.
+- Game won't load a 5-8 player race: `loadguard.txt` / `guardstage.txt` on the card (stage 1 wide mode, 2 hud58,
+  3 grid / steady / blank, 4 all shared views); `scripts/deploy-sd.sh` resets it.
 - Stock game: `scripts/deploy-sd.sh --uninstall` (removes the mod, keeps the config and logs).
 - Bisecting several configs on one card trip: `scripts/deploy-sd.sh --bisect configs/bisect-run21.txt ...`; the
   results are in `sd:/mk8dx-8p/bisect-results.txt`.

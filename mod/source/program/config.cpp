@@ -40,7 +40,7 @@ namespace mk8p::config {
             F(wait58) F(stateprobe) F(camhalf1) F(widebattle58) F(hudcol58) F(autodrive58) F(podium8chars) F(cap58)
             F(drivemanual) F(padstack) F(applet8) F(slow58) F(phase58) F(ahead58) F(target58) F(noclip58) F(flip58)
             F(frametrace) F(blank58) F(hud58) F(grid58) F(spare58) F(iconstress) F(vpad58) F(selprobe) F(slotprobe) F(hwtest) F(vmirror58) F(steady58)
-            F(randpicks58) F(verbose) F(realspeed) F(calcprof) F(p1wild) F(nosndsteps) F(spread58) F(sndprobe) F(sndlog) F(wind58) F(windtest) F(lan4) F(lansolo)
+            F(randpicks58) F(verbose) F(realspeed) F(calcprof) F(p1wild) F(nosndsteps) F(spread58) F(sndprobe) F(sndlog) F(wind58) F(sound58) F(windtest) F(lan4) F(lansolo)
         };
 #undef F
 
@@ -229,17 +229,26 @@ namespace mk8p::config {
             return false;
         }
 
+        void WriteStage(s32 stage) {
+            char buf[8];
+            if (stage <= 0)
+                nn::fs::DeleteFile(GuardStagePath);
+            else
+                WriteWhole(GuardStagePath, buf, static_cast<size_t>(snprintf(buf, sizeof(buf), "%d\n", static_cast<int>(stage))));
+        }
+
         u32 s_BootFrames = 0;
         s32 s_GuardStage = 0;
+        bool s_LoadRetry = false;   /* the last race load was interrupted once: this is its second try */
         bool s_GuardArmed = false;
     }
 
     /*
-     * Load guard (0.9.8): a race load that hangs leaves loadguard.txt behind (written when the shared layout
-     * is first applied, removed when the race's first frame runs). The next game start sees it, moves one
-     * stage up in guardstage.txt and switches that stage's features off for the boot: 1 = hud58 (and the
-     * frame trace), 2 = grid58, steady58 and blank58, 3 = every shared view (plain 4 screens). The stage
-     * stays until scripts/deploy-sd.sh removes the file.
+     * Load guard (0.9.8): a race load that hangs leaves loadguard.txt behind (written when the shared layout is first applied, removed when the
+     * race's first frame runs). So does closing the game from HOME in those two seconds: the first time the race is only tried again. Two in a
+     * row move guardstage.txt one stage up, whose features are off: 1 = wide mode (with the podiums that need its files), 2 = hud58 (and the
+     * frame trace), 3 = grid58, steady58 and blank58, 4 = every shared view (plain 4 screens). A race that loads takes it one stage down again
+     * for the next start. The hardware test goes up at the first one and stays there.
      */
     void ApplyGuard() {
         if (s_Flags.hwtest && hwtest::FreshStart())   /* an automatic test starts with everything on */
@@ -252,12 +261,16 @@ namespace mk8p::config {
                 stage = stage * 10 + (*p - '0');
         char mark[16];
         if (ReadSmall(GuardPath, mark, sizeof(mark)) >= 0) {
-            nn::fs::DeleteFile(GuardPath);
-            if (stage < 4)
-                stage++;
-            s32 len = snprintf(buf, sizeof(buf), "%d\n", stage);
-            WriteWhole(GuardStagePath, buf, static_cast<size_t>(len));
-            LOG("loadguard: the last race load never finished -> stage %d", stage);
+            s_LoadRetry = mark[0] != '2' && !s_Flags.hwtest;
+            if (s_LoadRetry) {
+                LOG("loadguard: the last race load never finished: trying once more");
+            } else {
+                nn::fs::DeleteFile(GuardPath);
+                if (stage < 4)
+                    stage++;
+                WriteStage(stage);
+                LOG("loadguard: two race loads in a row never finished -> stage %d", stage);
+            }
         }
         s_GuardStage = stage;
         s_PodiumRetry = RetryGuard(PodiumGuardPath, PodiumOffPath);
@@ -268,6 +281,10 @@ namespace mk8p::config {
             s_Flags.podium58 = false;   /* without reloads, karts 4-7 would keep players 1-4's released files */
             s_Flags.podium8chars = false;
             LOG("loadguard: podium58 and podium8chars off for this start");
+        }
+        if (stage >= 1 && s_Flags.layers58) {   /* their karts and characters are loaded for eight views: a read from nowhere without them */
+            s_Flags.podium58 = false;
+            s_Flags.podium8chars = false;
         }
         if (s_Flags.podium58 && !s_BootArmed) {
             s_BootArmed = true;
@@ -297,7 +314,7 @@ namespace mk8p::config {
             s_Flags.bind58 = false;
         }
         if (stage > 0)
-            LOG("loadguard: stage %d: %s%s switched off (scripts/deploy-sd.sh resets it)", stage, wide ? (stage > base ? "wide mode (layers58 wide58 podium8), " : "wide mode (layers58 wide58 podium8)") : "",
+            LOG("loadguard: stage %d: %s%s switched off until a race has loaded", stage, wide ? (stage > base ? "wide mode (layers58 wide58 podium8), " : "wide mode (layers58 wide58 podium8)") : "",
                 stage - base <= 0 ? "" : (stage - base == 1 ? "hud58" : (stage - base == 2 ? "hud58, grid58, steady58, blank58" : "hud58 and every shared view")));
     }
 
@@ -308,7 +325,7 @@ namespace mk8p::config {
             return;
         s_GuardArmed = true;
         if (s_GuardStage < 4 && (s_Flags.hud58 || s_Flags.grid58 || s_Flags.views58 || s_Flags.layers58))
-            WriteWhole(GuardPath, "1\n", 2);
+            WriteWhole(GuardPath, s_LoadRetry ? "2\n" : "1\n", 2);
     }
 
     void BootGuardTick() {
@@ -345,7 +362,14 @@ namespace mk8p::config {
         if (!s_GuardArmed)
             return;
         s_GuardArmed = false;
+        s_LoadRetry = false;
         nn::fs::DeleteFile(GuardPath);
+        static bool s_Lowered = false;   /* one stage per start */
+        if (s_GuardStage > 0 && !s_Lowered && !s_Flags.hwtest) {
+            s_Lowered = true;
+            WriteStage(s_GuardStage - 1);
+            LOG("loadguard: this race loaded: stage %d at the next start", s_GuardStage - 1);
+        }
     }
 
     s32 BisectIndex() { return s_BisectIndex; }

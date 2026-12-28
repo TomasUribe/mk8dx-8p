@@ -465,6 +465,11 @@ namespace mk8p::share {
         return k < Extra() ? drive::ExtraKart(k) : SpareCell() && k == Extra() ? s_SpareKart : -1;
     }
 
+    const f32* ViewCamera(s32 v) {
+        u8* mgr = s_RaceLive ? CameraMgr() : nullptr;
+        return mgr != nullptr && v >= 0 && v < 4 ? &At<f32>(mgr + game::CamMgrOutputCams + v * game::CamMgrOutputCamSize, 0x38) : nullptr;
+    }
+
     static void UpdateSpareCamera(u8* mgr) {
         if (!s_RaceLive || !SpareCell())
             return;   /* races only: on the character screen the extra layers draw players 5-8's podiums */
@@ -970,6 +975,9 @@ namespace mk8p::share {
         s32 col = selscreen::BColumn(v);
         u8* kart = MenuKartEntry(4 + v);
         if (col < 0 || kart == nullptr || At<s32>(ctlV, 0xC4) == 3) {
+            /* back on the character screen from the glider column: put it away at once (seen: player 5's stayed out) */
+            if (col < 0 && s_CtlOn[v] && s_Ctl[v][0xD7] != 0 && kart != nullptr && At<s32>(kart, 0x358) == 3)
+                reinterpret_cast<void (*)(u8*, u32, u32, u32, u8*)>(Base() + 0x148B50)(s_Ctl[v], 0, 1, 1, nullptr);
             s_CtlOn[v] = false;
             return;
         }

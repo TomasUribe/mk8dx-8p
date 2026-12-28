@@ -269,6 +269,12 @@ namespace mk8p::pause {
         Put(pl, s_SlotOwn[k]);
     }
 
+    /*
+     * Player 1's and player 5's windows on the parts screen are both local slot 0's: with both open, a press reached both switches (player 1's setting
+     * went there and back, player 5's picture changed). Players 5-8's presses are handed out in their own context only, players 1-4's outside it.
+     */
+    bool SwitchTakesPress(u8* sw) { return selscreen::IsPanelsB(PageOf(sw)) == selscreen::InB(); }
+
     u32 Assists(s32 player) {
         u8* pl = player < 4 ? LocalPlayer(player) : nullptr;
         if (player < 4 && pl == nullptr)

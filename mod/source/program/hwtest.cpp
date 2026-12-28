@@ -500,12 +500,13 @@ namespace mk8p::hwtest {
                     Press(w.pads & AllPads(), w.key, w.wait);
                     break;
                 }
-                /* the last player's window on the parts screen: every switch there and back; nobody else's settings may move.
+                /* the last player's window on the parts screen, with that of the player on the same local slot (four before) open, too: every switch there
+                 * and back, then the other player's smart steering; nobody else's settings may move.
                  * (the game has no auto-accelerate in battles, for anybody) */
-                if (sc.players > 4 && selscreen::Phase() == 1 && s_Assists < 9) {
-                    static const struct { u64 key, wait; } Way[] = { { 0, 2000 }, { Plus, 1200 }, { L, 700 }, { R, 700 }, { Y, 700 }, { Y, 700 }, { R, 700 }, { L, 700 }, { Plus, 1000 } };
+                if (sc.players > 4 && selscreen::Phase() == 1 && s_Assists < 11) {
+                    static const struct { u64 key, wait; } Way[] = { { 0, 2000 }, { Plus, 1200 }, { L, 700 }, { R, 700 }, { Y, 700 }, { Y, 700 }, { R, 700 }, { L, 700 }, { L, 700 }, { L, 700 }, { Plus, 1000 } };
                     const s32 last = sc.players - 1;
-                    if (s_Assists == 0 || s_Assists == 5 || s_Assists == 8) {
+                    if (s_Assists == 0 || s_Assists == 5 || s_Assists == 8 || s_Assists == 9) {
                         u32 others = 0;
                         for (s32 p = 0; p < last; p++)
                             others = others << 3 | pause::Assists(p);
@@ -516,12 +517,15 @@ namespace mk8p::hwtest {
                             s_AssistWas[1] = own;
                         } else if (s_Assists == 5) {
                             Check((own ^ s_AssistWas[1]) == (sc.mode == Battle ? 5u : 7u) && others == s_AssistWas[0], "the last player's assist buttons on the parts screen switch their own settings");
+                        } else if (s_Assists == 9) {   /* the players before `last` are packed three bits each, player last - 1 lowest: the mate is three up */
+                            Check(own == s_AssistWas[1] && others == (s_AssistWas[0] ^ 1u << 3 * 3), "with both windows open, player 1-4's button switches only theirs");
                         } else {
                             Check(own == s_AssistWas[1] && others == s_AssistWas[0], "and back");
                         }
                     }
-                    const auto& w = Way[s_Assists++];
-                    Press(1u << last, w.key, w.wait);
+                    const s32 step = s_Assists++;
+                    const auto& w = Way[step];
+                    Press(w.key == Plus ? 1u << last | 1u << (last - 4) : step == 8 || step == 9 ? 1u << (last - 4) : 1u << last, w.key, w.wait);
                     break;
                 }
                 /* players 1-4 and 5-8 in turns; character, then three times for the parts */

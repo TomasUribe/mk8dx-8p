@@ -464,6 +464,20 @@ namespace mk8p::game {
      */
     constexpr Site AudioHumanReg        { "RaceAudio::registerHuman",  0xAC35C,  0xB9810688 };
     constexpr Site PadsCreate           { "ControllerMgr::createPads", 0x7C53EC, 0xD10203FF };   /* (owner, ids): at boot, players 1-4's pad objects */
+    /*
+     * Rumble. 40 places in the race logic (hits, hops, landings, boosts, coins ...) play one of the game's 29 rumble patterns for a kart through
+     * 7C9284(volume, kart, pattern*, 3 vectors, sides), which asks 86EAC4 for the kart's controller: -1 for players 5-8's. At RumbleKartCtrl
+     * (mov w20, w0) that answer is in w0 and the kart in w25. The rest finds the controller by index with these two copies of one function.
+     */
+    constexpr Site RumbleKartCtrl       { "Rumble: kart's controller", 0x7C92C4, 0x2A0003F4 };
+    constexpr Site ControllerByIdx2     { "controllerIndex->controller (2)", 0x8ACEEC, 0xF81E0FF3 };
+    constexpr uintptr_t RumbleStop      = 0x8CEF3C;   /* (controller): ends its patterns */
+    /*
+     * A kart's sounds (+0x1624 kart, +0x38 position, +0x68 the listeners: count +0x6C, 0x140 each: +0x90 view matrix, +0xC0 the camera's look-at point).
+     * KartSoundPos copies the kart's position once per calc; KartSoundViews gives the karts of players 1-4 their listener and counts them (+0x10C).
+     */
+    constexpr Site KartSoundPos         { "KartSound::calcState",     0x0AEB88, 0xD101C3FF };
+    constexpr Site KartSoundViews       { "KartSoundMgr::calcViews",  0x0AA208, 0xD10143FF };
     constexpr Site ItemBoxGive          { "ItemOwner::startRoulette", 0x3FC30, 0xD10083FF };   /* (owner, slot, s32* item drawn, bool): from an item box */
     constexpr Site ItemOwnerInput       { "ItemOwner::calcInput",     0x3FC70,  0xD102C3FF };
     /*
@@ -551,6 +565,8 @@ namespace mk8p::game {
      * 2 accelerate, 3 ?). Its update (51C440, thunk 51C438 with w1 = 1) reads LocalSlot::get(slot)->getPlayer() (8BE068): Player +0x20C,
      * its controller's +0x394, +0x209. The pause page builds four of them per player panel L_SwitchBtns_0<slot> (53C9EC).
      */
+    /* (switch, event): a press of its button. Every open window's switch of that local slot gets it, whichever page it is on */
+    constexpr Site PauseSwitchPress     { "PauseSwitch::onEvent",     0x51CC2C, 0xA9BE4FF4 };
     constexpr Site PauseSwitchUpdate    { "PauseSwitch::update",      0x51C440, 0xD10183FF };
     /*
      * Parts icons of the characters' own colours (Standard Kart, Super Glider ...: Luigi's green): the icon holder (settings 8BF0B0(3) +0x1B0) loads
@@ -707,7 +723,7 @@ namespace mk8p::game {
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, RecordBegin, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
-        PauseSwitchUpdate, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, SoundEmit, JobWait, JobSubmit,
+        PauseSwitchUpdate, PauseSwitchPress, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, KartSoundPos, KartSoundViews, RumbleKartCtrl, ControllerByIdx2, SoundEmit, JobWait, JobSubmit,
         LanStoreCount, LanMgrCount, LanLoginCount, LanIsPair, LanPlayerPool, LanCountStored, TopRowInit, TopRowButtons, TopRowAnim, PageLinkSet, PageLinkNext, PageById, NetSetError, NetReport, LanInfoPack, LanPlayerRecord, LanPlayerUpdate, LanSecondMii, LanAlone, LanAloneRace, LanEnough, LanSessionInfo,
     };
 
