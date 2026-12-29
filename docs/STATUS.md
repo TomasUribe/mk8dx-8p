@@ -1,6 +1,6 @@
 # Status log (newest first)
 
-## 2026-12-29 (emulator, after 0.13.0-beta.4, not released): the two GBAtemp reports on beta 3 and beta 4
+## 2026-12-29 (0.13.0-beta.5, emulator): the two GBAtemp reports on beta 3 and beta 4
 
 - **Players 5-8's effects** (boost flames, stars, slipstream, coins lost): each effect set gets a 16-bit view mask every frame (78F000) and the kart code only
   fills in views 1-4. `effects::SetViews` widens the full mask to all eight while a race has extra views.

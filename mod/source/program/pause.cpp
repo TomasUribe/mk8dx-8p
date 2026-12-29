@@ -432,8 +432,8 @@ namespace mk8p::pause {
             if (up(own) != up(s_Panels) && (up(own) || At<s32>(own, 0x120) >= 6))
                 reinterpret_cast<void (*)(u8*, void*)>(Base() + (up(own) ? game::PageOpen.offset : game::PageClose.offset))(s_Panels, nullptr);
         }
-        /* Closed (state 8) and the game's page gone: off the active list until the next pause. Left on it, it lay above the results' menu and that one
-         * got no buttons any more: stuck after the first race (semsem's log, 0.13.0-beta.4: a pause in the race, then no next race). */
+        /* Closed (state 8) and the game's page gone: off the active list until the next pause, so that it can't lie above the results' menu. (semsem, 0.13.0-beta.4: a
+         * pause, then stuck at "Next Race". Not reproduced in the emulator, with or without this, so not known to be the cause.) */
         if (s_PanelsIn && own != nullptr && own[0x158] == 0 && s_Panels != nullptr && PageById(s_PanelId) == s_Panels && At<s32>(s_Panels, 0x120) >= 8) {
             u8* mgr = reinterpret_cast<u8* (*)()>(Base() + game::UiManager.offset)();
             s32 key = static_cast<s32>(s_PanelId);
