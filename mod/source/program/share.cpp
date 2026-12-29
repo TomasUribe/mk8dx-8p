@@ -940,15 +940,20 @@ namespace mk8p::share {
                     }
                 }
             }
+            /*
+             * Karts 4-7 are nobody's in views 0-3 either: a new kart is on in every view until its first load is done, and kart 4 (a Mario until
+             * then) stands where each of players 1-4 sees their own kart: "Mario and the character I am on, overlapping" (a console, 5 players).
+             */
+            const s32 first = k < 4 ? 4 : 0;
             {   /* the kart's character models (its current set of two, entry +0x248 + set * 0x78, models at node +0x10): 113C88(model, on, view) */
                 u32 set = At<u32>(kart, 0x348);
                 u8* head = kart + 0x248 + (set > 1 ? 0 : set) * 0x78;
                 s32 guard = 0;
                 for (u8* node = At<u8*>(head, 8); node != nullptr && node != head && guard++ < 32; node = At<u8*>(node, 8))
-                    for (s32 v = 4; v < 8; v++)
+                    for (s32 v = first; v < 8; v++)
                         reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + 0x113C88)(At<u8*>(node, 0x10), k == v, v);
             }
-            for (s32 v = 4; v < 8; v++) {
+            for (s32 v = first; v < 8; v++) {
                 bool on = k == v;
                 /* what 16D07C's menu branch does per view: mode 1 keeps the models in the view and sets their per-view fade */
                 /* 16D07C's per-view switches (173020: body unit+0x50, drivers unit+0x60, effects unit+0x70; E0C14: kart model +

@@ -1,5 +1,14 @@
 # Status log (newest first)
 
+## 2026-12-28 (0.13.0-beta.4, emulator): "Mario and the character I am on, overlapping"
+
+- **Report** (GBAtemp, semsem, 0.12.1, 5 players on a console), reproduced: every new podium kart is on in all views until its first load is done. Kart 5 (built as Mario)
+  stands at the point where players 1-4 each see their own kart, so all of them had Mario inside their character. The load has to wait for the controller window and for
+  players 1-4's own loads, so the time varies: 4 s in the emulator (hidden while everybody is still on Mario), longer on a slow SD card or while somebody keeps scrolling.
+- Karts 5-8 are now off in views 1-4 from the first frame (`MenuKartViews`), which also removes a second Mario sliding in when the screen opens (1/3 s, every time).
+- Checked by holding that first load back: the old code shows Luigi and Mario in one kart for players 2-4, the fixed one Luigi alone.
+- Races with 4, 5 and 8 players passed (0 bad accesses), the opening is clean frame by frame, 8 players scrolling quickly show one character each. **Not on a console.**
+
 ## 2026-12-28 (0.13.0-beta.3, emulator): shimmer with 5 and 6 players fixed; `redraw60`, off by default
 
 - **Shimmer, docked, 5 and 6 players, in every version with the 3-column grid up to beta 2:** players 1-4's views changed sharpness by 26-33 % and moved a quarter of a pixel in
@@ -38,7 +47,7 @@
 - **Assists of players 1 and 5 on the kart screen, reproduced**: with both Plus / Minus windows open, the game hands a press to every open switch of that local slot, so
   player 1's button switched their setting there and back and turned player 5's picture around (same for 2 / 6, 3 / 7, 4 / 8). 0.12.1 and the beta have this; its check
   only ever had one window open. Now a press counts only for its own player's window (`PauseSwitchPress`), and hwtest opens both.
-- Not reproduced: overlapping characters, slower 4-player races.
+- Not reproduced: slower 4-player races. (Overlapping characters: see the entry above.)
 
 ## 2026-12-25 (0.13.0-beta.1, emulator): 3 and 4 players per console in wireless / LAN play
 
