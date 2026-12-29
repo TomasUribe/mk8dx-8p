@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "config.hpp"
 #include "game.hpp"
 #include "lib.hpp"
 #include "sd_log.hpp"
@@ -112,6 +113,22 @@ namespace mk8p::motion {
     }
 
     u8* RumbleController(u32 index) { return index - FirstIndex < static_cast<u32>(Extra) ? s_Ctrl[index - FirstIndex] : nullptr; }
+
+    /* Does a pattern arrive at the motors? player = 7CAC10's object: 18 vibration targets at +0x48D8, two a controller. Players 5-8: one line each, the first time
+     * (semsem's console, 0.13.0-beta.4: no rumble for 5 and 6 although the log had them set up). stateprobe: everybody's, and how often. */
+    void RumbleProbe(u8* player) {
+        static u32 s_Count[18] = {};
+        bool all = config::Get().stateprobe;
+        for (s32 n = all ? 0 : 2 * FirstBlock; n < (all ? 18 : 2 * config::g_RequestedPlayers); n++) {
+            if (!all && s_Count[n] != 0)
+                continue;
+            f32 v[4] = {};
+            Fn<void (*)(u8*, f32*)>(0xB54220)(player + 0x48D8 + n * 0x48, v);   /* VibrationTarget::GetActualVibration: low amp, low freq, high amp, high freq */
+            if (v[0] > 0.01f || v[2] > 0.01f)
+                if (u32 c = ++s_Count[n]; c == 1 || c == 30 || c % 600 == 0)
+                    LOG("rumble58: motor %d of controller No%d ran in %u frames (now %d %d of 1000)", n % 2, n / 2 + 1, c, static_cast<s32>(v[0] * 1000), static_cast<s32>(v[2] * 1000));
+        }
+    }
 
     void RumbleFrame(s32 slot) {   /* 7C868C */
         if (At<u8*>(s_Ctrl[slot], 0x158) == nullptr || Age(slot) > 0x13)

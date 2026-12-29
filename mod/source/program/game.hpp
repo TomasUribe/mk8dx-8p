@@ -478,6 +478,7 @@ namespace mk8p::game {
      */
     constexpr Site RumbleKartCtrl       { "Rumble: kart's controller", 0x7C92C4, 0x2A0003F4 };
     constexpr Site ControllerByIdx2     { "controllerIndex->controller (2)", 0x8ACEEC, 0xF81E0FF3 };
+    constexpr Site RumblePlayerCalc     { "RumblePlayer::calc",     0x7CA5C4, 0xA9BC5FF8 };   /* (player), every vibration tick: patterns to its 18 targets (+0x48D8, 0x48 each) */
     constexpr uintptr_t RumbleStop      = 0x8CEF3C;   /* (controller): ends its patterns */
     /*
      * A kart's sounds (+0x1624 kart, +0x38 position, +0x68 the listeners: count +0x6C, 0x140 each: +0x90 view matrix, +0xC0 the camera's look-at point).
@@ -507,6 +508,11 @@ namespace mk8p::game {
     constexpr Site PartGroupShow        { "PartGroup::show",          0x54FBAC, 0xA9BE4FF4 };   /* (page +0x1D0): the pause page's parts in */
     /* effects.cpp: the effect manager's per-frame lists of the groups each view draws: groups 0, 5 and 10 + kart; 31 + kart = that kart's screen effects */
     constexpr Site EffectKartGroups     { "EffectMgr::kartGroups",   0x108A2C, 0xFC180FEA };
+    constexpr Site EffectUserView       { "KartEffect::userView",    0x126308, 0xA9BE4FF4 };   /* (effect part, its user): user +0x224 = the view its kart is the target of, -1 = none */
+    /* Each effect set gets the 16-bit view mask of its user (w22) every frame; AF3C0 lists a set for a view only when the view's bit is in it.
+     * The kart code builds the mask of its four views (16D500): 0xF at most. */
+    constexpr Site EffectSetViews       { "xlink2::setViewMask",     0x78F000, 0xAA1303E0 };
+    constexpr Site EffectViewMask       { "KartEffect::viewMask",    0x104B08, 0xB9003C08 };   /* str w8, [x0, #0x3c]: the views an emitter set (x0) of user x22 is drawn in */
     constexpr Site EffectScreenGroups   { "EffectMgr::screenGroups", 0x1093E4, 0xD101C3FF };
     constexpr uintptr_t ProjectionDevice = 0x61B91C;    /* sead::Projection::getDeviceProjectionMatrix: a pointer to its cached copy */
     constexpr Site EffectLayer2DDraw    { "EffectLayer2D::draw",     0x3C8C1C, 0xD10603FF };   /* (2D layer, draw context, pass): the layer's listed effect groups */
@@ -540,6 +546,8 @@ namespace mk8p::game {
     constexpr Site LakituSetView        { "JugemObj::setView",       0x10F120, 0xF81D0FF5 };   /* (lakitu, u8 view): switched off from 4 up */
     constexpr uintptr_t EffectGroupShow   = 0x6AF940;  /* (model scene, group, view) */
     constexpr uintptr_t EffectGroupsClear = 0x6AF9F8;  /* (model scene, view) */
+    constexpr s32 EffectGroupPlayer         = 0x16;       /* + view: the effects of a kart a player drives (drift sparks, boosts, tricks); 0x1A-0x1D are not used */
+    constexpr uintptr_t EffectUserViewIdx   = 0x224;
     constexpr s32 EffectGroupScreen         = 0x1F;       /* + kart: its camera / screen effects (ink) */
     constexpr s32 EffectGroupView           = 0x16;       /* + view: Lakitu's (0x1E is the next one used, so there is room for 8) */
     constexpr uintptr_t ModelViewMask       = 0x68FB7C;   /* (model unit list, u16 view bits) */
@@ -604,7 +612,8 @@ namespace mk8p::game {
     constexpr ptrdiff_t RacePageState     = 0x124;
     constexpr ptrdiff_t RacePageInfo      = 0x2E8;  /* the race info object: +0x38 = race state (6 racing, 7 finished) */
     constexpr ptrdiff_t RaceInfoMode      = 0x38;
-    constexpr u32 UnitAssistSetup         = 0x1728A0;   /* (unit, bool players-1-4) -> result via x8: smart steering (Player +0x20C), auto-accelerate */
+    constexpr Site UnitAssistSetup      { "DriverUnit assists",       0x1728A0, 0xA9BD57F6 };   /* (unit, bool players-1-4) -> result via x8: smart steering (Player +0x20C), auto-accelerate (+0x209 -> unit +0xEF); at the end of the unit's calc 173FE4, every frame */
+    constexpr ptrdiff_t UnitHasPlayer     = 0xD0, UnitAutoAccelerate = 0xEF;   /* 173FE4 presses Accelerate for it, only once the race has started (unit +0x29C == 1) */
     constexpr ptrdiff_t RaceInfoKind      = 0x8;    /* RaceInfoCur() +0x8: 1 VS race, 3 battle, 5 the menu's podium scene */
     constexpr s32 KindMenu                = 5;
     constexpr ptrdiff_t RacePauseOwner    = 0x3F3;
@@ -723,14 +732,14 @@ namespace mk8p::game {
         TitleSelectOnEvent, Switch2GateSub, Switch2GateCmp, Switch2GateBranch,
         SplitSetupCmp, SplitSetupBranch, ViewKeepBranch, StorePlayerCount, PlayerMgrSetup, PageTransition,
         GetFreeController, GetControllerMgr, KartCalcAI, KartIsHumanOrRemote, KartSetCpu, DriverUnitSetCpu, RaceOver, RowHighlight,
-        KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill,
+        KartToControllerIdx, ControllerByIdx, PlayerHasUsableController, HumanFill, UnitAssistSetup,
         ViewFill, MenuViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
         CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, RecordBegin, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
-        PauseSwitchUpdate, PauseSwitchPress, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, KartSoundPos, KartSoundViews, RumbleKartCtrl, ControllerByIdx2, SoundEmit, JobWait, JobSubmit,
+        RumblePlayerCalc, PauseSwitchUpdate, PauseSwitchPress, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectUserView, EffectSetViews, EffectViewMask, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, KartSoundPos, KartSoundViews, RumbleKartCtrl, ControllerByIdx2, SoundEmit, JobWait, JobSubmit,
         LanStoreCount, LanMgrCount, LanLoginCount, LanIsPair, LanPlayerPool, LanCountStored, TopRowInit, TopRowButtons, TopRowAnim, PageLinkSet, PageLinkNext, PageById, NetSetError, NetReport, LanInfoPack, LanPlayerRecord, LanPlayerUpdate, LanSecondMii, LanAlone, LanAloneRace, LanEnough, LanSessionInfo,
     };
 

@@ -43,6 +43,7 @@ namespace mk8p::drive {
      */
     u8* BeforeItemInput(u8* owner);
     void AfterItemInput(u8* unit);
+    void AfterAssistSetup(u8* unit);   /* players 5-8's auto-accelerate */
     s32 RumbleIndex(s32 kart);   /* rumble58: the controller index a pattern for this kart goes to, -1 = none of players 5-8 */
     /* rumble58: called every UI scene update; turns players 5-8's motors off when the race input stops (race over, pause, menus) */
     void RumbleWatchdog();

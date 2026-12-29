@@ -68,6 +68,17 @@ namespace mk8p::effects {
                 continue;
             Show(scene, 0, 4 + v);
             Show(scene, 5, 4 + v);
+            Show(scene, game::EffectGroupPlayer + own, 4 + v);
+            if (config::Get().stateprobe) {
+                static u32 s_N[Views] = {};
+                if (s_N[v]++ % 600 == 0) {
+                    for (u32 n : { 0u, 3u, 4u + v }) {
+                        u8* view = At<u8*>(At<u8*>(scene, 0xF8) + n * 0x3E0, 0x398);
+                        LOG("effects: scene view %u: number %d, id %x, %d groups, +620 %d", n, At<s32>(view, 0x154), At<s32>(view, 0x3B0), At<s32>(view, 0x5E4), At<s32>(view, 0x620));
+                    }
+                    LOG("effects: view %d kart %d: visible %d", 4 + v, own, Fn<u8* (*)(u8*)>(0x1426A0)(Kart(own))[0x40]);
+                }
+            }
             f32 dist[Karts];
             for (s32 k = 0; k < karts; k++) {
                 dist[k] = -1.0f;
@@ -99,6 +110,37 @@ namespace mk8p::effects {
                 RunKart(mgr, best, Kart(best));
             }
         }
+    }
+
+    void AfterUserView(u8* part, u8* user) {
+        s32 kart = At<s32>(At<u8*>(part, 8), 0xA8);
+        s32& view = At<s32>(user, game::EffectUserViewIdx);
+        if (view < 0 && kart >= Views && kart < 2 * Views)
+            view = kart;
+        if (config::Get().stateprobe && kart < 2 * Views)
+            LOG("effects: part %p (vt+%lx) of kart %d: view %d, player %d", part, At<uintptr_t>(part, 0) - Base(), kart, view, At<u8*>(part, 8)[0xD0]);
+    }
+
+    u32 SetViews(u32 mask) {
+        const f32* eye;
+        constexpr u32 Own = (1u << Views) - 1;
+        return (mask & Own) == Own && share::ExtraTarget(0, eye) >= 0 ? mask | Own << Views : mask;
+    }
+
+    u32 ViewMask(const u8* user, u8* set, u32 mask) {
+        s32 view = At<s32>(const_cast<u8*>(user), game::EffectUserViewIdx);
+        if (view < Views || view >= 2 * Views)
+            return mask;
+        u8* res = At<u8*>(set, 0x1E0);
+        u32* flags = res != nullptr ? At<u32*>(res, 0x318) : nullptr;
+        if (flags == nullptr)
+            return mask;
+        if (config::Get().stateprobe) {
+            static u32 s_N = 0;
+            if (s_N++ < 60)
+                LOG("effects: emitter of view %d, flags %x, mask %x", view, *flags, mask);
+        }
+        return (*flags & 1) ? 1u << view : (*flags & 2) ? ~(1u << view) : mask;   /* the driver's view only, or all but that one */
     }
 
     void AfterScreenGroups(u8* mgr) {

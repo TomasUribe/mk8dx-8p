@@ -40,6 +40,7 @@ namespace mk8p::pause {
     void SetCell(s32 player, f32 x);  /* grid58: the centre of a player's cell, layout units from the screen's centre */
     void PageCreate(u8* page, void (*orig)(u8*));
     void PageSetup(u8* page, void (*orig)(u8*));
+    bool IsPanelsPage(u8* page);   /* players 5-8's panels of the race's pause menu */
     void PageTicked(u8* page);   /* (8BC378 ran for it) */
     void OnShow(u8* page, s32 arg, bool show);
     void BeforeSwitchNew();

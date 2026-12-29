@@ -1031,7 +1031,8 @@ namespace mk8p::share {
             reinterpret_cast<void (*)(u64)>(Base() + 0xE1B34)(model);   /* the driver's gesture and voice */
         }
         At<f32>(unit, 0x11C) = 1.0f;   /* its size (14824C: 0.7 -> 1 while it pops up) */
-        s_OnPlatform[v] = true;
+        /* kart v itself still parked (the screen's first moments; the place in ParkKart): then this one is, too */
+        s_OnPlatform[v] = !(pose[9] > -121.0f && pose[9] < -119.0f && pose[11] > -121.0f && pose[11] < -119.0f);
     }
 
     void ParkKart(s32 v, u8* unit) {
@@ -1053,7 +1054,9 @@ namespace mk8p::share {
             u8* xl = s_XLayer[v];
             if (xl == nullptr)
                 continue;
-            if (v >= need || r < 8 || r > 11 || l3 == nullptr || !LayerVisible(l3)) {
+            /* own karts (podium8chars): nothing until the kart is on its platform. Its parked place showed for the screen's first moments: a small kart from behind. */
+            bool waiting = config::Get().podium8chars && s_MenuKarts && !s_OnPlatform[v];
+            if (v >= need || r < 8 || r > 11 || l3 == nullptr || !LayerVisible(l3) || waiting) {
                 if (s_XShown[v]) {
                     SetLayerVisible(xl, false);
                     s_XShown[v] = false;

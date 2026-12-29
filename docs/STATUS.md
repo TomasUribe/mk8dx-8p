@@ -1,5 +1,30 @@
 # Status log (newest first)
 
+## 2026-12-29 (emulator, after 0.13.0-beta.4, not released): the two GBAtemp reports on beta 3 and beta 4
+
+- **Players 5-8's effects** (boost flames, stars, slipstream, coins lost): each effect set gets a 16-bit view mask every frame (78F000) and the kart code only
+  fills in views 1-4. `effects::SetViews` widens the full mask to all eight while a race has extra views.
+- **Auto-accelerate of players 5-8** held the accelerator through the countdown (wobble, failed rocket start). It is now the kart unit's own flag (`unit[0xEF]`), as for 1-4.
+- **Slow countdown away from its sound**: `realspeed` ran in race states 6 and 7 only. 6 starts at GO; 2 is the flight over the course, 3-5 the countdown. Those
+  followed the picture rate, although the 2026-12-23 entry says "from the countdown on". Now 2-7. Measured with `fpscap=30`: 60 steps/s in states 2-6 (before: 30 in 2).
+- **Pause panels of players 5-8** grey and frozen from the second pause on: the game's own page goes on the active list again at each pause, above theirs, so
+  they lay under its veil and were ticked as "a page above has the input". Now they go on top at every pause and off the list once closed. Reproduced and checked with
+  6 pauses in a row.
+- **Parts screen**: players 5-8's panel page was twice on the active list (ticked twice, drawn twice, one entry left behind). Now once; one press switches once;
+  the arrows are yellow, letters and words in the player's colour.
+- **Controller screen** comes by itself when one of controllers 5-8 is missing (checked: 6 players, No6 unplugged). The check stopped at player 4.
+- **Character screen coming in**: no layout sample text on players 5-8's name plates, no small parked kart in player 6's view.
+- **semsem's log** (beta 4, 6 players, No5 and No6 single Joy-Cons, player 6 paused once): everything is set up as in the emulator, no catch-up steps needed. With single
+  right Joy-Cons emulated, the patterns reach the motors of No5 and No6 (GetActualVibration on the game's own targets, `motion::RumbleProbe`). So the missing rumble is
+  still unexplained; a line "rumble58: motor ... ran" per player 5-8 is now in every log. The CPU never rumbles (`autodrive58` runs show none).
+- semsem "stuck on the next race screen", ZL still used the items of players 1-4: not reproduced (6 players, a pause, results, next race: fine). The log ends 31 s after 5 and 6
+  finished; if players 1-4 still stood at the start, the race was waiting for them.
+- **Tests on the final build (emulator, strict): all passed**, 0 bad accesses: races with 4, 5, 6 and 8 players, a 6-player Balloon Battle, 6 players with a pause, the results and
+  the next race, the parts screen's windows; unit tests and code sites. **Not on a console.**
+- Open, not reproduced: no kart sounds for players 5-6 on that console; player 5's Joy-Cons dead on the character screen and a crash after about 30 minutes, both with raised
+  clocks and `redraw60`; players 5-6's panels a second late; Tour courses' road arrows (the Booster Courses aren't in the emulator, nothing tested; if they are effects,
+  the view mask fix covers views 5-8). Seen once in about 18 pauses, right after GO: while paused, players 1, 3, 4 and 6 had particles only and player 5 player 2's picture.
+
 ## 2026-12-28 (0.13.0-beta.4, emulator): "Mario and the character I am on, overlapping"
 
 - **Report** (GBAtemp, semsem, 0.12.1, 5 players on a console), reproduced: every new podium kart is on in all views until its first load is done. Kart 5 (built as Mario)

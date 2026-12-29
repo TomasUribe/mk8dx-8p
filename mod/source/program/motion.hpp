@@ -17,6 +17,7 @@ namespace mk8p::motion {
      */
     s32 RumbleIndex(s32 slot);         /* the stand-in's controller index; its pad object is brought up to date */
     u8* RumbleController(u32 index);   /* nullptr: one of the game's own */
+    void RumbleProbe(u8* player);
     void RumbleFrame(s32 slot);        /* once per race step */
     void RumbleStop();                 /* every motor of players 5-8 off */
     /* the game flips player 1's steering (mirrored course) */

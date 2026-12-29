@@ -8,6 +8,11 @@
  */
 namespace mk8p::effects {
     void AfterKartGroups(u8* mgr);     /* after 108A2C(effect manager) */
+    /* A kart driven by a player puts its drift sparks, boosts and tricks in the group of its view, found in the game's 4-view table: none for
+     * players 5-8 (-1, which made it kart 12's group). Their karts get views 4-7, and the emitters' "own view only" masks follow. */
+    void AfterUserView(u8* part, u8* user);
+    u32 SetViews(u32 mask);            /* an effect shown in all of the game's four views is shown in players 5-8's as well */
+    u32 ViewMask(const u8* user, u8* set, u32 mask);
     void AfterScreenGroups(u8* mgr);   /* after 1093E4(effect manager) */
 
     /* 2D effects (ink splashes) have a layer per view, for views 0-3 only: after view 0's was drawn, the same layer is drawn again in each

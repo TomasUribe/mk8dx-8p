@@ -244,20 +244,17 @@ namespace mk8p::drive {
         if (config::Get().p1wild && slot == 0 && s_Unit0 != nullptr && (At<u32>(s_Unit0, 0x1CC) & 0x2000u) != 0) {
             struct Result { u32 w[8]; };
             pause::SetSmartSteering14(0, false);
-            (void)reinterpret_cast<Result (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::UnitAssistSetup)(s_Unit0, true);
+            (void)reinterpret_cast<Result (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::UnitAssistSetup.offset)(s_Unit0, true);
             LOG("p1wild: player 1's unit bit now %d", (At<u32>(s_Unit0, 0x1CC) & 0x2000u) != 0);
         }
         {
             bool want = pause::SmartSteering(slot), on = (At<u32>(unit, 0x1CC) & 0x2000u) != 0;
             if (want != on) {
                 struct Result { u32 w[8]; };
-                (void)reinterpret_cast<Result (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::UnitAssistSetup)(unit, true);
+                (void)reinterpret_cast<Result (*)(u8*, bool)>(exl::util::modules::GetTargetStart() + game::UnitAssistSetup.offset)(unit, true);
                 LOG("drive58: player %d's smart steering %s (unit bit now %d)", 5 + slot, want ? "on" : "off", (At<u32>(unit, 0x1CC) & 0x2000u) != 0);
             }
         }
-        /* auto-accelerate from player 5 + slot's pause menu (pause58): Accelerate held unless braking */
-        if (have && pause::AutoAccelerate(slot) && (bits & Brake) == 0)
-            bits |= Accelerate;
         if (real && config::Get().rumble58) {
             s_FillTicks = s_FillTicks + 1;
             motion::RumbleFrame(slot);
@@ -267,6 +264,15 @@ namespace mk8p::drive {
             s32 idx = src ? At<s32>(src, 8) : -1;
             u8* ctrl = idx >= 0 ? reinterpret_cast<u8* (*)(s32)>(exl::util::modules::GetTargetStart() + 0x8ACF3C)(idx) : nullptr;
             LOG("drive58: player %d unit %p src %p controller %d = %p, +0xEF %d, input at %p", 5 + slot, unit, src, idx, ctrl, unit[0xEF], input);
+        }
+        if (config::Get().stateprobe) {   /* the rocket start's charge (unit +0x1E0, 0..1; full = overheated) as the countdown (+0x29C == 0) leaves it */
+            static f32 s_Charge[MaxExtra] = {};
+            if (At<s32>(unit, 0x29C) == 0) {
+                s_Charge[slot] = At<f32>(unit, 0x1E0);
+            } else if (s_Charge[slot] >= 0.0f) {
+                LOG("drive58: player %d starts with charge %d / 1000, auto-accelerate %d", 5 + slot, static_cast<s32>(s_Charge[slot] * 1000.0f), unit[game::UnitAutoAccelerate]);
+                s_Charge[slot] = -1.0f;
+            }
         }
         s_ItemHeld[slot] = (bits & Item) != 0;
         /* The game never reads controllers 5-8's Plus / Minus: Plus shifts views58's frame pairs by one (run 15:
@@ -356,6 +362,23 @@ namespace mk8p::drive {
         s_SavedCpuFlag = unit[game::UnitCpuFlag];
         unit[game::UnitCpuFlag] = 1;
         return unit;
+    }
+
+    /*
+     * Auto-accelerate from player 5 + slot's pause menu (pause58): the game's own flag, which it takes from the Player of players 1-4 only. Up to 0.13.0-beta.4
+     * the mod held Accelerate itself, also in the countdown: too early for the rocket start, so the engine overheated and the camera shook.
+     */
+    void AfterAssistSetup(u8* unit) {
+        for (s32 slot = 0; slot < s_Extra; slot++)
+            if (s_Unit[slot] == unit && unit != nullptr) {
+                u8 on = pause::AutoAccelerate(slot) && unit[game::KartInfoIsCpu] == 0 ? 1 : 0;
+                unit[game::UnitAutoAccelerate] = on;
+                static u8 s_Was[MaxExtra] = {};
+                if (on != s_Was[slot]) {
+                    s_Was[slot] = on;
+                    LOG("drive58: player %d's auto-accelerate %s", 5 + slot, on ? "on" : "off");
+                }
+            }
     }
 
     void AfterItemInput(u8* unit) {

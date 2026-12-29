@@ -429,15 +429,36 @@ namespace mk8p::selscreen {
         rgb[2] = static_cast<u8>(bb + m);
     }
 
+    /* A window's three switches: the button letters are in the player's colour, the pictures (yellow arrows) the same for everybody. */
+    static void TintLetters(u8* p, s32 hue, s32 depth) {
+        if (p == nullptr || depth > 12)
+            return;
+        if (!std::strncmp(PaneName(p), "P_BtnIcon_", 10) && *reinterpret_cast<uintptr_t*>(p) - Base() == VtPicture)
+            for (s32 i = 0; i < 4; i++) Rehue(p + 0xE8 + i * 4, hue);
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        for (s32 guard = 0; node != nullptr && node != head && guard < 80; guard++, node = At<u8*>(node, 0))
+            TintLetters(node - 0x08, hue, depth + 1);
+    }
+
     static void TintTree(u8* p, s32 hue, s32 depth) {
         if (p == nullptr || depth > 12)
             return;
         const char* nm = PaneName(p);
+        if (!std::strncmp(nm, "L_SwitchBtns_", 13)) {
+            TintLetters(p, hue, 0);
+            return;
+        }
         if (!std::strncmp(nm, "L_Name_", 7) && hue >= 0) {   /* banners: ColourBanners58 (an empty slot's goes grey with the rest) */
             s32 nth = 0;
             TintTree(FindDeep(p, "N_DetailIcon_00", nth), hue, depth + 1);   /* but the -/+ hint beside them is one of these, */
             nth = 0;
             TintTree(FindDeep(p, "N_Parameter_All_00", nth), hue, depth + 1);   /* and so are the bars of its window */
+            return;
+        }
+        if (!std::strncmp(nm, "T_Parameter_", 12)) {   /* the window's words: a text has its colour in its material (+0x148 -> +0xC) */
+            if (u8* material = At<u8*>(p, 0x148))
+                Rehue(material + 0xC, hue);
             return;
         }
         uintptr_t vt = *reinterpret_cast<uintptr_t*>(p) - Base();
@@ -691,13 +712,15 @@ namespace mk8p::selscreen {
             /* rows of players 5-8 nobody plays: the game's empty slot ("----" banner, empty strip), in grey as on Switch 2 */
             TintTree(grp, k < config::g_RequestedPlayers - 4 ? Hue58[k] : -1, 0);
             /* its name: "----" (the parts screen writes it; the character screen kept the default character's name) */
-            if (grp != nullptr && k >= config::g_RequestedPlayers - 4 && s_Phase == 0) {
+            /* and until players 5-8's half has been set up (about a second after the screen comes): the layout's own sample text ("Peach Rosa Metálico") */
+            bool empty = k >= config::g_RequestedPlayers - 4;
+            if (grp != nullptr && s_Phase == 0 && (empty || !s_BStarted)) {
                 char ln[16];
                 std::snprintf(ln, sizeof(ln), "L_Name_%02d", k);
                 s32 n1 = 0, n2 = 0;
                 u8* name = FindDeep(grp, ln, n1);
                 if (u8* text = name != nullptr ? FindDeep(name, "T_Name_00", n2) : nullptr)
-                    reinterpret_cast<void (*)(u8*, const char16_t*)>(Base() + game::UiSetText)(text, u"----");
+                    reinterpret_cast<void (*)(u8*, const char16_t*)>(Base() + game::UiSetText)(text, empty ? u"----" : u"");
             }
         }
     }
@@ -1247,16 +1270,19 @@ namespace mk8p::selscreen {
     static bool s_ListOpen[4] = {};
     static bool s_NotOwned = false;
 
-    static bool OnActiveList(u8* page) {
+    static s32 ActiveCount(u8* page) {
         u8* mgr = Manager();
         if (mgr == nullptr || page == nullptr)
-            return false;
+            return 0;
         u8** list = At<u8**>(mgr, 0xB58);
+        s32 n = 0;
         for (s32 i = 0; list != nullptr && i < At<s32>(mgr, 0xB50); i++)
-            if (list[i] == page)
-                return true;
-        return false;
+            n += list[i] == page;
+        return n;
     }
+    static bool OnActiveList(u8* page) { return ActiveCount(page) > 0; }
+
+    bool ActiveInB(u8* mgr, s32 id) { return InB() && id >= 0 && IsPanelsB(PageById(mgr, id)) && OnActiveList(PageById(mgr, id)); }
 
     bool IsBList(u8* page) {
         for (s32 k = 0; k < 4; k++)
@@ -1365,7 +1391,8 @@ namespace mk8p::selscreen {
             if (id == 0 || page == nullptr || PageById(mgr, id) != page || At<u8>(page, 0x158) == 0)
                 return;
             s32 key = static_cast<s32>(id);
-            Fn<void (*)(u8*, s32*)>(game::UiDeactivate)(mgr, &key);
+            for (s32 guard = 0; guard < 4 && (guard == 0 || OnActiveList(page)); guard++)   /* every entry of it */
+                Fn<void (*)(u8*, s32*)>(game::UiDeactivate)(mgr, &key);
             n++;
         };
         leave(s_CopyId, s_Copy);
@@ -1827,8 +1854,11 @@ namespace mk8p::selscreen {
 
     /* Pads 5-8 in the game's UI input bits (LocalSlot +0x10 / +0x14, measured with pad 1): A 0x1, B 0x4, Plus 0x8, Minus 0x10, Up 0x20, Down 0x40, Left 0x80, Right 0x100,
      * Y 0x400, L 0x800, R 0x1000. The left stick counts as the d-pad. Held buttons repeat after 20 frames, every 5. */
+    static u32 s_BSerial[4] = {};
+    u32 PressSerial(s32 k) { return s_BSerial[k & 3]; }
+
     static void ReadBInput() {
-        static u32 prev[4] = {};
+        static u32 prev[4] = {}, last[4] = {};
         static s32 held[4] = {};
         for (s32 k = 0; k < 4; k++) {
             u32 style = 0;
@@ -1848,7 +1878,13 @@ namespace mk8p::selscreen {
                 if (b & npad::L) now |= 0x800;
                 if (b & npad::R) now |= 0x1000;
             }
+            /* let go only when it is up in two reads: one bad read of a held button would make a second press of it */
+            u32 raw = now;
+            now |= prev[k] & last[k];
+            last[k] = raw;
             u32 edge = now & ~prev[k];
+            if (edge != 0)
+                s_BSerial[k]++;
             held[k] = (now != 0 && now == prev[k]) ? held[k] + 1 : 0;
             u32 rep = edge;
             if (held[k] > 20 && held[k] % 5 == 0)
@@ -2359,8 +2395,9 @@ namespace mk8p::selscreen {
             s_Active = true;
             s_ColouredFor = 0;
             s32 key = static_cast<s32>(s_CopyId);
-            Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
-            LOG("sel8: panel copy added to the active pages; root panes %p / %p", RootPane(s_Orig), RootPane(s_Copy));
+            if (!OnActiveList(s_Copy))   /* showing it can have put it there already, and the game adds a page a second time: drawn twice, and one left when it goes */
+                Fn<void (*)(u8*, s32*, u32)>(game::UiActivate)(mgr, &key, 1);
+            LOG("sel8: panel copy %d time(s) in the active pages; root panes %p / %p", ActiveCount(s_Copy), RootPane(s_Orig), RootPane(s_Copy));
             if (s_BReady) {
                 /* B's cursor page draws only from the active list (like the panels copy); UpdateB skips it to avoid a double tick */
                 s32 ck = static_cast<s32>(s_BSpare[KCursor]);

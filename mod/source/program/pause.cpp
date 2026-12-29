@@ -212,7 +212,10 @@ namespace mk8p::pause {
             for (s32 k = 0; k < drive::MaxExtra && k < 4; k++) {
                 u32 style;
                 npad::StateRaw st;
-                u64 b = npad::Read(drive::FirstPad + static_cast<u32>(k), style, st) ? (st.buttons & (npad::L | npad::R | npad::Y)) : 0;
+                u64 raw = npad::Read(drive::FirstPad + static_cast<u32>(k), style, st) ? (st.buttons & (npad::L | npad::R | npad::Y)) : 0;
+                static u64 s_Raw[4] = {};
+                u64 b = raw | (s_LastLR[k] & s_Raw[k]);   /* let go only when up in two reads: a bad one would switch twice */
+                s_Raw[k] = raw;
                 u64 down = b & ~s_LastLR[k];
                 s_LastLR[k] = b;
                 if (down & npad::L)
@@ -273,7 +276,21 @@ namespace mk8p::pause {
      * Player 1's and player 5's windows on the parts screen are both local slot 0's: with both open, a press reached both switches (player 1's setting
      * went there and back, player 5's picture changed). Players 5-8's presses are handed out in their own context only, players 1-4's outside it.
      */
-    bool SwitchTakesPress(u8* sw) { return selscreen::IsPanelsB(PageOf(sw)) == selscreen::InB(); }
+    bool SwitchTakesPress(u8* sw) {
+        bool b = selscreen::InB();
+        if (selscreen::IsPanelsB(PageOf(sw)) != b)
+            return false;
+        s32 slot = At<s32>(sw, 0xC8), which = At<s32>(sw, 0xCC);
+        if (!b || slot < 0 || slot > 3 || which < 0 || which > 3)
+            return true;
+        /* players 5-8's presses stay readable until the next read: one press, one switch */
+        static u32 s_Done[4][4] = {};
+        u32 now = selscreen::PressSerial(slot);
+        if (s_Done[slot][which] == now)
+            return false;
+        s_Done[slot][which] = now;
+        return true;
+    }
 
     u32 Assists(s32 player) {
         u8* pl = player < 4 ? LocalPlayer(player) : nullptr;
@@ -399,6 +416,8 @@ namespace mk8p::pause {
         PlacePanels(page, 4);
     }
 
+    bool IsPanelsPage(u8* page) { return page != nullptr && page == s_Panels && s_PanelsIn; }
+
     void PageTicked(u8* page) {
         if (page == s_Panels)
             s_PanelsTicked = true;
@@ -413,6 +432,15 @@ namespace mk8p::pause {
             if (up(own) != up(s_Panels) && (up(own) || At<s32>(own, 0x120) >= 6))
                 reinterpret_cast<void (*)(u8*, void*)>(Base() + (up(own) ? game::PageOpen.offset : game::PageClose.offset))(s_Panels, nullptr);
         }
+        /* Closed (state 8) and the game's page gone: off the active list until the next pause. Left on it, it lay above the results' menu and that one
+         * got no buttons any more: stuck after the first race (semsem's log, 0.13.0-beta.4: a pause in the race, then no next race). */
+        if (s_PanelsIn && own != nullptr && own[0x158] == 0 && s_Panels != nullptr && PageById(s_PanelId) == s_Panels && At<s32>(s_Panels, 0x120) >= 8) {
+            u8* mgr = reinterpret_cast<u8* (*)()>(Base() + game::UiManager.offset)();
+            s32 key = static_cast<s32>(s_PanelId);
+            reinterpret_cast<void (*)(u8*, s32*)>(Base() + game::UiDeactivate.offset)(mgr, &key);
+            s_PanelsIn = false;
+            return;
+        }
         if (ticked || !s_PanelsIn || s_Panels == nullptr || PageById(s_PanelId) != s_Panels || s_Panels[0x158] == 0)
             return;
         reinterpret_cast<void (*)(u8*)>(Base() + game::PageTick.offset)(s_Panels);
@@ -422,10 +450,12 @@ namespace mk8p::pause {
     void OnShow(u8* page, s32 arg, bool show) {
         if (page == nullptr || At<u32>(page, game::PageId) != game::PausePageId || s_Panels == nullptr || PageById(s_PanelId) != s_Panels)
             return;
-        if (!s_PanelsIn && show) {
-            s_PanelsIn = true;
+        if (show) {   /* on top of the game's page every time: that one is put on the list again for each pause, and its veil would lie over these */
             u8* mgr = reinterpret_cast<u8* (*)()>(Base() + game::UiManager.offset)();
             s32 key = static_cast<s32>(s_PanelId);
+            if (s_PanelsIn)
+                reinterpret_cast<void (*)(u8*, s32*)>(Base() + game::UiDeactivate.offset)(mgr, &key);
+            s_PanelsIn = true;
             reinterpret_cast<void (*)(u8*, s32*, u32)>(Base() + game::UiActivate.offset)(mgr, &key, 1);
         }
         reinterpret_cast<void (*)(u8*, s32)>(Base() + (show ? game::PageShow.offset : game::PageHide.offset))(s_Panels, arg);

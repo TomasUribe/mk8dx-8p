@@ -62,14 +62,14 @@ namespace mk8p::pace {
 
         u8* ParticleMgr() { return **reinterpret_cast<u8***>(Base() + game::ParticleMgrPtr); }
 
-        /* From the countdown to the end of the results. Not in the menus (a race runs behind them, too): a scene switch goes step by step with
+        /* From the flight over the course (left out until 0.13.0-beta.5: it ran slow and away from its music) to the end of the results. Not in the menus (a race runs behind them, too): a scene switch goes step by step with
          * the pictures drawn, and with catch-up steps the race after the course screen never loaded. */
         bool RealRace() {
             u8* st = pause::RaceState();
             if (st == nullptr)
                 return false;
             s32 state = *reinterpret_cast<s32*>(st);
-            return state == 6 || state == 7;
+            return state >= 2 && state <= 7;   /* 0, 1: loading; 2: the flight over the course; 6: the race; 7: finished */
         }
 
         bool IsPicture(u8* node) {
@@ -287,6 +287,21 @@ namespace mk8p::pace {
                 s_Last = now;
                 bool race = s_RaceStep;
                 s_RaceStep = false;
+                static bool s_Raced = false;   /* (no page manager to ask while the game starts) */
+                s_Raced |= race;
+                if (config::Get().stateprobe && s_Raced) {   /* which race state catches up, and how fast it runs */
+                    static s32 s_State = -1, s_Pics = 0, s_Extra0 = 0, s_Races = 0;
+                    static u64 s_From = 0;
+                    u8* st = pause::RaceState();
+                    s32 state = st != nullptr ? *reinterpret_cast<s32*>(st) : -1;
+                    s_Pics++;
+                    s_Races += race;
+                    if (state != s_State || now - s_From > 2 * Hz) {
+                        LOG("pace: race state %d: %d pictures, %d with a race step, %d extra steps in %d ms", s_State, s_Pics, s_Races,
+                            static_cast<s32>(s_RaceExtra) - s_Extra0, static_cast<s32>((now - s_From) / 19200));
+                        s_State = state; s_From = now; s_Pics = 0; s_Races = 0; s_Extra0 = static_cast<s32>(s_RaceExtra);
+                    }
+                }
                 s_Steps = 1;
                 if (race && config::Get().calcprof && !config::Get().realspeed && RealRace())
                     s_RacePictures++;

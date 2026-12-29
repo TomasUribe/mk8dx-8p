@@ -785,6 +785,18 @@ namespace {
                 LOG("controller screen check: player %d usable=%d (single=%d; No%d style=%x %s)", slot + 1, ok,
                     singleMode, slot + 1, conn ? style : 0, conn ? "connected" : "not connected");
             }
+            /* The check stops at player 4: without a controller for one of players 5-8 the controller screen only came with Plus. */
+            const auto& cfg = config::Get();
+            if (ok && player == 3 && Off(__builtin_return_address(0)) == game::ControllerScreenCheckReturn && cfg.applet8 && !cfg.skipapplet && !cfg.vpad58 && !cfg.vmirror58 &&
+                !hwtest::Active())
+                for (u32 id = 4; id < static_cast<u32>(config::g_RequestedPlayers) && id < 8; id++) {
+                    u32 style;
+                    npad::StateRaw st;
+                    if (!npad::Read(id, style, st)) {
+                        LOG("controller screen check: player %u has no controller: the screen is shown", id + 1);
+                        return false;
+                    }
+                }
             return ok;
         }
     };
@@ -823,7 +835,12 @@ namespace {
 
     HOOK_DEFINE_TRAMPOLINE(PauseSwitchPressHook) {
         static void Callback(u8* sw, u8* event) {
-            if (pause::SwitchTakesPress(sw))
+            bool takes = pause::SwitchTakesPress(sw);
+            if (config::Get().selprobe)
+                LOG("switch press: switch %d of slot %d, trigger +%lx, kind %d, for slot %d, inB=%d takes=%d from main+%lx", At<s32>(sw, 0xCC), At<s32>(sw, 0xC8),
+                    At<uintptr_t>(event, 0x10) - reinterpret_cast<uintptr_t>(sw), At<s32>(event, 0x28), At<s32>(event, 0x2C), (int)selscreen::InB(), (int)takes,
+                    Off(__builtin_return_address(0)));
+            if (takes)
                 Orig(sw, event);
         }
     };
@@ -840,6 +857,20 @@ namespace {
         static void Callback(u8* mgr) {
             Orig(mgr);
             effects::AfterKartGroups(mgr);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(EffectUserViewHook) {
+        static void Callback(u8* part, u8* user) {
+            Orig(part, user);
+            effects::AfterUserView(part, user);
+        }
+    };
+    HOOK_DEFINE_INLINE(EffectSetViewsHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) { ctx->W[22] = effects::SetViews(ctx->W[22]); }
+    };
+    HOOK_DEFINE_INLINE(EffectViewMaskHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            ctx->W[8] = effects::ViewMask(reinterpret_cast<const u8*>(ctx->X[22]), reinterpret_cast<u8*>(ctx->X[0]), ctx->W[8]);
         }
     };
     HOOK_DEFINE_TRAMPOLINE(EffectScreenGroupsHook) {
@@ -940,6 +971,19 @@ namespace {
             if (drive::FillInput(At<u8*>(src, game::HumanSourceUnit), input))
                 return;
             Orig(src, input);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(UnitAssistSetupHook) {
+        struct Result {   /* 4 bytes through x8, as the game returns it */
+            u32 smart;
+            Result(const Result& o) : smart(o.smart) {}
+            ~Result() {}
+        };
+        static Result Callback(u8* unit, bool local) {
+            Result r = Orig(unit, local);
+            drive::AfterAssistSetup(unit);
+            return r;
         }
     };
 
@@ -1671,8 +1715,16 @@ namespace {
     };
 
     /* dual8: the scene updates B's active pages (its cursor pages) outside B's context; their lookups by page id must find B's pages */
+    HOOK_DEFINE_TRAMPOLINE(PageActivateHook) {
+        static void Callback(u8* mgr, s32* key, u32 flag) {
+            if (!selscreen::ActiveInB(mgr, *key))
+                Orig(mgr, key, flag);
+        }
+    };
     HOOK_DEFINE_TRAMPOLINE(BPageCalc) {
         static void Callback(u8* page, u32 flag) {
+            if (pause::IsPanelsPage(page))
+                flag = 0;   /* "a page with the input lies above": its animations would stand still. From the second pause on the game's own page does. */
             if (selscreen::IsBPage(page) && !selscreen::InB()) {
                 selscreen::EnterB();
                 Orig(page, flag);
@@ -1690,8 +1742,8 @@ namespace {
     };
     HOOK_DEFINE_TRAMPOLINE(BPageTick) {
         static void Callback(u8* page) {
-            if (selscreen::IsBList(page) && !selscreen::InB())
-                return;   /* UpdateB's */
+            if ((selscreen::IsBList(page) || selscreen::IsPanelsB(page)) && !selscreen::InB())
+                return;   /* UpdateB's: the panels are only sometimes above the page the scene stops at, and then one press switched twice */
             if (selscreen::IsBPage(page) && !selscreen::InB()) {
                 selscreen::EnterB();
                 Orig(page);
@@ -2255,6 +2307,10 @@ namespace {
         static u8* Callback(u32 index) { u8* c = motion::RumbleController(index); return c != nullptr ? c : Orig(index); }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(RumblePlayerCalcHook) {   /* log only */
+        static void Callback(u8* player) { Orig(player); motion::RumbleProbe(player); }
+    };
+
     /* sound58 (sounds.hpp) */
     HOOK_DEFINE_TRAMPOLINE(KartSoundPosHook) {
         static void Callback(u8* sound) { Orig(sound); sounds::AfterPosition(sound); }
@@ -2412,14 +2468,16 @@ namespace {
         if (f.ctrlfix)
             GetFreeController::InstallAtOffset(game::GetFreeController.offset);
 
-        if (f.trace)
+        if (f.trace || f.applet8)
             PlayerHasUsableController::InstallAtOffset(game::PlayerHasUsableController.offset);
         if (f.probe || f.inputtrace || f.drive58 || f.camprobe || f.views58 || f.bind58 || f.frametrace || f.realspeed || f.calcprof || f.fpscap != 0)
             KartCalcAI::InstallAtOffset(game::KartCalcAI.offset);
         if (f.realspeed || f.calcprof || f.fpscap != 0)
             pace::Install();
-        if (f.drive58)
+        if (f.drive58) {
             HumanFill::InstallAtOffset(game::HumanFill.offset);
+            UnitAssistSetupHook::InstallAtOffset(game::UnitAssistSetup.offset);
+        }
         if (f.drive58 && f.hud58) {
             RowHighlight::InstallAtOffset(game::RowHighlight.offset);
             RowSet::InstallAtOffset(game::RowSet.offset);
@@ -2525,6 +2583,7 @@ namespace {
             MenuKartShowHook::InstallAtOffset(game::MenuKartShow.offset);
             MenuKartCtlHook::InstallAtOffset(game::MenuKartCtlUpdate.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
+            PageActivateHook::InstallAtOffset(game::UiActivate.offset);
             GridPlaceCursorsHook::InstallAtOffset(game::GridPlaceCursors.offset);
             BPageTick::InstallAtOffset(game::PageTick.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
@@ -2539,6 +2598,9 @@ namespace {
         }
         if (f.layers58) {
             EffectKartGroupsHook::InstallAtOffset(game::EffectKartGroups.offset);
+            EffectUserViewHook::InstallAtOffset(game::EffectUserView.offset);
+            EffectSetViewsHook::InstallAtOffset(game::EffectSetViews.offset);
+            EffectViewMaskHook::InstallAtOffset(game::EffectViewMask.offset);
             EffectScreenGroupsHook::InstallAtOffset(game::EffectScreenGroups.offset);
             EffectLayer2DDrawHook::InstallAtOffset(game::EffectLayer2DDraw.offset);
             KartScreenFxCalcHook::InstallAtOffset(game::KartScreenFxCalc.offset);
@@ -2592,6 +2654,7 @@ namespace {
             PadsCreateHook::InstallAtOffset(game::PadsCreate.offset);   /* motion steering for players 5-8 */
         if (f.rumble58 && f.drive58 && f.npad8) {
             RumbleKartCtrlHook::InstallAtOffset(game::RumbleKartCtrl.offset);
+            RumblePlayerCalcHook::InstallAtOffset(game::RumblePlayerCalc.offset);
             ControllerByIdxHook::InstallAtOffset(game::ControllerByIdx.offset);
             ControllerByIdx2Hook::InstallAtOffset(game::ControllerByIdx2.offset);
         }
