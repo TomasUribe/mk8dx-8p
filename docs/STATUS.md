@@ -1,6 +1,6 @@
 # Status log (newest first)
 
-## 2026-12-30 (after 0.13.0-beta.7, emulator): select screens, from semsem's beta 7 report
+## 2026-12-30 (0.13.0-beta.8, emulator): select screens, from semsem's beta 7 report
 
 - **Rules, back to the kart parts: players 5-8 stayed "Ready!", B did nothing, and going on back to the characters crashed the console a few seconds later** (semsem; the first two reproduced, the
   crash not). `s_Phase` stayed 2 after "on to the rules", so nothing of players 5-8 was set up again, `BackToCharaB` was skipped, and the next way to the parts started on the old state.
