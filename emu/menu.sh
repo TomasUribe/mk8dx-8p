@@ -59,7 +59,8 @@ if [ "${2:-}" = "round2" ]; then
     for i in 1 2 3 4 5 6; do tail -40 "$L" | grep -a -q "round 2 ended" && break; key h c; done
 fi
 if [ -n "${CUP:-}${COURSE:-}" ]; then              # CUP="Right Right": moves on the cup screen, COURSE="Right": inside the cup (VS race; default Mario Kart Stadium)
-    key c; sleep 3; [ -n "${CUP:-}" ] && key $CUP; key c; sleep 1.5; [ -n "${COURSE:-}" ] && key $COURSE
+    for i in 1 2 3 4 5; do grep -a -q "show page 54 " "$L" && break; $E keys 2 c; done; sleep 2   # rules, items, then the cups
+    [ -n "${CUP:-}" ] && key $CUP; key c; sleep 1.5; [ -n "${COURSE:-}" ] && key $COURSE
 fi
 for i in $(seq 1 16); do                           # rules, course, "Start Race?"
     key c; grep -a -q "menu asked for $N players\|race setup: mode .* $N players picked" "$L" && break

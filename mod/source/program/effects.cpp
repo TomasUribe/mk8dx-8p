@@ -143,6 +143,69 @@ namespace mk8p::effects {
         return (*flags & 1) ? 1u << view : (*flags & 2) ? ~(1u << view) : mask;   /* the driver's view only, or all but that one */
     }
 
+    namespace {
+        u16* EmitterViews(u8* object, ptrdiff_t emitters, s32 view) {
+            u8* emitter = At<u8*>(object, emitters + 8 * view);
+            u8* user = emitter != nullptr ? At<u8*>(emitter, 0x120) : nullptr;
+            return user != nullptr ? &At<u16>(user, 0xF8) : nullptr;
+        }
+
+        s32 PartnerKart(s32 view) {
+            const f32* eye;
+            return view >= 0 && view < Views ? share::ExtraTarget(view, eye) : -1;
+        }
+
+        /* In neither view: the mask stays, so what is still fading out does so where it was. */
+        void ShareEmitter(u8* object, ptrdiff_t emitters, s32 view, bool own, bool partner) {
+            u16* views = EmitterViews(object, emitters, view);
+            u16 mask = (own ? 1u << view : 0) | (partner ? 1u << (Views + view) : 0);
+            if (views == nullptr || mask == 0 || *views == mask)
+                return;
+            if (config::Get().verbose || config::Get().selprobe) {
+                static u32 s_N = 0;
+                if (s_N++ < 200)
+                    LOG("effects: course object %p (vt+%lx): emitter %d in views %x -> %x", object, At<uintptr_t>(object, 0) - Base(), view, *views, mask);
+            }
+            *views = mask;
+        }
+    }
+
+    bool SharedShown(u8* object, s32 view, ShownIn shown) {
+        return shown(object, view) || (PartnerKart(view) >= 0 && shown(object, Views + view));
+    }
+
+    void CourseObject(u8* object, ptrdiff_t emitters, ShownIn shown) {
+        for (s32 v = 0; v < Views; v++)
+            if (PartnerKart(v) >= 0)
+                ShareEmitter(object, emitters, v, shown(object, v), shown(object, Views + v));
+    }
+
+    s32 NearKart(u8* arrow, s32 view, s32 kart) {
+        s32 partner = PartnerKart(view);
+        const u16* views = partner >= 0 && kart >= 0 ? EmitterViews(arrow, game::RoadArrowEmitters, view) : nullptr;
+        if (views == nullptr || (*views & 1u << (Views + view)) == 0)
+            return kart;
+        if ((*views & 1u << view) == 0)
+            return partner;
+        u8* a = Kart(kart);
+        u8* b = Kart(partner);
+        const f32* at = At<f32*>(arrow, 0xC8);
+        if (a == nullptr || b == nullptr || at == nullptr)
+            return kart;
+        auto dist = [at](const f32* p) { f32 x = p[0] - at[0], z = p[2] - at[2]; return x * x + z * z; };
+        return dist(Position(b)) < dist(Position(a)) ? partner : kart;
+    }
+
+    bool RainbowArrow(u8* arrow, s32 view, u8* area, bool (*inside)(u8*, const f32*), bool in) {
+        s32 partner = PartnerKart(view);
+        u8* kart = partner >= 0 ? Kart(partner) : nullptr;
+        if (kart == nullptr)
+            return in;
+        bool also = inside(area, Position(kart));
+        ShareEmitter(arrow, game::RainbowArrowEmitters, view, in, also);
+        return in || also;
+    }
+
     void AfterScreenGroups(u8* mgr) {
         u8* scene = Scene();
         if (scene == nullptr)

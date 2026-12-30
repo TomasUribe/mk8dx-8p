@@ -873,6 +873,40 @@ namespace {
             ctx->W[8] = effects::ViewMask(reinterpret_cast<const u8*>(ctx->X[22]), reinterpret_cast<u8*>(ctx->X[0]), ctx->W[8]);
         }
     };
+    HOOK_DEFINE_TRAMPOLINE(ObjectShownInHook) {
+        static bool Callback(u8* object, s32 view) { return effects::SharedShown(object, view, Shown); }
+        static bool Shown(u8* object, s32 view) { return Orig(object, view); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(RoadArrowCalcHook) {
+        static void Callback(u8* object) {
+            effects::CourseObject(object, game::RoadArrowEmitters, ObjectShownInHook::Shown);
+            Orig(object);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(RoadArrowAnimCalcHook) {
+        static void Callback(u8* object) {
+            effects::CourseObject(object, game::RoadArrowAnimEmitters, ObjectShownInHook::Shown);
+            Orig(object);
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(ItemBoxLightCalcHook) {
+        static void Callback(u8* object) {
+            if (*reinterpret_cast<s32*>(object + game::ObjectLapCount) != 0)   /* the others have one emitter for all views */
+                effects::CourseObject(object, game::ItemBoxEmitters, ObjectShownInHook::Shown);
+            Orig(object);
+        }
+    };
+    HOOK_DEFINE_INLINE(RoadArrowNearHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            ctx->W[0] = effects::NearKart(reinterpret_cast<u8*>(ctx->X[19]), static_cast<s32>(ctx->X[20]), static_cast<s32>(ctx->W[0]));
+        }
+    };
+    HOOK_DEFINE_INLINE(RainbowArrowAreaHook) {
+        static void Callback(exl::hook::InlineCtx* ctx) {
+            ctx->W[0] = effects::RainbowArrow(reinterpret_cast<u8*>(ctx->X[19]), static_cast<s32>(ctx->W[20]), reinterpret_cast<u8*>(ctx->X[21]),
+                                              reinterpret_cast<bool (*)(u8*, const f32*)>(ctx->X[23]), ctx->W[0] & 1);
+        }
+    };
     HOOK_DEFINE_TRAMPOLINE(EffectScreenGroupsHook) {
         static void Callback(u8* mgr) {
             Orig(mgr);
@@ -2387,6 +2421,9 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(KartSoundViewsHook) {
         static void Callback(u8* mgr) { Orig(mgr); sounds::AfterViews(mgr); }
     };
+    HOOK_DEFINE_TRAMPOLINE(ListenerMuteHook) {
+        static void Callback(u8* listeners, s32 kart, u32 frames) { sounds::MuteListener(listeners, kart, frames, [](u8* l, s32 k, u32 n) { Orig(l, k, n); }); }
+    };
 
     /* testitem=N: the item boxes always give players 1 and 5-8 item N (5 = Blooper) */
     HOOK_DEFINE_TRAMPOLINE(ItemBoxGiveHook) {
@@ -2679,6 +2716,12 @@ namespace {
             EffectSetViewsHook::InstallAtOffset(game::EffectSetViews.offset);
             EffectViewMaskHook::InstallAtOffset(game::EffectViewMask.offset);
             EffectScreenGroupsHook::InstallAtOffset(game::EffectScreenGroups.offset);
+            ObjectShownInHook::InstallAtOffset(game::ObjectShownIn.offset);
+            RoadArrowCalcHook::InstallAtOffset(game::RoadArrowCalc.offset);
+            RoadArrowAnimCalcHook::InstallAtOffset(game::RoadArrowAnimCalc.offset);
+            RoadArrowNearHook::InstallAtOffset(game::RoadArrowNear.offset);
+            ItemBoxLightCalcHook::InstallAtOffset(game::ItemBoxLightCalc.offset);
+            RainbowArrowAreaHook::InstallAtOffset(game::RainbowArrowArea.offset);
             EffectLayer2DDrawHook::InstallAtOffset(game::EffectLayer2DDraw.offset);
             KartScreenFxCalcHook::InstallAtOffset(game::KartScreenFxCalc.offset);
             KartScreenFxAreaHook::InstallAtOffset(game::KartScreenFxArea.offset);
@@ -2742,6 +2785,7 @@ namespace {
         if ((f.sound58 && f.layers58) || f.sndsolo >= 0) {
             KartSoundPosHook::InstallAtOffset(game::KartSoundPos.offset);
             KartSoundViewsHook::InstallAtOffset(game::KartSoundViews.offset);
+            ListenerMuteHook::InstallAtOffset(game::ListenerMute.offset);
         }
         if (f.testitem >= 0)
             ItemBoxGiveHook::InstallAtOffset(game::ItemBoxGive.offset);

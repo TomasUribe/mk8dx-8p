@@ -1,5 +1,33 @@
 # Status log (newest first)
 
+## 2026-12-30 (after 0.13.0-beta.8, emulator): horn, pause cursor, sounds after a finish (semsem's beta 8 report)
+
+- **Horn together with the item (players 5-8).** The item button is the horn too; the game mutes it in the player's controller while an item is ready or in use (3FC70 sets the mark +0x370 bit 0:
+  the first item slot +0x58 says ready, or owner +0x70 >= 0, or +0xD8; 7C8B60 takes the horn bit away, for the rest of that press as well). Players 5-8 have no such controller, and the mod always
+  passed the horn (input +7). `drive58.cpp` now asks the same three things (`s_ItemReady`) and keeps a press that began with an item silent until it is let go.
+- **The pause menu's cursor in the pausing player's colour.** Players 5-8 pause as slot 0, whose cursor is yellow. `selscreen::TintPauseCursor` gives it the player's colour (that of their select
+  screens' cursors) while they run the menu and puts the game's own back after it.
+- **Sounds gone after the first finish.** The goal (A0994 -> 76CD4) fades out the finished player's listener within 2 s. In a 4-player race that is only their own: players 2-4 keep everything
+  (recorded). Players 5-8 are heard through the same four listeners, so player 5 went silent with player 1, player 6 with player 2, and so on. Now they go to the next listener that is still on, and the
+  last one stays on until players 5-8 are through (`MuteListener`). A finished player 5-8's kart is heard from where it is, as players 1-4's.
+- Emulator: horn / item presses and pauses by players 5, 6 and 1 (6 players); whole races with 4, 6 and 8 players, also with players 1-4 through first while 5-6 drive on, and the other way round; quit 6,
+  races 8 / 6 / 5 / 4 and battle 6 without a bad access. **Not on the console yet.**
+- Kart sounds of players 5-6: heard on the console, closed. `sndprobe` reports the sounds more often and with any number of players.
+
+## 2026-12-30 (after 0.13.0-beta.8, emulator): the course's arrows for players 5-8
+
+- **Tour courses' road arrows missing for players 5-6** (semsem, Paris Promenade). They are effects ("Arrow", "Light") of an object with one emitter per view: four of them, with the view masks 1, 2, 4
+  and 8 (emitter's user +0xF8, read every frame at 78F000), each started and stopped by "is the object in view v" (19BEDC). The earlier mask fix (`SetViews`) only widens masks of all four views. Four object
+  types are built like that: the road arrow (2FE8B0, emitters +0x458), the animated one (300210, +0x440), item boxes that belong to one lap (2955C8, +0x598: their light and pick-up effect) and
+  `DL_RainbowArrow` (1EEAAC, +0x440: by the kart's place in an area, not by lap).
+- Emitter v now serves view 4 + v too (`effects.cpp`: `CourseObject`, `SharedShown`, `RainbowArrow`): it runs when either view should show the object and its mask names those that should. The road
+  arrow makes way for a kart that comes close: the closer of the two (`NearKart`).
+- **Proven on SNES Rainbow Road, 8 players**: the arrows are in all eight views, each by its own player's place (masks 11, 1, 10 in the log). The three other types are on Booster Courses only, which
+  the emulator doesn't have: **not tested**.
+- The hook table (`JitSize`, 163 places) was full with the test words on: the game stopped at boot. Now 245.
+- `emu/menu.sh`: `CUP` / `COURSE` wait for the cup screen (page 54).
+
+
 ## 2026-12-30 (0.13.0-beta.8, emulator): select screens, from semsem's beta 7 report
 
 - **Rules, back to the kart parts: players 5-8 stayed "Ready!", B did nothing, and going on back to the characters crashed the console a few seconds later** (semsem; the first two reproduced, the

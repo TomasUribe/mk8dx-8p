@@ -11,6 +11,9 @@ namespace mk8p::sounds {
     extern void* g_SoloUser;   /* sndsolo (testing): the one kart whose sounds start */
     void AfterPosition(u8* kartSound);   /* after AEB88 */
     void AfterViews(u8* mgr);            /* after AA208 */
+    /* 76CD4: the game fades a listener out when its player is through. Players 5-8 are heard through the same four: they go to one that is still
+     * on, and the last one stays on until they are through as well. */
+    void MuteListener(u8* listeners, s32 kart, u32 frames, void (*orig)(u8*, s32, u32));
 
     /* for the log, a few times a race: what karts 0 and 4-7 have started, and what became of the voices (players 5-6 silent on semsem's console) */
     void Started(void* user, bool sounding);

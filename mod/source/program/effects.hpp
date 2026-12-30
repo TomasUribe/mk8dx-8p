@@ -15,6 +15,14 @@ namespace mk8p::effects {
     u32 ViewMask(const u8* user, u8* set, u32 mask);
     void AfterScreenGroups(u8* mgr);   /* after 1093E4(effect manager) */
 
+    /* Course objects with an emitter per view, for views 0-3 only (the arrows on the road of the tour courses and Rainbow Road, the light of
+     * item boxes that belong to one lap): emitter v serves view 4 + v as well, drawn in whichever of the two shows the object. */
+    using ShownIn = bool (*)(u8* object, s32 view);
+    bool SharedShown(u8* object, s32 view, ShownIn shown);                       /* what emitter `view` is asked: is the object in either view? */
+    void CourseObject(u8* object, ptrdiff_t emitters, ShownIn shown);            /* each frame, before the object's own update */
+    s32 NearKart(u8* arrow, s32 view, s32 kart);                                 /* the closer of the two views' karts */
+    bool RainbowArrow(u8* arrow, s32 view, u8* area, bool (*inside)(u8*, const f32*), bool in);
+
     /* 2D effects (ink splashes) have a layer per view, for views 0-3 only: after view 0's was drawn, the same layer is drawn again in each
      * of the cells of players 5-8 with their kart's group. */
     using LayerDraw = void (*)(u8* layer, u8* ctx, u32 pass);

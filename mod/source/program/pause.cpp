@@ -540,6 +540,7 @@ namespace mk8p::pause {
             s_Pad = -1;
             s_Handover = false;
             s_Paused = false;
+            selscreen::TintPauseCursor(-1);
             return;
         }
         DrivePanels();
@@ -548,6 +549,7 @@ namespace mk8p::pause {
             s_Paused = true;
             s_Pending = -1;   /* two players' Plus at once, or a Plus during the pause: it paused the race a second time right after the resume */
             PollAssists();
+            selscreen::TintPauseCursor(s_Pad >= 0 ? s_Pad - static_cast<s32>(drive::FirstPad) : -1);
             /* Hand the menu over once the button that paused is released: its press edge would resume at once on slot 0. */
             if (s_Pad >= 0 && !s_Handover && PauseButtonUp(s_Pad)) {
                 s_Handover = true;
@@ -563,6 +565,7 @@ namespace mk8p::pause {
             s_Handover = false;
             s_Pending = -1;
             s_SinceResume = 0;
+            selscreen::TintPauseCursor(-1);
         }
         s_SinceResume++;
         s32 slot = s_Pending;

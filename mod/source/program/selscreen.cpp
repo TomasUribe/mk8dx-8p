@@ -381,6 +381,54 @@ namespace mk8p::selscreen {
         }
     }
 
+    /* The pause menu's cursor is the first slot's, whoever of players 5-8 paused (pause.cpp): in that player's colour until the race goes on. */
+    constexpr u32 KCursorId = 13;
+    static u8 s_CursorKept[24][16];
+    static s32 s_CursorPanes = 0;
+    static s32 s_CursorTint = -1;
+
+    static void TintSlotCursor(u8* p, s32 k, bool keep, s32& n, s32 depth) {
+        if (p == nullptr || depth > 8)
+            return;
+        const char* nm = PaneName(p);
+        if (n < 24 && (!std::strncmp(nm, "P_BtnCursorBase_", 16) || !std::strncmp(nm, "P_BtnCursorGlw_", 15))) {
+            u8* v = p + 0xE8;
+            if (keep)
+                std::memcpy(s_CursorKept[n], v, 16);
+            if (k < 0 && n < s_CursorPanes)
+                std::memcpy(v, s_CursorKept[n], 16);
+            for (s32 i = 0; i < 4 && k >= 0; i++)
+                std::memcpy(v + i * 4, Cursor58[k], 3);
+            n++;
+        }
+        u8* head = p + 0x20;
+        u8* node = At<u8*>(head, 0);
+        s32 guard = 0;
+        while (node != nullptr && node != head && guard++ < 40) {
+            TintSlotCursor(node - 0x08, k, keep, n, depth + 1);
+            node = At<u8*>(node, 0);
+        }
+    }
+
+    void TintPauseCursor(s32 slot) {
+        if ((slot < 0 && s_CursorTint < 0) || slot >= 4)
+            return;
+        u8* mgr = Fn<u8* (*)()>(game::UiManager)();
+        u8* page = mgr != nullptr && At<u32>(mgr, 0x28) > KCursorId ? At<u8**>(mgr, 0x30)[KCursorId] : nullptr;
+        u8* o = page != nullptr ? At<u8*>(page, 0x1D0) : nullptr;
+        u8* lay = o != nullptr ? At<u8*>(o + 0x30, 0x10) : nullptr;
+        u8* root = lay != nullptr ? At<u8*>(lay, 0x18) : nullptr;
+        if (root == nullptr)
+            return;
+        s32 n = 0;
+        TintSlotCursor(root, slot, slot >= 0 && s_CursorTint < 0, n, 0);
+        if (slot >= 0 && s_CursorTint < 0)
+            s_CursorPanes = n;
+        if (slot != s_CursorTint)
+            LOG("pause58: the menu's cursor in %s colour (%d pictures)", slot < 0 ? "player 1's" : "the pausing player's", n);
+        s_CursorTint = slot;
+    }
+
     constexpr s32 CursorsReady = 4;
     static void ColourCursors58(u8* cursorPage) {
         s32 need = config::g_RequestedPlayers - 4;

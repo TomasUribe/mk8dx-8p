@@ -25,7 +25,7 @@ namespace mk8p::drive {
             LookBack   = 0x400,
         };
         /* (input +0x4: motion steering, the controller's +0x35C: HumanSource::stick then adds the gyro) */
-        constexpr ptrdiff_t InItemHeld = 0x7;   /* u8, set with Item */
+        constexpr ptrdiff_t InHorn     = 0x7;   /* u8: the item button, when it is the horn's */
         constexpr ptrdiff_t InSteerX   = 0xC;   /* f32, -1..1 */
         constexpr ptrdiff_t InSteerY   = 0x10;
         constexpr ptrdiff_t InStickX   = 0x14;   /* the stick, or the tilt with motion steering */
@@ -42,6 +42,8 @@ namespace mk8p::drive {
         u32 s_BuiltHuman = 0;
         /* Last item button / stick Y read for each driven kart (items58). */
         bool s_ItemHeld[MaxExtra] = {};
+        volatile bool s_ItemReady[MaxExtra] = {};   /* an item to use, or one in use: the button is not the horn's */
+        bool s_HornMuted[MaxExtra] = {}, s_ItemWas[MaxExtra] = {};
         u64 s_LastButtons[MaxExtra] = {};
         f32 s_StickY[MaxExtra] = {};
         u8* s_Unit0 = nullptr;   /* kart 0's driver unit (p1wild) */
@@ -207,9 +209,22 @@ namespace mk8p::drive {
             if (b & AccelerateB) bits |= Accelerate;
             if (b & BrakeB)      bits |= Brake;
             if (b & LookBackB)   bits |= LookBack;
-            if (b & ItemB) {
+            if (b & ItemB)
                 bits |= Item;
-                input[InItemHeld] = 1;
+            /* The item button sounds the horn, but not for a press that has an item to use: the game mutes it in the player's controller
+             * (7C8B60, marks at +0x370, the press at +0x35E), which players 5-8 don't have. */
+            bool item = (b & ItemB) != 0;
+            bool horn = item && !s_ItemReady[slot] && !s_HornMuted[slot];
+            if (!item)
+                s_HornMuted[slot] = false;
+            else if (!horn)
+                s_HornMuted[slot] = true;
+            if (horn)
+                input[InHorn] = 1;
+            if (item != s_ItemWas[slot]) {
+                s_ItemWas[slot] = item;
+                if (item && (config::Get().verbose || config::Get().inputtrace))
+                    LOG("items58: player %d presses the item button: %s", 5 + slot, horn ? "horn" : "item, no horn");
             }
             bool drift = (b & DriftB) != 0;
             if (drift)
@@ -311,6 +326,8 @@ namespace mk8p::drive {
             s_BuiltHuman = 0;
             s_Extra = 0;
             std::memset(s_Unit, 0, sizeof(s_Unit));
+            for (s32 i = 0; i < MaxExtra; i++)
+                s_ItemReady[i] = s_HornMuted[i] = false;
         }
         const auto& f = config::Get();
         s32 extra = config::g_RequestedPlayers - 4;
@@ -347,6 +364,8 @@ namespace mk8p::drive {
         s32 slot = At<s32>(owner, game::ItemOwnerKart) - FirstKart;
         if (slot < 0 || slot >= s_Extra || s_Unit[slot] == nullptr)
             return nullptr;
+        u8* box = At<u8*>(owner, game::ItemOwnerBox);   /* as 3FD4C-3FE60 for players 1-4 */
+        s_ItemReady[slot] = (box != nullptr && box[game::ItemBoxState] == game::ItemBoxReady) || At<s32>(owner, game::ItemOwnerInUse) >= 0 || At<u8*>(owner, game::ItemOwnerThrown) != nullptr;
         u8* unit = s_Unit[slot];
         if (unit[game::KartInfoIsCpu] != 0)
             return nullptr;   /* driven by the CPU (autodrive58, padcpu58): its AI uses the items (emulator battle: players 5-8 scored 0) */

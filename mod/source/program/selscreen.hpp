@@ -33,6 +33,7 @@ namespace mk8p::selscreen {
     bool HoldTransition(u8* self, u8* target, uintptr_t caller);   /* B's context is switched in */
     void EnterB();   /* switch the context to instance B (page table, picks, pads) around its calc */
     void ExitB();
+    void TintPauseCursor(s32 slot);   /* each frame of a pause by player 5 + slot; -1: player 1's again */
     bool IsBList(u8* page);     /* one of players 5-8's colour lists */
     void AfterPlaceCursors(u8* grid);   /* after a grid placed its cursors (8B01EC) */
     void BeforeSceneUpdate();   /* before each scene page update */

@@ -510,6 +510,9 @@ namespace mk8p::game {
      * KartSoundPos copies the kart's position once per calc; KartSoundViews gives the karts of players 1-4 their listener and counts them (+0x10C).
      */
     constexpr Site KartSoundPos         { "KartSound::calcState",     0x0AEB88, 0xD101C3FF };
+    /* (listeners, kart, frames): that kart's player is through: their listener fades out and gives its karts nothing any more (entry +0x1CB; only
+     * caller A09F0, the goal's sound). */
+    constexpr Site ListenerMute         { "Listeners::muteKart",      0x076CD4, 0xF81D0FF5 };
     constexpr Site KartSoundViews       { "KartSoundMgr::calcViews",  0x0AA208, 0xD10143FF };
     constexpr Site ItemBoxGive          { "ItemOwner::startRoulette", 0x3FC30, 0xD10083FF };   /* (owner, slot, s32* item drawn, bool): from an item box */
     constexpr Site ItemOwnerInput       { "ItemOwner::calcInput",     0x3FC70,  0xD102C3FF };
@@ -539,6 +542,18 @@ namespace mk8p::game {
     constexpr Site EffectSetViews       { "xlink2::setViewMask",     0x78F000, 0xAA1303E0 };
     constexpr Site EffectViewMask       { "KartEffect::viewMask",    0x104B08, 0xB9003C08 };   /* str w8, [x0, #0x3c]: the views an emitter set (x0) of user x22 is drawn in */
     constexpr Site EffectScreenGroups   { "EffectMgr::screenGroups", 0x1093E4, 0xD101C3FF };
+    /* Course objects with an effect emitter per view (view masks 1, 2, 4, 8; the emitter's user +0xF8, read every frame): effects.cpp CourseObject */
+    constexpr Site ObjectShownIn        { "Object::isShownInView",   0x19BEDC, 0xF9402009 };   /* (object, view); only those objects ask */
+    constexpr Site RoadArrowCalc        { "RoadArrow::calc",         0x2FE8B0, 0xFC160FEE };   /* tour courses: effects "Arrow" and "Light" */
+    constexpr Site RoadArrowAnimCalc    { "RoadArrowAnim::calc",     0x300210, 0xD106C3FF };   /* the same, moved by an animation */
+    constexpr Site RoadArrowNear        { "RoadArrow::nearKart",     0x2FED94, 0x2A0003F7 };   /* w0 = the kart of view x20: the arrow makes way for it */
+    constexpr Site ItemBoxLightCalc     { "ItemBox::calcLight",      0x2955C8, 0xA9BA6FFC };   /* effects "Light" and "Get"; per view for a box of one lap */
+    constexpr Site RainbowArrowArea     { "RainbowArrow::inArea",    0x1EEB64, 0x93407E88 };   /* w0 = x23(area x21, position of view w20's kart) */
+    constexpr ptrdiff_t RoadArrowEmitters     = 0x458;
+    constexpr ptrdiff_t RoadArrowAnimEmitters = 0x440;
+    constexpr ptrdiff_t ItemBoxEmitters       = 0x598;
+    constexpr ptrdiff_t RainbowArrowEmitters  = 0x440;
+    constexpr ptrdiff_t ObjectLapCount        = 0x1D0;
     constexpr uintptr_t ProjectionDevice = 0x61B91C;    /* sead::Projection::getDeviceProjectionMatrix: a pointer to its cached copy */
     constexpr Site EffectLayer2DDraw    { "EffectLayer2D::draw",     0x3C8C1C, 0xD10603FF };   /* (2D layer, draw context, pass): the layer's listed effect groups */
     constexpr Site KartScreenFxCalc     { "KartScreenFx::calc",      0x14E7D4, 0xD10303FF };   /* +0x3A4 = kart; looks for its view in the 4-view table */
@@ -653,6 +668,11 @@ namespace mk8p::game {
     constexpr ptrdiff_t ItemOwnerUse      = 0x38;   /* u8 item button held (CPU path) */
     constexpr ptrdiff_t ItemOwnerDir      = 0x3C;   /* f32 throw direction (CPU path) */
     constexpr ptrdiff_t ItemOwnerKart     = 0x40;
+    constexpr ptrdiff_t ItemOwnerBox      = 0x58;   /* its first item slot: u8 +0x41 = 3: an item to use (45C14) */
+    constexpr ptrdiff_t ItemBoxState      = 0x41;
+    constexpr u8        ItemBoxReady      = 3;
+    constexpr ptrdiff_t ItemOwnerInUse    = 0x70;   /* s32, -1 = none */
+    constexpr ptrdiff_t ItemOwnerThrown   = 0xD8;
 
     /*
      * The frame loop (realspeed, pace.cpp): framework procFrame (A8475C) = draw (A8482C), calc (A84AF4: the calc tree), wait for the screen (A84D44).
@@ -770,7 +790,7 @@ namespace mk8p::game {
         CamViewRacer, CamViewTargetSite, LapObjectsCalc, KartVisible, KartOpacity, ViewPick, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, UiInputFree, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, ReadyPlateFold, PartsNamePlate, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, RecordBegin, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
-        RumblePlayerCalc, PauseSwitchUpdate, PauseSwitchPress, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectUserView, EffectSetViews, EffectViewMask, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, VoicesUpdate, VoiceAlloc, KartSoundPos, KartSoundViews, RumbleKartCtrl, ControllerByIdx2, SoundEmit, JobWait, JobSubmit,
+        RumblePlayerCalc, PauseSwitchUpdate, PauseSwitchPress, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectUserView, EffectSetViews, EffectViewMask, EffectScreenGroups, ObjectShownIn, RoadArrowCalc, RoadArrowAnimCalc, RoadArrowNear, ItemBoxLightCalc, RainbowArrowArea, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, VoicesUpdate, VoiceAlloc, KartSoundPos, KartSoundViews, ListenerMute, RumbleKartCtrl, ControllerByIdx2, SoundEmit, JobWait, JobSubmit,
         LanStoreCount, LanMgrCount, LanLoginCount, LanIsPair, LanPlayerPool, LanCountStored, TopRowInit, TopRowButtons, TopRowAnim, PageLinkSet, PageLinkNext, PageById, NetSetError, NetReport, LanInfoPack, LanPlayerRecord, LanPlayerUpdate, LanSecondMii, LanAlone, LanAloneRace, LanEnough, LanSessionInfo,
     };
 

@@ -91,17 +91,18 @@ namespace mk8p::sounds {
             s_Mgr = mgr;
             s_Calc = s_Told = 0;
         }
-        if (config::g_RequestedPlayers <= 4 || ++s_Calc % 900 != 0 || s_Told >= 12)
+        bool probe = config::Get().sndprobe;   /* any number of players, more often, no end */
+        if ((config::g_RequestedPlayers <= 4 && !probe) || ++s_Calc % (probe ? 240 : 900) != 0 || (s_Told >= 12 && !probe))
             return;
         s_Told++;
-        char buf[420];
+        static char buf[900];
         s32 p = std::snprintf(buf, sizeof(buf), "voices at most %d, refused %u, dropped %u (priority %d to %d) in %u updates; budget %d, listeners %d;", s_MostVoices.load(), s_Refused.load(),
             s_Drops.load(), s_DropLow.load(), s_DropHigh.load(), s_Updates.load(), At<s32>(mgr, 0x110), At<s32>(mgr, MgrViews));
         for (ptrdiff_t list : { 0x50, 0x70, 0x88 })
-            for (u8* n = At<u8*>(mgr, list + 8); n != nullptr && n != mgr + list && p < 360; n = At<u8*>(n, 8)) {
+            for (u8* n = At<u8*>(mgr, list + 8); n != nullptr && n != mgr + list && p < 700; n = At<u8*>(n, 8)) {
                 u8* k = At<u8*>(n, 0x10);
                 s32 kart = At<s32>(k, Kart);
-                if (kart != 0 && (kart < FirstKart || kart >= FirstKart + static_cast<s32>(config::g_RequestedPlayers) - 4))
+                if (kart != 0 && !(probe && kart > 0 && kart < FirstKart) && (kart < FirstKart || kart >= FirstKart + static_cast<s32>(config::g_RequestedPlayers) - 4))
                     continue;
                 p += std::snprintf(buf + p, sizeof(buf) - p, " [kart %d listener %d watched %d quiet %d away %d started %u of %u]", kart, At<s32>(k, View), k[Watched], k[0x16F4],
                     static_cast<s32>(__builtin_sqrtf(At<f32>(k, 0x10C))), s_Got[kart].exchange(0), s_Asked[kart].exchange(0));
@@ -143,6 +144,52 @@ namespace mk8p::sounds {
             d(c[3]), d(c[4]), d(c[5]), d(at[0]), d(at[1]), d(at[2]), d(m[0]), d(m[1]), d(m[2]), d(m[3]), d(m[4]), d(m[5]), d(m[6]), d(m[7]), d(m[8]), d(m[9]), d(m[10]), d(m[11]));
     }
 
+    constexpr ptrdiff_t ListenerKart = 0x170, ListenerMuted = 0x1CB;
+    static s32 s_KeptOn = -1;   /* the kart whose listener should have faded out */
+    static u32 s_KeptFrames = 0;
+    static void (*s_Mute)(u8*, s32, u32) = nullptr;
+
+    static bool Racing58(s32 slot) {
+        const f32* eye;
+        return share::ExtraTarget(slot, eye) == FirstKart + slot && !share::Finished(FirstKart + slot);
+    }
+
+    /* the listener player 5 + slot is heard through: slot's own, or the next one whose player is not through; -1: none is on */
+    static s32 ListenerFor(u8* list, s32 slot, s32 count) {
+        for (s32 i = 0; i < count; i++) {
+            s32 at = (slot + i) % count;
+            if (list[at * ListenerSize + ListenerMuted] == 0)
+                return at;
+        }
+        return -1;
+    }
+
+    void MuteListener(u8* list, s32 kart, u32 frames, void (*orig)(u8*, s32, u32)) {
+        s32 count = list != nullptr ? At<s32>(list, ListenerCount) : 0, on = 0, mine = -1;
+        for (s32 i = 0; i < count && i < 4; i++) {
+            on += list[i * ListenerSize + ListenerMuted] == 0;
+            if (At<s32>(list + i * ListenerSize, ListenerKart) == kart)
+                mine = i;
+        }
+        if (mine < 0) {   /* players 5-8 have none of their own */
+            LOG("sound58: player %d is through", kart + 1);
+            orig(list, kart, frames);
+            return;
+        }
+        bool racing = false;
+        for (s32 k = 0; k < Extra; k++)
+            racing |= Racing58(k);
+        bool keep = racing && on <= 1 && list[mine * ListenerSize + ListenerMuted] == 0;
+        LOG("sound58: player %d is through: listener %d %s", kart + 1, mine + 1, keep ? "stays on for players 5-8" : "fades out");
+        if (keep) {
+            s_KeptOn = kart;
+            s_KeptFrames = frames;
+            s_Mute = orig;
+        } else {
+            orig(list, kart, frames);
+        }
+    }
+
     void AfterPosition(u8* sound) {
         s32 kart = At<s32>(sound, Kart), slot = kart - FirstKart;
         if (config::Get().sndprobe)
@@ -155,6 +202,18 @@ namespace mk8p::sounds {
                 LOG("snd: %p is kart %d's", user, kart);
             s_User[kart] = user;
         }
+        if (kart >= 0 && kart == s_KeptOn && At<u8*>(sound, Listeners) != nullptr) {
+            bool racing = false;
+            for (s32 k = 0; k < Extra; k++)
+                racing |= Racing58(k);
+            if (!racing) {
+                if (share::Finished(kart)) {   /* (not a race that was left early) */
+                    LOG("sound58: players 5-8 are through: player %d's listener fades out", kart + 1);
+                    s_Mute(At<u8*>(sound, Listeners), kart, s_KeptFrames);
+                }
+                s_KeptOn = -1;
+            }
+        }
         const f32* eye;   /* position, look-at point, up */
         if (slot < 0 || slot >= Extra || share::ExtraTarget(slot, eye) != kart)
             return;
@@ -162,6 +221,11 @@ namespace mk8p::sounds {
         s32 count = list != nullptr ? At<s32>(list, ListenerCount) : 0;
         if (count < 1 || count > 4)
             return;
+        s32 heard = Racing58(slot) ? ListenerFor(list, slot, count) : -1;
+        if (heard < 0) {   /* through: where it really is, as the game does with players 1-4's */
+            sound[Watched] = 0;
+            return;
+        }
         /* the kart as its own camera sees it: x to the right, y up, z towards the viewer */
         f32 back[3] = { eye[0] - eye[3], eye[1] - eye[4], eye[2] - eye[5] }, right[3], up[3];
         if (!Unit(back))
@@ -174,16 +238,16 @@ namespace mk8p::sounds {
         f32 d[3] = { p[0] - eye[3], p[1] - eye[4], p[2] - eye[5] };   /* the game's listeners are where the cameras look at, turned like them */
         f32 seen[3] = { Dot(d, right), Dot(d, up), Dot(d, back) };
         /* and the place the listener has there */
-        u8* l = list + (slot % count) * ListenerSize;
+        u8* l = list + heard * ListenerSize;
         const f32* m = &At<f32>(l, ListenerMatrix);
         const f32* at = &At<f32>(l, ListenerPos);
         for (s32 i = 0; i < 3; i++)
             p[i] = at[i] + seen[0] * m[i] + seen[1] * m[4 + i] + seen[2] * m[8 + i];
         sound[Watched] = 1;
-        static bool s_Told[Extra] = {};
-        if (!s_Told[slot]) {
-            s_Told[slot] = true;
-            LOG("sound58: player %d hears kart[%d] through listener %d of %d, %d away", 5 + slot, kart, slot % count + 1, count,
+        static s32 s_Told[Extra] = { -1, -1, -1, -1 };
+        if (s_Told[slot] != heard) {
+            s_Told[slot] = heard;
+            LOG("sound58: player %d hears kart[%d] through listener %d of %d, %d away", 5 + slot, kart, heard + 1, count,
                 static_cast<s32>(__builtin_sqrtf(Dot(seen, seen))));
         }
     }
@@ -201,7 +265,7 @@ namespace mk8p::sounds {
             u8* list = At<u8*>(sound, Listeners);
             s32 count = list != nullptr ? At<s32>(list, ListenerCount) : 0;
             if (slot >= 0 && slot < Extra && count >= 1 && count <= 4 && share::ExtraTarget(slot, eye) == kart)
-                At<s32>(sound, View) = slot % count;
+                At<s32>(sound, View) = Racing58(slot) ? ListenerFor(list, slot, count) : -1;
         }
     }
 }
