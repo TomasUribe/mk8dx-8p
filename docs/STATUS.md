@@ -1,6 +1,6 @@
 # Status log (newest first)
 
-## 2026-12-30 (after 0.13.0-beta.8, emulator): horn, pause cursor, sounds after a finish (semsem's beta 8 report)
+## 2026-12-30 (0.13.0-beta.9, emulator): horn, pause cursor, sounds after a finish (semsem's beta 8 report)
 
 - **Horn together with the item (players 5-8).** The item button is the horn too; the game mutes it in the player's controller while an item is ready or in use (3FC70 sets the mark +0x370 bit 0:
   the first item slot +0x58 says ready, or owner +0x70 >= 0, or +0xD8; 7C8B60 takes the horn bit away, for the rest of that press as well). Players 5-8 have no such controller, and the mod always
@@ -14,7 +14,7 @@
   races 8 / 6 / 5 / 4 and battle 6 without a bad access. **Not on the console yet.**
 - Kart sounds of players 5-6: heard on the console, closed. `sndprobe` reports the sounds more often and with any number of players.
 
-## 2026-12-30 (after 0.13.0-beta.8, emulator): the course's arrows for players 5-8
+## 2026-12-30 (0.13.0-beta.9, emulator): the course's arrows for players 5-8
 
 - **Tour courses' road arrows missing for players 5-6** (semsem, Paris Promenade). They are effects ("Arrow", "Light") of an object with one emitter per view: four of them, with the view masks 1, 2, 4
   and 8 (emitter's user +0xF8, read every frame at 78F000), each started and stopped by "is the object in view v" (19BEDC). The earlier mask fix (`SetViews`) only widens masks of all four views. Four object
