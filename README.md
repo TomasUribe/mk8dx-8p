@@ -57,6 +57,7 @@ mod brings it to Switch consoles running Atmosphère custom firmware.
 </p>
 
 Open **MK8DX 8 Players** in the homebrew menu and press **A**. With the mod off, the game starts unmodified.
+**Y** switches 60 fps on for games with 3 or more players. It may need an overclocked console, so it is off by default.
 If the game is open, close it and start it again.
 
 To remove the mod, delete the `exefs` folder's `subsdk9` and `main.npdm` (with `.off` at the end if the mod is off) in

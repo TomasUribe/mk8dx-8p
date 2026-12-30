@@ -7,6 +7,7 @@
 #include "share.hpp"
 
 namespace mk8p::sounds {
+    void* g_SoloUser = nullptr;
     namespace {
         template<typename T>
         T& At(void* base, ptrdiff_t offset) { return *reinterpret_cast<T*>(static_cast<u8*>(base) + offset); }
@@ -14,7 +15,8 @@ namespace mk8p::sounds {
         constexpr s32 FirstKart = 4, Extra = 4;
         constexpr ptrdiff_t Kart = 0x1624, Position = 0x38, Listeners = 0x68;
         constexpr ptrdiff_t ListenerCount = 0x6C, ListenerSize = 0x140, ListenerMatrix = 0x90, ListenerPos = 0xC0;
-        constexpr ptrdiff_t MgrViews = 0x10C;
+        constexpr ptrdiff_t MgrViews = 0x10C, MgrKarts = 0x50;   /* its list of karts: node +8 the next, +0x10 the kart's sound */
+        constexpr ptrdiff_t View = 0x1628;   /* the listener that is this kart's own, -1 none */
         /* set by the sound listener that follows the kart (76DFC): always all of its sounds, and those only its own player hears (tricks, the rescue ...) */
         constexpr ptrdiff_t Watched = 0x1641;
 
@@ -55,6 +57,8 @@ namespace mk8p::sounds {
         s32 kart = At<s32>(sound, Kart), slot = kart - FirstKart;
         if (config::Get().sndprobe)
             ProbeListener(sound, kart);
+        if (config::Get().sndsolo == kart && At<u8*>(sound, 0x50) != nullptr)
+            g_SoloUser = At<u8*>(sound, 0x50) + 0x148;   /* what the sounds start with (sndlog) */
         const f32* eye;   /* position, look-at point, up */
         if (slot < 0 || slot >= Extra || share::ExtraTarget(slot, eye) != kart)
             return;
@@ -94,5 +98,14 @@ namespace mk8p::sounds {
         for (s32 k = 0; k < Extra; k++)
             if (share::ExtraTarget(k, eye) == FirstKart + k)
                 At<s32>(mgr, MgrViews)++;
+        /* their listener: the one AfterPosition puts them in front of */
+        for (u8* n = At<u8*>(mgr, MgrKarts + 8); n != nullptr && n != mgr + MgrKarts; n = At<u8*>(n, 8)) {
+            u8* sound = At<u8*>(n, 0x10);
+            s32 kart = At<s32>(sound, Kart), slot = kart - FirstKart;
+            u8* list = At<u8*>(sound, Listeners);
+            s32 count = list != nullptr ? At<s32>(list, ListenerCount) : 0;
+            if (slot >= 0 && slot < Extra && count >= 1 && count <= 4 && share::ExtraTarget(slot, eye) == kart)
+                At<s32>(sound, View) = slot % count;
+        }
     }
 }

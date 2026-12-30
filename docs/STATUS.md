@@ -1,5 +1,32 @@
 # Status log (newest first)
 
+## 2026-12-29 (after 0.13.0-beta.5, not released): Quit after a race, 60 fps switch in the app, a pause that came back
+
+- **App:** Y (or a touch) switches `redraw60` in `mk8dx-8p/config.txt`, asked for by semsem on GBAtemp. It takes the `#` off or puts it back and changes nothing else in the file
+  (`fps60_set`; the new file is complete on the card before the old one goes). The app also shows the whole version, "-beta.N" included. Checked on the PC (`tests/run_app_test.sh`) and in the emulator.
+- **Paused again right after the resume:** a Plus of players 5-8 during a pause, or two of them pressing it at once, stayed queued until the race went on. Requests now count
+  only while the race runs, and not in the first 10 ticks after a resume (the game's own cooldown).
+- **Quit after a race with 5-8 players did nothing** (semsem: "the menu froze but the gameplay in the background continued"; reproduced, every time, with 6). The "Are you sure you
+  want to quit?" dialog opens only when every page before it on the active list is in state 4 or 5 (8BD480). Players 1-4's HUD and FINISH pages are in 4, players 5-8's stayed in 2.
+  For that question they now count as 4 (`hud::PagesSettled`). With 6 players: dialog, Yes, main menu. The same run with 4 players always worked.
+- New log lines "ui: page N has open pages above it" with the active list. New test words: `turbo` (nine logic steps a picture, a race takes about a minute), `nobgm` (no music and no
+  course sounds), `sndsolo=N` (of the karts' sounds only kart N's start).
+- **Players 5-8's karts went silent** (semsem: "audio is still completely missing from p5 and 6 except for when you collect an item"). Reproduced: with only kart 5's sounds on, idle and
+  the first 2 s of driving are heard, then nothing for the rest of the recording, although its LOOP and IDLE sounds start. The game asks a kart for the listener that is its own
+  (KartSound +0x1628, set by AA208, -1 for karts 5-8) at every playing sound (BB4E4): with one, BC09C plays it at its own volume; without, the sound goes through the 3D path, which
+  silenced it once the kart was some way from the start. `sound58`'s moved position (KartSound +0x38) did not prevent that. AfterViews now gives karts 5-8 the listener they
+  are placed in front of. Recorded again: kart 5's engine revs up and falls back to idle like kart 2's (same Standard Kart), twice in a row. Only before its first
+  drive is its idling quieter than kart 2's (about 32 against 46 dB in the same recording); why is not known.
+- **Parts screen, players 5-8's windows late** (semsem's video, about 0.8 s): `StartPartsB` waited for players 1-4's flow to reach state 4. It now starts in their state 3 and takes their
+  state over once more when they reach 4. Players 5-6's windows start 5 ms after the page shows (before: 0.6 s).
+- Rumble of players 5-6 works on semsem's console (beta 5).
+- `emu/eden.sh stop` ended every Eden on the computer; now only the one that runs this folder's game. `emu/regress.sh` looks at that one, too.
+- **Tests on this build (emulator, strict): all passed**, 0 bad accesses: races with 4, 5, 6 and 8 players, a 6-player Balloon Battle, 6 players with a pause, the results and the next race; Quit
+  after a race with 5 and 8 players; with 6 also Quit from the pause menu, View Highlight Reel, and from the parts screen back to the characters and in again, twice. Loudness with six karts driving:
+  peak -11 dB. Unit tests and code sites. **Not on a console.**
+- `emu/menu.sh`: `BACK="0 2"` goes back from the parts screen and in again. `touch $MK8P_EMU/hold` makes `emu/eden.sh start` wait until the file is gone.
+- Emulator: the app with its real font (switch on, off, on: the settings file ends up as it was), one pause and one resume with Plus, races with 8 players and with 6 and `redraw60`.
+
 ## 2026-12-29 (0.13.0-beta.5, emulator): the two GBAtemp reports on beta 3 and beta 4
 
 - **Players 5-8's effects** (boost flames, stars, slipstream, coins lost): each effect set gets a 16-bit view mask every frame (78F000) and the kart code only

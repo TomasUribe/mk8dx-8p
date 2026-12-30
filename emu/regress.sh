@@ -10,7 +10,7 @@ EMU="${MK8P_EMU:-/media/tomas/Crucial/dev/mk8dx-work/emu}"
 E="$EMU/xdg/data/eden/log/eden_log.txt"; L="$EMU/xdg/data/eden/sdmc/mk8dx-8p/log.txt"; S="$EMU/shots"; mkdir -p "$S"; rm -f "$S/r${N}"_*.png
 CFG="$(mktemp)"; trap 'rm -f "$CFG"; kill $SHOT 2>/dev/null' EXIT; SHOT=
 { cat configs/play-dual8.txt; echo; echo "selprobe probe autodrive58 $EXTRA"; } > "$CFG"
-alive() { pgrep -x eden >/dev/null; }
+alive() { pgrep -f "/bin/eden ${MK8P_EMU:-/media/tomas/Crucial/dev/mk8dx-work/emu}/games/" >/dev/null; }
 bad() { grep -a "Stopping execution" "$E" | head -1 | grep -o "unmapped memory access at .*"; }
 STRICT=1 emu/eden.sh start "$CFG" | tail -1
 grep -a -q "code sites match v23" "$L" || { echo "r$N: the mod is not active"; exit 1; }

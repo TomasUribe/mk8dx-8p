@@ -102,6 +102,9 @@ writes `sd:/mk8dx-8p/log.txt` (previous run kept as `log.prev.txt`).
 | `spread58` | players 5-8's views are recorded by all three cores at once like players 1-4's (their draw commands get their place in the picture by sort key); console: 8 players 46-56 -> 57-60 pictures/s, 7 players 50 -> 59 |
 | `sound58` | players 5-8 hear their own kart (engine, drift, sparks, boost, gliding ...) like players 1-4, wherever it is (needs `layers58`) |
 | `wind58` | several players in a slipstream at once: their wind noise together is as loud as that of one (5-8 players only) |
+| `turbo` | testing: the race runs several times faster than normal, to reach the results quickly (with `autodrive58`) |
+| `nobgm` | testing: no music and no course sounds |
+| `sndsolo=N` | testing: of the karts' sounds only those of kart N (0-9) start |
 | `fpscap=NN` | testing: at most NN pictures a second in races (10-99), to try `realspeed` |
 | `calcprof` | testing: logs at the end of a race what a logic step and its picture spend their time on |
 | `windtest` | testing, with `wind58`: every kart keeps a slipstream's wind going, `wind58` off and on every 2.5 s |

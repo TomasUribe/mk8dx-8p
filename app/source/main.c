@@ -33,6 +33,8 @@ int main(void) {
     ui.state = mod_state(ROOT, ui.version, sizeof ui.version);
     ui.game_open = info && game_open();
     ui.on = ui.state == MOD_ON;
+    ui.fps = fps60_get(ROOT);
+    ui.fps_on = ui.fps == 1;
 
     Framebuffer fb;
     int height = 0;            /* of the picture: 1080 on a TV, 720 on the console's own screen */
@@ -54,11 +56,12 @@ int main(void) {
         u64 down = padGetButtonsDown(&pad), now = armGetSystemTick();
         HidTouchScreenState touch = {0};
         hidGetTouchScreenStates(&touch, 1);
-        bool flip = down & HidNpadButton_A, quit = down & HidNpadButton_Plus;
+        bool flip = down & HidNpadButton_A, fps = down & HidNpadButton_Y, quit = down & HidNpadButton_Plus;
         if (touch.count) { touched = true; tx = touch.touches[0].x; ty = touch.touches[0].y; }
         else if (touched) {    /* lifted: acts where the finger last was */
             touched = false;
             flip |= in(&UiSwitch, tx, ty) || in(&UiAction, tx, ty);
+            fps |= in(&UiFps, tx, ty) || in(&UiFpsAction, tx, ty);
             quit |= in(&UiExit, tx, ty);
         }
         if (quit) break;
@@ -71,6 +74,14 @@ int main(void) {
             ui.state = mod_state(ROOT, ui.version, sizeof ui.version);   /* what the card says now, not what was asked for */
             still = true;
         }
+        if (fps && ui_can_fps(&ui)) {
+            appletBeginBlockingHomeButton(0);
+            ui.error = fps60_set(ROOT, !ui.fps);
+            fsdevCommitDevice("sdmc");
+            appletEndBlockingHomeButton();
+            ui.fps = fps60_get(ROOT);
+            still = true;
+        }
         if (armTicksToNs(now - checked) > 1000000000ul) {
             checked = now;
             bool open = info && game_open();
@@ -81,6 +92,7 @@ int main(void) {
         last = now;
         if (dt > .1f) dt = .1f;
         ui.on = goal > ui.on ? fminf(goal, ui.on + dt / .4f) : fmaxf(goal, ui.on - dt / .4f);
+        ui.fps_on = ui.fps == 1 ? fminf(1, ui.fps_on + dt / .25f) : fmaxf(0, ui.fps_on - dt / .25f);
         bool held = ui_can_switch(&ui) && ((padGetButtons(&pad) & HidNpadButton_A) || (touched && in(&UiSwitch, tx, ty)));
         ui.press += ((held ? 1.f : 0.f) - ui.press) * .35f;
         ui.time = armTicksToNs(now - start) / 1e9;

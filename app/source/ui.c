@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-const Area UiSwitch = { 72, 268, 488, 136 }, UiAction = { 60, 632, 240, 64 }, UiExit = { 1080, 632, 140, 64 };
+const Area UiSwitch = { 72, 212, 488, 128 }, UiFps = { 72, 354, 488, 84 }, UiAction = { 60, 632, 190, 64 }, UiFpsAction = { 262, 632, 250, 64 }, UiExit = { 1080, 632, 140, 64 };
 
 /* the players' colours in the mod */
 static const uint32_t Player[8] = { 0xFFD21E, 0x2FD6E6, 0xFF7A8C, 0x7EE04E, 0xF0383C, 0x2C8CF0, 0xA24BEA, 0xFF8E3C };
@@ -22,6 +22,7 @@ static const uint32_t Sky[8] = { 0xF59A3C, 0x2F9FEA, 0xB874D6, 0x25A99A, 0x93408
 #define TH 316.f
 
 bool ui_can_switch(const Ui* u) { return u->state == MOD_ON || u->state == MOD_OFF; }
+bool ui_can_fps(const Ui* u) { return ui_can_switch(u) && u->fps >= 0; }
 
 static void key(Canvas* c, float x, float cy, const char* k, const char* label, Color col) {
     circle(c, x + 18, cy, 18, col);
@@ -47,8 +48,8 @@ void ui_still(Canvas* c, const Ui* u) {
     bool ok = ui_can_switch(u);
     glow(c, TX + TW / 2, TY + TH / 2 + 10, 520, 380, ok ? hex(u->state == MOD_ON ? 0xB04CF0 : 0x4A58C8, .55f) : hex(0x50507A, .4f));
 
-    text(c, 70, 142, 60, hex(INK, 1), "8-player");
-    text(c, 70, 210, 60, hex(INK, 1), "split screen");
+    text(c, 70, 102, 60, hex(INK, 1), "8-player");
+    text(c, 70, 168, 60, hex(INK, 1), "split screen");
 
     Area a = UiSwitch;
     box(c, a.x, a.y, a.w, a.h, 28, hex(PANEL, 1));
@@ -71,14 +72,21 @@ void ui_still(Canvas* c, const Ui* u) {
         head = "Incomplete"; sub = "One of two files is gone";
         body = "Unzip the mk8dx-8p release onto the SD card again, then open this app again."; break;
     }
-    text(c, a.x + 32, a.y + 66, ok ? 46 : 38, hex(INK, 1), head);
-    text(c, a.x + 33, a.y + 104, 24, hex(SOFT, 1), sub);
-    float y = 446;
+    text(c, a.x + 32, a.y + 62, ok ? 46 : 38, hex(INK, 1), head);
+    text(c, a.x + 33, a.y + 100, 24, hex(SOFT, 1), sub);
+    float y = 390;
+    if (ui_can_fps(u)) {
+        a = UiFps;
+        box(c, a.x, a.y, a.w, a.h, 24, hex(PANEL, 1));
+        text(c, a.x + 32, a.y + 37, 27, hex(INK, 1), "60 fps for 3+ players");
+        text(c, a.x + 33, a.y + 65, 20, hex(SOFT, 1), "May need overclocking");
+        y = 484;
+    }
     if (u->error) {
         snprintf(buf, sizeof buf, "The SD card refused the change (%s). Nothing was changed.", strerror(u->error));
         y = text_block(c, 73, y, 480, 24, 34, hex(0xFF9AA5, 1), buf) + 12;
     } else if (u->game_open && ok) {
-        y = text_block(c, 73, y, 480, 24, 34, hex(GOLD, 1), "The game is open. Close it and start it again to see a change.") + 12;
+        y = text_block(c, 73, y, 480, 24, 34, hex(GOLD, 1), "Restart the game to see a change.") + 12;
     }
     text_block(c, 73, y, 480, 24, 34, hex(SOFT, 1), body);
 
@@ -89,6 +97,7 @@ void ui_still(Canvas* c, const Ui* u) {
     box(c, TX + 6, TY - 13, TW - 12, 2, 1, hex(0xFFFFFF, .12f));
 
     if (ok) key(c, 72, 664, "A", u->state == MOD_ON ? "Turn off" : "Turn on", hex(INK, 1));
+    if (ui_can_fps(u)) key(c, 274, 664, "Y", u->fps ? "60 fps off" : "60 fps on", hex(INK, 1));
     key(c, 1092, 664, "+", "Exit", hex(INK, 1));
     if (u->version[0]) {
         snprintf(buf, sizeof buf, "Mod version %s", u->version);
@@ -157,18 +166,23 @@ static void view(Canvas* c, float x, float y, float w, float h, int player, Colo
 
 static float ease(float t) { return t * t * (3 - 2 * t); }
 
+/* a switch at the right end of its panel */
+static void toggle(Canvas* c, const Area* a, float sw, float sh, float on, float press, bool ok) {
+    float x = a->x + a->w - sw - 32, y = a->y + (a->h - sh) / 2;
+    box(c, x - 6, y - 6, sw + 12, sh + 12, 0, hex(PANEL, 1));
+    box(c, x, y, sw, sh, sh / 2, ok ? mix(hex(0x5A528C, 1), hex(0x3CCB6C, 1), on) : hex(0x3D3569, 1));
+    float r = sh / 2 - 6 - 2 * press, kx = x + sh / 2 + (sw - sh) * on;
+    if (ok) circle(c, kx, y + sh / 2 + 2, r, hex(0x000000, .22f));
+    circle(c, kx, y + sh / 2, r, ok ? hex(0xFFFFFF, 1) : hex(0x6D659C, 1));
+}
+
 void ui_moving(Canvas* c, const Ui* u) {
     bool ok = ui_can_switch(u);
     float on = ease(u->on);
 
-    /* the switch */
-    float sw = 124, sh = 64, x = UiSwitch.x + UiSwitch.w - sw - 32, y = UiSwitch.y + (UiSwitch.h - sh) / 2;
     clip_off(c);
-    box(c, x - 6, y - 6, sw + 12, sh + 12, 0, hex(PANEL, 1));
-    box(c, x, y, sw, sh, sh / 2, ok ? mix(hex(0x5A528C, 1), hex(0x3CCB6C, 1), on) : hex(0x3D3569, 1));
-    float r = 26 - 2 * u->press, kx = x + sh / 2 + (sw - sh) * on;
-    if (ok) circle(c, kx, y + sh / 2 + 2, r, hex(0x000000, .22f));
-    circle(c, kx, y + sh / 2, r, ok ? hex(0xFFFFFF, 1) : hex(0x6D659C, 1));
+    toggle(c, &UiSwitch, 124, 64, on, u->press, ok);
+    if (ui_can_fps(u)) toggle(c, &UiFps, 84, 44, ease(u->fps_on), 0, true);
 
     /* the picture: two rows, whose third and fourth views slide in as the mod goes on */
     float gap = 3, rh = (TH - gap) / 2, w4 = (TW - 3 * gap) / 4, w2 = (TW - gap) / 2, life = ok ? 1.f : .12f;

@@ -34,7 +34,12 @@ esac
 seen "show page 46 " 60 || seen "show page 45 " 4
 [ -n "${PICKS:-}" ] && { sleep "${PICKWAIT:-3}"; key $PICKS; sleep 3; }   # PICKS="2 3 3 ...": cursor moves on the character screen first (emu/solo-pads.py: a key per player)
 key c c $D                                         # character (the default), confirmed by all four pads
+[ -z "${BACK:-}" ] || for i in 1 2 3 4 5; do seen "show page 49 " 6 && break; key c $D; done
 seen "show page 49 " 60; sleep 1
+for w in ${BACK:-}; do                             # BACK="0 2": from the parts screen back to the characters with B and in again, after 0 s, then after 2 s
+    n=$(count "show page 49 " | head -1); sleep "$w"; key x; sleep 3; $E shot "$EMU/shots/back${w}a.png" >/dev/null
+    for i in 1 2 3 4 5 6; do key c $D; sleep 1; [ "$(count "show page 49 " | head -1)" -gt "$n" ] && break; done; sleep 1.5; $E shot "$EMU/shots/back${w}b.png" >/dev/null
+done
 # kart parts: A confirms one column (body, tire, glider) at a time: three presses (PARTS_MOVE="Down" changes the choice first)
 for i in 1 2 3; do [ -n "${PARTS_MOVE:-}" ] && key $PARTS_MOVE; $E keys 1.5 c $D; done
 for i in 1 2 3 4 5; do grep -a -q "show page 5[02] " "$L" && break; $E keys 1.5 c $D; done   # until the rules page (or round 2) is up

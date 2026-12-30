@@ -1943,13 +1943,32 @@ namespace mk8p::selscreen {
     }
 
 
+    /* A's parts flow state on B: number, handler, the words that go with it */
+    static void CopyPartsState(u8* a, u8* b) {
+        At<s32>(b, 0x120) = At<s32>(a, 0x120);
+        u8* ao = At<u8*>(a, 0x140);
+        ptrdiff_t rel = ao - a;
+        LOG("dual8: A's parts state handler obj A%+ld fn main+%lx adj %lx", static_cast<long>(rel), At<uintptr_t>(a, 0x148) - Base(), At<uintptr_t>(a, 0x150));
+        if (rel >= 0 && rel < 0x500) {
+            At<u8*>(b, 0x140) = b + rel;
+            At<uintptr_t>(b, 0x148) = At<uintptr_t>(a, 0x148);
+            At<uintptr_t>(b, 0x150) = At<uintptr_t>(a, 0x150);
+        }
+        At<u32>(b, 0x128) = At<u32>(a, 0x128);
+        At<u32>(b, 0x180) = At<u32>(a, 0x180);
+        At<s32>(s_BPages[KPCursor], 0x120) = At<s32>(s_ASaved[KPCursor], 0x120);
+    }
+
     /* The kart-parts screen for players 5-8: once A's parts flow runs, B's parts flow gets the same start (its setup, vtable +0x258, in B's context, A's state, running flag),
      * B's character cursors go away and B's parts cursor page is shown and activated. */
     static void StartPartsB() {
         u8* a = s_ASaved[KParts];
         u8* b = s_BPages[KParts];
         u8* mgr = Manager();
-        if (a == nullptr || b == nullptr || mgr == nullptr || At<s32>(a, 0x120) != 4)   /* 4 = choosing (8 is the screen's way in / out) */
+        if (a == nullptr || b == nullptr || mgr == nullptr)
+            return;
+        /* 3 = shown, sliding in; 4 = choosing (0.6 s later: players 5-8's windows came that much after the others); 8 the way out */
+        if (At<s32>(a, 0x120) != 4 && !(At<s32>(a, 0x120) == 3 && At<u8>(a, 0x158) != 0))
             return;
         s_PartsStarted = true;
         auto setup = *reinterpret_cast<void (**)(u8*)>(*reinterpret_cast<uintptr_t*>(b) + 0x258);
@@ -1975,18 +1994,7 @@ namespace mk8p::selscreen {
          * Player objects hold players 5-8's characters) */
         /* the flow's current state handler (member function: object +0x140, function +0x148, adjust +0x150), installed for A by the transition into the screen: the same
          * handler on B (the object is a state record inside the flow: rebased), plus the per-state words that differ (+0x128, +0x180, per-slot +0x480) */
-        {
-            u8* ao = At<u8*>(a, 0x140);
-            ptrdiff_t rel = ao - a;
-            LOG("dual8: A's parts state handler obj A%+ld fn main+%lx adj %lx", static_cast<long>(rel), At<uintptr_t>(a, 0x148) - Base(), At<uintptr_t>(a, 0x150));
-            if (rel >= 0 && rel < 0x500) {
-                At<u8*>(b, 0x140) = b + rel;
-                At<uintptr_t>(b, 0x148) = At<uintptr_t>(a, 0x148);
-                At<uintptr_t>(b, 0x150) = At<uintptr_t>(a, 0x150);
-            }
-            At<u32>(b, 0x128) = At<u32>(a, 0x128);
-            At<u32>(b, 0x180) = At<u32>(a, 0x180);
-        }
+        CopyPartsState(a, b);
         Fn<void (*)(u8*, u32)>(game::PartsFillReels)(b, 0);
         /*
          * Each reel's item slots (reel +0x288 + i * 0x18: reel, picture pane, +0x10 the item shown, +0x14 "redraw") skip an item equal to the one they
@@ -2073,8 +2081,17 @@ namespace mk8p::selscreen {
         }
         if (config::Get().drivemanual)
             DriveB();
-        if (s_Phase == 1 && !s_PartsStarted)
+        if (s_Phase == 1 && !s_PartsStarted) {
+            static s32 s_Seen = -1;   /* log: the states of players 1-4's parts flow on its way in */
+            if (u8* flow = s_ASaved[KParts]; flow != nullptr && At<s32>(flow, 0x120) != s_Seen) {
+                s_Seen = At<s32>(flow, 0x120);
+                LOG("dual8: A's parts flow state %d (+158 %d, slots %d %d)", s_Seen, flow[0x158], At<s32>(flow, 0x460), At<s32>(flow, 0x468));
+            }
             StartPartsB();
+        } else if (s_Phase == 1 && s_ASaved[KParts] != nullptr && s_BPages[KParts] != nullptr && At<s32>(s_BPages[KParts], 0x120) == 3 && At<s32>(s_ASaved[KParts], 0x120) == 4) {
+            LOG("dual8: players 5-8 can choose their parts, too");
+            CopyPartsState(s_ASaved[KParts], s_BPages[KParts]);
+        }
         for (s32 k = 0; k < BCount; k++) {   /* k = 0, B's panels page: below A's input-owning flow, the scene never ticks it (its cell parts' cooldowns) */
             u8* page = s_BPages[k];
             if (k == KCursor || k == KPCursor)

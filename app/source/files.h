@@ -17,3 +17,8 @@ ModState mod_state(const char* root, char* version, size_t len);
 
 /* 0 = done; otherwise an errno, and the files are as they were */
 int mod_set(const char* root, int on);
+
+/* the word redraw60 (every view redrawn in every frame) in the mod's settings, read as the mod reads them: 1 = on, 0 = off, -1 = no settings file */
+#define MOD_CONFIG "mk8dx-8p/config.txt"
+int fps60_get(const char* root);
+int fps60_set(const char* root, int on);   /* 0 = done, or an errno; everything else in the file stays as it is */

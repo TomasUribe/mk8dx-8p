@@ -30,6 +30,16 @@ namespace mk8p::hud {
     /* UI page show / hide (724464 / 724484): mirrored onto the extra page of a RaceView page. */
     void OnShow(u8* page, s32 arg);
     void OnHide(u8* page, s32 arg);
+    /*
+     * Players 5-8's HUD and FINISH pages stay in state 2 (opening); players 1-4's are in 4 while they race. The "Are you sure you want to quit?" dialog after a race
+     * waits until all pages before it are in 4 or 5: it never came (0.13.0-beta.5 and older, every race with 5-8 players). For that question they are in 4, too.
+     */
+    struct PagesSettled {
+        explicit PagesSettled(u8* mgr);
+        ~PagesSettled();
+        u8* pages[8] = {};
+    };
+    void OnInputFree(u8* mgr, s32 id, s32 to, bool free);
 
     /*
      * Every frame for shared view v (share::BeforeSyncCameras): `half` 1 = player v+5's half, `draw` false on

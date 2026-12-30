@@ -40,6 +40,8 @@ seen() {      # seen <regex> <seconds>: wait until the log has a matching line a
     return 1
 }
 win() { $X find "Mario Kart" 2>/dev/null || true; }
+# the emulator processes (and their AppImage wrappers) that were started with this folder's game
+ours() { pgrep -f "^[^ ]*(/bin/eden|Eden-Linux[^ ]*\.AppImage) $EMU/games/" || true; }
 # which main-menu row is highlighted (yellow): prints single / multi / none, from a screenshot of the Eden window
 menu_row() {
     local f; f=$(mktemp --suffix=.png); $X shot "$W" "$f" >/dev/null 2>&1
@@ -82,6 +84,7 @@ strict)   # Eden must not be running (it rewrites its settings on exit)
 start)
     CFG="${2:-$ROOT/configs/run22.txt}"
     "$0" stop || true
+    while [ -e "$EMU/hold" ]; do sleep 1; done   # `touch $MK8P_EMU/hold`: someone else needs the emulator, wait before the next run
     # Eden needs ~4 GB; started next to a big compile it was killed for lack of memory. Wait (up to 10 minutes) until that much is free
     for i in $(seq 1 120); do
         [ "$(awk '/^MemAvailable/{print int($2 / 1024)}' /proc/meminfo)" -ge "${MINMEM:-6000}" ] && break
@@ -134,20 +137,21 @@ setup)   # one-time after emu/setup.sh: first launch, mirrored pads for players 
     "$0" stop
     ;;
 stop)
-    P=$(ps -eo pid,comm | awk '$2=="eden"{print $1}')
-    if [ -z "$P" ] && ! pgrep -f "Eden-Linux[^ ]*\.AppImage" >/dev/null; then echo "Eden is not running"; exit 0; fi
-    [ -z "$P" ] || kill -TERM $P
+    # only the emulator that runs this folder's game: other projects on this computer start Eden, too
+    P=$(ours)
+    [ -n "$P" ] || { echo "Eden is not running"; exit 0; }
+    kill -TERM $P 2>/dev/null || true
     for i in $(seq 1 40); do   # "Are you sure you want to close Eden?" -> Yes, as soon as the dialog takes it (again until Eden is gone)
-        ps -eo comm | grep -q "^eden$" || break
-        D=$(xwininfo -root -tree | grep -E '^\s+0x[0-9a-f]+ "Eden"' | grep -o '0x[0-9a-f]*' | head -1 || true)
-        if [ -n "$D" ]; then $X focus "$D" >/dev/null 2>&1 && $X click "$D" 245 50 >/dev/null 2>&1 || true; sleep 1; fi
+        [ -n "$(ours)" ] || break
+        # another Eden's dialog has the same title: answer it only while every emulator is ours
+        if ! ps -eo pid=,comm= | awk '$2=="eden"{print $1}' | grep -qvxF "$(ours)"; then
+            D=$(xwininfo -root -tree | grep -E '^\s+0x[0-9a-f]+ "Eden"' | grep -o '0x[0-9a-f]*' | head -1 || true)
+            if [ -n "$D" ]; then $X focus "$D" >/dev/null 2>&1 && $X click "$D" 245 50 >/dev/null 2>&1 || true; sleep 1; fi
+        fi
         sleep 0.25
     done
-    [ -z "$P" ] || ! ps -o comm= -p $P | grep -q "^eden$" || kill -KILL $P 2>/dev/null || true   # it never closed
-    # leftovers of older runs (the AppImage wrapper outlives its eden, and its windows, e.g. the Controller Applet, with it): end them too
-    for P in $(pgrep -f "^[^ ]*Eden-Linux[^ ]*\.AppImage" || true) $(pgrep -f "^/tmp/\.mount_Eden[^ ]*/bin/eden" || true); do kill -TERM "$P" 2>/dev/null || true; done
+    P=$(ours); [ -z "$P" ] || kill -KILL $P 2>/dev/null || true   # it never closed
     sleep 1
-    for P in $(pgrep -f "^[^ ]*Eden-Linux[^ ]*\.AppImage" || true) $(pgrep -f "^/tmp/\.mount_Eden[^ ]*/bin/eden" || true); do kill -KILL "$P" 2>/dev/null || true; done
     ;;
 race)
     N="${2:-5}"

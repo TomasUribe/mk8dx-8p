@@ -512,6 +512,45 @@ namespace mk8p::hud {
             LOG("hud58: player %d's HUD shown (%d); player %d's follows", v + 1, arg, v + 5);
     }
 
+    PagesSettled::PagesSettled(u8* mgr) {
+        if (mgr == nullptr || !On())
+            return;
+        for (s32 v = 0; v < MaxViews; v++) {
+            u8* two[2] = { s_ExtraId[v] != 0 ? ExtraPage(mgr, v) : nullptr, FrontPage(mgr, v) };
+            for (s32 i = 0; i < 2; i++)
+                if (two[i] != nullptr && At<s32>(two[i], 0x120) == 2) {
+                    pages[2 * v + i] = two[i];
+                    At<s32>(two[i], 0x120) = 4;
+                }
+        }
+    }
+    PagesSettled::~PagesSettled() {
+        for (u8* p : pages)
+            if (p != nullptr)
+                At<s32>(p, 0x120) = 2;
+    }
+
+    /*
+     * A dialog ("Quit?") opens only when every page above the one with the input is closed; a menu asks once, and with a no nothing ever comes. A page of
+     * the mod up there = stuck, so the log says which pages were in the way.
+     */
+    void OnInputFree(u8* mgr, s32 id, s32 to, bool free) {
+        static u64 s_Last[256] = {};
+        static u32 s_Lines = 0;
+        if (free || static_cast<u32>(id) >= 256 || s_Lines >= 60)
+            return;
+        u64 now = svcGetSystemTick();
+        if (now - s_Last[id] < 5 * 19200000ul)   /* some ask every frame */
+            return;
+        s_Last[id] = now;
+        s_Lines++;
+        u8** list = At<u8**>(mgr, 0xB58);
+        s32 n = At<s32>(mgr, 0xB50);
+        LOG("ui: page %d has open pages above it (up to %d), %d active", id, to, n);
+        for (s32 i = 0; list != nullptr && i < n; i++)
+            LOG("ui:   [%d] page %u %p state %d flags %x layer %d", i, At<u32>(list[i], game::PageId), list[i], At<s32>(list[i], 0x120), At<u32>(list[i], 0x18C) & 3, At<s32>(list[i], 0x118));
+    }
+
     void OnHide(u8* page, s32 arg) {
         pause::OnShow(page, arg, false);
         if (FrontFollows(page, arg, false))

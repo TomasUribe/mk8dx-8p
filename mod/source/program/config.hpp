@@ -92,6 +92,8 @@ namespace mk8p::config {
         bool nosndsteps = false; /* testing: catch-up steps without the sound jobs (0.11.4+ until 2026-12-24) */
         bool spread58 = false;  /* players 5-8's views are recorded on whichever core is free, not all after player 1's (layers58) */
         bool redraw60 = false;  /* 3 and more views: each is drawn anew in every frame, not every other one (off: more work for the graphics chip) */
+        s32 sndsolo = -1;      /* testing: only the sounds of this kart (0-9) start */
+        bool nobgm = false;    /* testing: no music and no course sounds */
         bool sound58 = false;   /* players 5-8 hear their own kart like players 1-4 (sounds.hpp) */
         bool wind58 = false;    /* 5-8 players: the wind noise of several slipstreams at once is as loud as that of one */
         bool lan4 = false;     /* wireless and LAN play with up to 4 players on this console (main menu: 1p to 4p) */
@@ -101,6 +103,7 @@ namespace mk8p::config {
         bool sndprobe = false;  /* log how the race's sound treats every kart */
         bool calcprof = false;  /* testing: what a race's logic step spends its time on, logged at the end of the race (pace.cpp) */
         u32 fpscap = 0;         /* testing: at most this many pictures a second in races (0 = off) */
+        bool turbo = false;     /* testing: nine logic steps a picture while a race runs, to reach its end quickly (needs realspeed) */
         bool frametrace = false; /* probe: per-frame order of the calc / camera / draw steps around race start and pauses */
     };
 

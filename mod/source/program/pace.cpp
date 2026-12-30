@@ -312,7 +312,10 @@ namespace mk8p::pace {
                         s_Debt -= s_Debt / 64;                     /* the screen isn't exactly 59.94: a small rest must not grow into a step */
                     if (s_Debt < -Step)
                         s_Debt = -Step;
-                    for (s32 i = 0; i < MaxExtra && s_Debt >= Step - Jitter; i++) {
+                    s32 most = MaxExtra;
+                    if (config::Get().turbo && *reinterpret_cast<s32*>(pause::RaceState()) == 6)   /* testing: to the results quickly */
+                        most = 8, s_Debt = most * Step;
+                    for (s32 i = 0; i < most && s_Debt >= Step - Jitter; i++) {
                         s_RaceStep = false;
                         u64 from = Now();
                         ExtraStep(framework);

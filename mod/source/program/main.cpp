@@ -1715,6 +1715,14 @@ namespace {
     };
 
     /* dual8: the scene updates B's active pages (its cursor pages) outside B's context; their lookups by page id must find B's pages */
+    HOOK_DEFINE_TRAMPOLINE(UiInputFreeHook) {
+        static bool Callback(u8* mgr, s32* id, s32* to) {
+            hud::PagesSettled settled(mgr);
+            bool free = Orig(mgr, id, to);
+            hud::OnInputFree(mgr, *id, *to, free);
+            return free;
+        }
+    };
     HOOK_DEFINE_TRAMPOLINE(PageActivateHook) {
         static void Callback(u8* mgr, s32* key, u32 flag) {
             if (!selscreen::ActiveInB(mgr, *key))
@@ -2167,11 +2175,21 @@ namespace {
     HOOK_DEFINE_TRAMPOLINE(SoundEmit) {
         static void Callback(void* user, u8* asset, u64* handle) {
             u32* off = asset != nullptr ? At<u32*>(asset, 8) : nullptr;
+            u8* main = reinterpret_cast<u8*>(exl::util::modules::GetTargetStart());
+            const char* name = off == nullptr ? "" : reinterpret_cast<const char*>((*At<u64*>(main, game::SoundNameMask) | *off) + (*off < *At<u64*>(main, game::SoundNameWrap) ? 0x100000000ull : 0));
+            /* testing: nobgm = no music and no course sounds, sndsolo = of the karts' sounds only one kart's. Whoever asked gets an empty handle */
+            auto is = [&](const char* start) { return std::strncmp(name, start, std::strlen(start)) == 0; };
+            bool skip = config::Get().nobgm && (is("BGM_") || is("pBGM") || is("pSE_"));
+            if (config::Get().sndsolo >= 0 && user != sounds::g_SoloUser && (std::strstr(name, "_K_") != nullptr || is("SE_KT") || is("GND_") || is("SE_OBJ") || is("SE_ITM") || is("VOICE")))
+                skip = true;
+            if (skip) {
+                if (handle != nullptr)
+                    handle[0] = handle[1] = 0;
+                return;
+            }
             Orig(user, asset, handle);
             if (off == nullptr)
                 return;
-            u8* main = reinterpret_cast<u8*>(exl::util::modules::GetTargetStart());
-            const char* name = reinterpret_cast<const char*>((*At<u64*>(main, game::SoundNameMask) | *off) + (*off < *At<u64*>(main, game::SoundNameWrap) ? 0x100000000ull : 0));
             if (config::Get().sndlog)
                 LOG("snd: %p %s", user, name);
             if (!config::Get().wind58 || config::g_RequestedPlayers <= 4 || handle == nullptr || handle[0] == 0)
@@ -2584,6 +2602,7 @@ namespace {
             MenuKartCtlHook::InstallAtOffset(game::MenuKartCtlUpdate.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
             PageActivateHook::InstallAtOffset(game::UiActivate.offset);
+            UiInputFreeHook::InstallAtOffset(game::UiInputFree.offset);
             GridPlaceCursorsHook::InstallAtOffset(game::GridPlaceCursors.offset);
             BPageTick::InstallAtOffset(game::PageTick.offset);
             SlotReadyHook::InstallAtOffset(game::SlotReady.offset);
@@ -2642,7 +2661,7 @@ namespace {
             DriverUnitCtor::InstallAtOffset(game::DriverUnitCtor.offset);
         if (f.human58)
             AudioHumanReg::InstallAtOffset(game::AudioHumanReg.offset);
-        if (f.sndlog || f.wind58)
+        if (f.sndlog || f.wind58 || f.nobgm || f.sndsolo >= 0)
             SoundEmit::InstallAtOffset(game::SoundEmit.offset);
         if (f.wind58)
             WindVolumes::InstallAtOffset(game::KartSoundsCalc.offset);
@@ -2658,7 +2677,7 @@ namespace {
             ControllerByIdxHook::InstallAtOffset(game::ControllerByIdx.offset);
             ControllerByIdx2Hook::InstallAtOffset(game::ControllerByIdx2.offset);
         }
-        if (f.sound58 && f.layers58) {
+        if ((f.sound58 && f.layers58) || f.sndsolo >= 0) {
             KartSoundPosHook::InstallAtOffset(game::KartSoundPos.offset);
             KartSoundViewsHook::InstallAtOffset(game::KartSoundViews.offset);
         }

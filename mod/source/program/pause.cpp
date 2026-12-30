@@ -22,6 +22,7 @@ namespace mk8p::pause {
         /* Requested by a driven kart's input step (race logic thread), taken by Tick on the UI thread. -1 = none. */
         volatile s32 s_Pending = -1;
         u32 s_PendingAge = 0;
+        u32 s_SinceResume = 100;   /* ticks */
         /* The pad that runs the pause menu: set once the pause started, live (s_Handover) when its pause button is up again. */
         volatile s32 s_Pad = -1;
         volatile bool s_Handover = false;
@@ -237,7 +238,7 @@ namespace mk8p::pause {
     }
 
     void Request(s32 slot) {
-        if (!config::Get().pause58 || slot < 0 || slot >= drive::MaxExtra || s_Pending >= 0)
+        if (!config::Get().pause58 || slot < 0 || slot >= drive::MaxExtra || s_Pending >= 0 || s_Paused || s_SinceResume < 10)   /* the Plus that resumes is no new request */
             return;
         s_PendingAge = 0;
         s_Pending = slot;
@@ -537,6 +538,7 @@ namespace mk8p::pause {
         bool paused = PausedNow(race);
         if (paused) {
             s_Paused = true;
+            s_Pending = -1;   /* two players' Plus at once, or a Plus during the pause: it paused the race a second time right after the resume */
             PollAssists();
             /* Hand the menu over once the button that paused is released: its press edge would resume at once on slot 0. */
             if (s_Pad >= 0 && !s_Handover && PauseButtonUp(s_Pad)) {
@@ -551,7 +553,10 @@ namespace mk8p::pause {
             s_Paused = false;
             s_Pad = -1;
             s_Handover = false;
+            s_Pending = -1;
+            s_SinceResume = 0;
         }
+        s_SinceResume++;
         s32 slot = s_Pending;
         if (slot < 0)
             return;

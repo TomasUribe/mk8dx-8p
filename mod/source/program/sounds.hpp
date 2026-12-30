@@ -8,6 +8,7 @@
  * one of players 1-4. Here such a kart's sounds are placed as far from a listener, and in the same direction, as the kart is from its own camera.
  */
 namespace mk8p::sounds {
+    extern void* g_SoloUser;   /* sndsolo (testing): the one kart whose sounds start */
     void AfterPosition(u8* kartSound);   /* after AEB88 */
     void AfterViews(u8* mgr);            /* after AA208 */
 }

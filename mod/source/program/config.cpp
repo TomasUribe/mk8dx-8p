@@ -40,7 +40,7 @@ namespace mk8p::config {
             F(wait58) F(stateprobe) F(camhalf1) F(widebattle58) F(hudcol58) F(autodrive58) F(podium8chars) F(cap58)
             F(drivemanual) F(padstack) F(applet8) F(slow58) F(phase58) F(ahead58) F(target58) F(noclip58) F(flip58)
             F(frametrace) F(blank58) F(hud58) F(grid58) F(spare58) F(iconstress) F(vpad58) F(selprobe) F(slotprobe) F(hwtest) F(vmirror58) F(steady58)
-            F(randpicks58) F(verbose) F(realspeed) F(calcprof) F(p1wild) F(nosndsteps) F(spread58) F(sndprobe) F(sndlog) F(wind58) F(sound58) F(redraw60) F(windtest) F(lan4) F(lansolo)
+            F(randpicks58) F(verbose) F(realspeed) F(calcprof) F(p1wild) F(nosndsteps) F(spread58) F(sndprobe) F(sndlog) F(nobgm) F(wind58) F(sound58) F(redraw60) F(turbo) F(windtest) F(lan4) F(lansolo)
         };
 #undef F
 
@@ -60,6 +60,8 @@ namespace mk8p::config {
             if (tok == "autodrive14") {
                 s_Flags.autodrive58 = true;
                 s_Flags.autodrive14 = true;
+            } else if (tok.size() == 9 && tok.substr(0, 8) == "sndsolo=" && tok[8] >= '0' && tok[8] <= '9') {
+                s_Flags.sndsolo = tok[8] - '0';
             } else if (tok.size() >= 10 && tok.size() <= 11 && tok.substr(0, 9) == "testitem=" && tok[9] >= '0' && tok[9] <= '9') {
                 s_Flags.testitem = tok[9] - '0';
                 if (tok.size() == 11 && tok[10] >= '0' && tok[10] <= '9')
