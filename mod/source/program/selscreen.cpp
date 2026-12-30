@@ -1556,7 +1556,12 @@ namespace mk8p::selscreen {
         s_BackPending = false;
         /* the character screen's setup again for B (panels back in character mode, cursors placed), in B's context, then running with everyone un-confirmed */
         EnterB();
+        /* +0x8C5, set for the cursors' places in UpdateB, also means "ask before leaving" to the setup: the back button got the question's state as its target,
+         * and B opened a dialog without a text (console, semsem, beta 7) */
+        u8 cursorInit = bf[0x8C5];
+        bf[0x8C5] = 0;
         Fn<void (*)(u8*)>(game::SelSetup)(bf);
+        bf[0x8C5] = cursorInit;
         At<s32>(bf, 0x120) = 4;
         for (s32 k = 0; k < 4; k++) {
             At<s32>(bf, 0x904 + 8 * k) = 3;
@@ -1568,6 +1573,25 @@ namespace mk8p::selscreen {
         LOG("dual8: back to the character screen: players 5-8 un-confirmed");
     }
 
+    /*
+     * Back from the rules to the kart parts: the game folded players 1-4's "Ready!" plates on the way out (4C3360) and sets their slots up again. Players 5-8 get
+     * the same, or they stay ready, B takes nothing back, and the next way to the characters and in again starts from the old state (console: crash).
+     */
+    static void BackToPartsB() {
+        u8* bp = s_BPages[KParts];
+        for (u32 k = 0; k < 4 && k < At<u32>(bp, 0x450); k++)
+            if (u8* plate = At<u8**>(bp, 0x458)[k])
+                Fn<void (*)(u8*)>(game::ReadyPlateFold)(plate);
+        for (s32 k = 0; k < 4; k++)
+            if (s_Strips[1][k].slot != nullptr)
+                HideWhileClosed(s_Strips[1][k].slot, s_SlotHidden[k], true);   /* until players 1-4's windows open */
+        At<u8>(bp, 0x158) = 0;
+        s_Phase = 1;
+        s_PartsStarted = false;
+        s_BackPending = false;
+        LOG("dual8: back to the kart parts: players 5-8 choose again");
+    }
+
     bool HoldTransition(u8* self, u8* target, uintptr_t caller) {
         if (!s_BReady || !config::Get().dual8)
             return false;
@@ -1576,7 +1600,10 @@ namespace mk8p::selscreen {
                 /* a part of B's panels page (in the scene's active list, so it gets players 1-4's input: the back button) moved B's flow: that was meant for A's */
                 LOG("dual8: players 1-4's transition on B's page %u (target +%lx, from main+%lx) sent to A's", BIds[k], static_cast<unsigned long>(target - self),
                     static_cast<unsigned long>(caller));
-                Fn<u64 (*)(u8*, u8*)>(game::PageTransition)(s_ASaved[k], s_ASaved[k] + (target - self));
+                ptrdiff_t to = target - self;
+                if (k == KChara && to == 0x398 && s_ASaved[k][0x8C4] == 0 && s_ASaved[k][0x8C5] == 0)
+                    to = 0x220;   /* the question before leaving, which players 1-4's screen hasn't set up: straight back */
+                Fn<u64 (*)(u8*, u8*)>(game::PageTransition)(s_ASaved[k], s_ASaved[k] + to);
                 return true;
             }
         if (s_InB && IsBList(self))
@@ -2057,8 +2084,15 @@ namespace mk8p::selscreen {
                     }
         /* the parts flow's own grid (body / tire / glider columns per slot): A's cursors are activated by the page activation (8BB4FC -> 8AFDD0) */
         if (u8* pg = At<u8*>(b, 0x1B0)) {
-            Fn<void (*)(u8*)>(game::GridActivateAll)(pg);
             u8* ag = At<u8*>(a, 0x1B0);
+            for (s32 k = 0; k < 4 && ag != nullptr; k++)   /* back from the rules players 1-4 start on the glider, not on the body */
+                if (At<u32>(ag, 0x30 + 0x20 * k) < At<u32>(pg, 0x10))
+                    At<u32>(pg, 0x30 + 0x20 * k) = At<u32>(ag, 0x30 + 0x20 * k);
+            Fn<void (*)(u8*)>(game::GridActivateAll)(pg);
+            for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++)   /* the name under the kart: of the column the cursor starts on */
+                if (u32 cell = At<u32>(pg, 0x30 + 0x20 * k); cell % 3 != 0 && cell < At<u32>(pg, 0x10))
+                    if (u8* part = At<u8**>(pg, 0x18)[cell])
+                        Fn<void (*)(u8*, u32, u32)>(game::PartsNamePlate)(b, static_cast<u32>(k), At<u32>(part, 0x18));
             LOG("dual8: B's parts grid %p cells %u slot states %u %u %u %u cells %u %u %u %u | A's states %u %u %u %u cells %u %u %u %u", pg, At<u32>(pg, 0x10), At<u32>(pg, 0x28), At<u32>(pg, 0x48),
                 At<u32>(pg, 0x68), At<u32>(pg, 0x88), At<u32>(pg, 0x30), At<u32>(pg, 0x50), At<u32>(pg, 0x70), At<u32>(pg, 0x90), ag ? At<u32>(ag, 0x28) : 99, ag ? At<u32>(ag, 0x48) : 99,
                 ag ? At<u32>(ag, 0x68) : 99, ag ? At<u32>(ag, 0x88) : 99, ag ? At<u32>(ag, 0x30) : 99, ag ? At<u32>(ag, 0x50) : 99, ag ? At<u32>(ag, 0x70) : 99, ag ? At<u32>(ag, 0x90) : 99);
@@ -2077,6 +2111,50 @@ namespace mk8p::selscreen {
                     LOG("dual8:   reel+%x A %08x %08x %08x %08x | B %08x %08x %08x %08x", w, At<u32>(ar, w), At<u32>(ar, w + 4), At<u32>(ar, w + 8), At<u32>(ar, w + 12), At<u32>(br, w), At<u32>(br, w + 4),
                         At<u32>(br, w + 8), At<u32>(br, w + 12));
         }
+    }
+
+    /*
+     * The white glow behind a chosen character. The cells on the screen are players 1-4's; the game lights one when it is decided (cell vtable +0xF8) and puts it out
+     * when none of the grid's four slots has it any more (+0x100). Players 5-8 choose on their own copy of the grid, which isn't drawn.
+     */
+    static void GlowB() {
+        static u8* s_Grid = nullptr;
+        static u64 s_Lit = 0, s_HadA = 0;
+        u8* a = s_ASaved[KChara] != nullptr ? At<u8*>(s_ASaved[KChara], 0x1B0) : nullptr;
+        u8* b = At<u8*>(s_BPages[KChara], 0x1B0);
+        if (a == nullptr || b == nullptr)
+            return;
+        if (a != s_Grid) {
+            s_Grid = a;
+            s_Lit = s_HadA = 0;
+        }
+        /* a chosen cell takes no cursor (and makes no sound under one) for +0x162 ticks; nothing counts them down on the copy, so it stayed mute for good */
+        for (u32 i = 0; i < At<u32>(b, 0x10); i++)
+            if (u8* part = At<u8**>(b, 0x18)[i]; part != nullptr && At<u16>(part, 0x130) != 0 && At<u16>(part, 0x132) != 0)
+                At<u16>(part, 0x130)--;
+        auto chosen = [](u8* grid, s32 n) {
+            u64 cells = 0;
+            for (s32 k = 0; k < n && k < 4; k++)
+                if (u32 cell = At<u32>(grid, 0x30 + 0x20 * k); (At<u32>(grid, 0x28 + 0x20 * k) | 1) == 7 && cell < 64)
+                    cells |= 1ull << cell;
+            return cells;
+        };
+        u64 byA = chosen(a, 4), byB = chosen(b, config::g_RequestedPlayers - 4);
+        u64 light = byB & (~s_Lit | (s_HadA & ~byA));   /* new, or players 1-4 have just put it out */
+        u64 out = s_Lit & ~byB & ~byA;
+        for (u32 i = 0; i < At<u32>(a, 0x10) && i < 64 && (light | out) != 0; i++)
+            if (u8* part = ((light | out) >> i & 1) != 0 ? At<u8**>(a, 0x18)[i] : nullptr) {
+                u8* cell = part - 0x30;
+                (*reinterpret_cast<void (**)(u8*)>(At<uintptr_t>(cell, 0) + ((light >> i & 1) != 0 ? 0xF8 : 0x100)))(cell);
+            }
+        static u32 tick = 0;
+        if (config::Get().selprobe && (byA | byB) != 0 && ++tick % 60 == 0)
+            for (u32 i = 0; i < At<u32>(a, 0x10) && i < 64; i++)
+                if (((byA | byB) >> i & 1) != 0)
+                    LOG("glow: cell %u chosen by A %d B %d; busy A %u of %u, B %u of %u", i, (s32)(byA >> i & 1), (s32)(byB >> i & 1), At<u16>(At<u8**>(a, 0x18)[i], 0x130),
+                        At<u16>(At<u8**>(a, 0x18)[i], 0x132), At<u16>(At<u8**>(b, 0x18)[i], 0x130), At<u16>(At<u8**>(b, 0x18)[i], 0x132));
+        s_Lit = byB;
+        s_HadA = byA;
     }
 
     /* dual8: the scene updates the active pages from the top and stops after the first input-owning page, so B's pages (under A's flow) are not updated
@@ -2265,6 +2343,7 @@ namespace mk8p::selscreen {
                 if (u8* lg = s_ListOpen[k] ? At<u8*>(s_BPages[1 + k], 0x1B0) : nullptr)
                     Fn<void (*)(u8*)>(game::GridPlaceCursors)(lg);
             static u32 n = 0;
+            GlowB();
             if (config::Get().selprobe && ++n % 600 == 300) {
                 u8* um = Manager();
                 u8* cp = Fn<u8* (*)()>(game::CursorPage)();
@@ -2335,6 +2414,8 @@ namespace mk8p::selscreen {
         if (s_BReady)
             for (s32 k = 1; k < BCount; k++)
                 Fn<void (*)(u8*, s32)>(game::PageShow)(s_BPages[k], arg);
+        if (s_BReady && s_Phase == 2)
+            BackToPartsB();
     }
 
     void OnHide(u8* page, s32 arg) {

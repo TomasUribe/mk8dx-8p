@@ -1,5 +1,24 @@
 # Status log (newest first)
 
+## 2026-12-30 (after 0.13.0-beta.7, emulator): select screens, from semsem's beta 7 report
+
+- **Rules, back to the kart parts: players 5-8 stayed "Ready!", B did nothing, and going on back to the characters crashed the console a few seconds later** (semsem; the first two reproduced, the
+  crash not). `s_Phase` stayed 2 after "on to the rules", so nothing of players 5-8 was set up again, `BackToCharaB` was skipped, and the next way to the parts started on the old state.
+  `BackToPartsB` (page 22 shown in phase 2) now folds their plates (47A290, as the game does for players 1-4 in 4C3360) and lets `StartPartsB` run again. They start on the column players 1-4
+  start on (the glider), with that column's name under the kart (4C1FE0).
+- **An empty window with OK on the character screen** (semsem, "only happened once"; reproduced: characters, parts, back, B). The character flow's setup (4B74A4) reads +0x8C5 as "ask before leaving"; we set
+  it for the cursors' places and call the setup again on the way back, so players 1-4's back button got the question's state (+0x398) as its target instead of +0x220. Cleared around the call, and
+  a +0x398 that players 1-4's own screen has not set up goes to +0x220.
+- **No white square behind players 5-8's characters** (semsem): the glow (cell vtable +0xF8 / +0x100) played on their own copy of the grid, which isn't drawn. `GlowB` lights players 1-4's cells for them.
+  Checked with players 2 and 5 on Mario: on while either holds him, whoever takes back first, off after both.
+- **Player 6's cursor silent over player 5's character** (semsem): a chosen cell ignores cursors for +0x162 ticks (1), and nothing counted them down on the copy. `GlowB` does. With `sndlog`:
+  the "Select" sound starts when player 6 comes back over Mario, chosen by player 5.
+- **Kart parts windows "a bit off when spawning"** (semsem, not sure): in the video all six fade in and grow together. Nothing changed.
+- **Players 5 / 6 silent on the console: still open, or fixed.** semsem's report doesn't say. The console's `sounds:` lines (5 players, player 5 driving) match the emulator's: up to 72 sounds
+  started per 15 s for kart 5, none refused or dropped, same listener, volumes and flags. To ask.
+- **Tests on this build (emulator, strict):** semsem's steps (rules, parts, characters, parts, rules, race) with 6 players; races with 4, 5, 6 and 8 players, a 6-player Balloon Battle, 6 players with a
+  pause, the results and Quit: all passed, 0 bad accesses. Unit tests and code sites. **Not on a console.**
+
 ## 2026-12-30 (0.13.0-beta.7, emulator): fixes from semsem's beta 6 report
 
 - **The cameras of players 5-8 wobbled in the countdown** (semsem). Not the auto-accelerate: it is enough that player v+1 holds the accelerator. `StartSweep` carries view v's
