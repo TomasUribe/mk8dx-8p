@@ -1,6 +1,6 @@
 # Status log (newest first)
 
-## 2026-12-29 (after 0.13.0-beta.5, not released): Quit after a race, 60 fps switch in the app, a pause that came back
+## 2026-12-29 (0.13.0-beta.6, emulator): Quit after a race, 60 fps switch in the app, a pause that came back
 
 - **App:** Y (or a touch) switches `redraw60` in `mk8dx-8p/config.txt`, asked for by semsem on GBAtemp. It takes the `#` off or puts it back and changes nothing else in the file
   (`fps60_set`; the new file is complete on the card before the old one goes). The app also shows the whole version, "-beta.N" included. Checked on the PC (`tests/run_app_test.sh`) and in the emulator.
