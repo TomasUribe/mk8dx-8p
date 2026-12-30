@@ -10,6 +10,8 @@
 namespace mk8p::pace {
     void Install();            /* realspeed, or fpscap= (testing) */
     void OnRaceStep();         /* the race logic ran (KartDirector::CalcAI) */
+    bool CatchingUp();         /* in a step without a picture */
+    void LatePause(u8* race);  /* after the menus' update: a pause asked for in such a step */
     /* around SystemTask::calcFrame: effects and model animations get the time of all steps since the last picture */
     void BeforePicture(u8* task);
     void AfterPicture(u8* task);

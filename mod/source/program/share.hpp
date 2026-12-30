@@ -61,6 +61,9 @@ namespace mk8p::share {
     void BeforeSyncCameras(u8* re);
     /* After the camera manager's per-frame update: right-half frames get kart v+4's camera in view v. */
     void AfterCameraCalc(u8* camMgr);
+    void KartVisible(u8* kart, bool on, bool shadow, bool ownToo);   /* after the game's own for views 0-3 */
+    void KartOpacity(u8* unit, f32 mine, f32 others);
+    void LapObjects(u8* mgr, bool fresh);   /* after the game's own update for views 0-3 */
     /* Every race logic frame (KartCalcAI): pairing clock, `bind58` rebinding and `hudalt` view-entry switching. */
     void BeforeRaceFrame(bool newRace);
     /* Plus on controllers 5-8: shift the frame pairs by one (if the halves flicker between two karts). */

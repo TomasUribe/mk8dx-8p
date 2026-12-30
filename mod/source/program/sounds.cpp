@@ -1,5 +1,8 @@
 #include "sounds.hpp"
 
+#include <atomic>
+#include <cstdio>
+
 #include "config.hpp"
 #include "game.hpp"
 #include "lib.hpp"
@@ -37,6 +40,93 @@ namespace mk8p::sounds {
         }
     }
 
+    constexpr s32 Karts = 8;
+    static void* s_User[Karts] = {};
+    static std::atomic<u32> s_Asked[Karts], s_Got[Karts];
+    static std::atomic<u32> s_Drops, s_Refused, s_Updates;
+    static std::atomic<s32> s_MostVoices, s_DropLow{ 999 }, s_DropHigh{ -1 };
+
+    void Started(void* user, bool sounding) {
+        for (s32 k = 0; k < Karts; k++)
+            if (user != nullptr && user == s_User[k]) {
+                s_Asked[k]++;
+                if (sounding)
+                    s_Got[k]++;
+                return;
+            }
+    }
+
+    void VoiceRefused() { s_Refused++; }
+
+    void VoicesUpdated(u8* voices, void (*orig)(u8*, u32), u32 arg) {   /* on the sound thread */
+        s32 n = At<s32>(voices, 0x10);
+        static bool s_Was[96];
+        bool all = n <= 96;
+        for (s32 i = 0; all && i < n; i++)
+            s_Was[i] = At<u8**>(voices, 8)[i][0x28] != 0;
+        orig(voices, arg);
+        s_Updates++;
+        if (n > s_MostVoices)
+            s_MostVoices = n;
+        s32 drops = At<s32>(voices, 0x24);
+        if (drops <= 0)
+            return;
+        s_Drops += static_cast<u32>(drops);
+        for (s32 i = 0; all && i < n; i++) {
+            u8* v = At<u8**>(voices, 8)[i];
+            if (!s_Was[i] || v[0x28] != 0)
+                continue;
+            s32 prio = At<s32>(v, 0xA4);
+            if (prio < s_DropLow)
+                s_DropLow = prio;
+            if (prio > s_DropHigh)
+                s_DropHigh = prio;
+        }
+    }
+
+    void Report(u8* mgr) {
+        static u32 s_Calc = 0, s_Told = 0;
+        static u8* s_Mgr = nullptr;
+        if (mgr != s_Mgr) {
+            s_Mgr = mgr;
+            s_Calc = s_Told = 0;
+        }
+        if (config::g_RequestedPlayers <= 4 || ++s_Calc % 900 != 0 || s_Told >= 12)
+            return;
+        s_Told++;
+        char buf[420];
+        s32 p = std::snprintf(buf, sizeof(buf), "voices at most %d, refused %u, dropped %u (priority %d to %d) in %u updates; budget %d, listeners %d;", s_MostVoices.load(), s_Refused.load(),
+            s_Drops.load(), s_DropLow.load(), s_DropHigh.load(), s_Updates.load(), At<s32>(mgr, 0x110), At<s32>(mgr, MgrViews));
+        for (ptrdiff_t list : { 0x50, 0x70, 0x88 })
+            for (u8* n = At<u8*>(mgr, list + 8); n != nullptr && n != mgr + list && p < 360; n = At<u8*>(n, 8)) {
+                u8* k = At<u8*>(n, 0x10);
+                s32 kart = At<s32>(k, Kart);
+                if (kart != 0 && (kart < FirstKart || kart >= FirstKart + static_cast<s32>(config::g_RequestedPlayers) - 4))
+                    continue;
+                p += std::snprintf(buf + p, sizeof(buf) - p, " [kart %d listener %d watched %d quiet %d away %d started %u of %u]", kart, At<s32>(k, View), k[Watched], k[0x16F4],
+                    static_cast<s32>(__builtin_sqrtf(At<f32>(k, 0x10C))), s_Got[kart].exchange(0), s_Asked[kart].exchange(0));
+            }
+        LOG("sounds: %s", buf);
+        /* the listeners themselves: what mutes a kart's sounds (BC09C, BB574) */
+        u8* first = At<u8*>(mgr, MgrKarts + 8);
+        if (first == nullptr || first == mgr + MgrKarts)
+            first = At<u8*>(mgr, 0x70 + 8) != mgr + 0x70 ? At<u8*>(mgr, 0x70 + 8) : nullptr;
+        u8* l = first != nullptr ? At<u8*>(At<u8*>(first, 0x10), Listeners) : nullptr;
+        if (l == nullptr)
+            return;
+        p = std::snprintf(buf, sizeof(buf), "%d, flags %d %d %d %d;", At<s32>(l, ListenerCount), l[0x608], l[0x609], l[0x60A], l[0x60B]);
+        for (s32 i = 0; i < 4; i++) {
+            u8* e = l + i * ListenerSize;
+            p += std::snprintf(buf + p, sizeof(buf) - p, " [kart %d volume %.2f x %.2f, flags %d %d %d %d]", At<s32>(e, 0x170), At<f32>(e, 0x180), At<f32>(e, 0x1C0), e[0x1C8], e[0x1C9],
+                e[0x1CB], e[0x1CC]);
+        }
+        LOG("sounds: listeners %s", buf);
+        s_MostVoices = 0;
+        s_Refused = s_Drops = s_Updates = 0;
+        s_DropLow = 999;
+        s_DropHigh = -1;
+    }
+
     /* sndprobe: where the game's listener is, seen by its player's camera, and how both see the kart */
     static void ProbeListener(u8* sound, s32 kart) {
         static u32 s_N = 0;
@@ -59,6 +149,12 @@ namespace mk8p::sounds {
             ProbeListener(sound, kart);
         if (config::Get().sndsolo == kart && At<u8*>(sound, 0x50) != nullptr)
             g_SoloUser = At<u8*>(sound, 0x50) + 0x148;   /* what the sounds start with (sndlog) */
+        if (kart >= 0 && kart < Karts && At<u8*>(sound, 0x50) != nullptr) {
+            void* user = At<u8*>(sound, 0x50) + 0x148;
+            if (config::Get().sndlog && user != s_User[kart])
+                LOG("snd: %p is kart %d's", user, kart);
+            s_User[kart] = user;
+        }
         const f32* eye;   /* position, look-at point, up */
         if (slot < 0 || slot >= Extra || share::ExtraTarget(slot, eye) != kart)
             return;

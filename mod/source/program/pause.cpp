@@ -1,4 +1,5 @@
 #include "pause.hpp"
+#include "pace.hpp"
 #include "selscreen.hpp"
 
 #include <cstring>
@@ -36,7 +37,9 @@ namespace mk8p::pause {
                 return nullptr;
             for (u32 id : { game::RacePageId, game::RacePageIdAlt }) {
                 if (id < At<u32>(mgr, 0x28))
-                    if (u8* page = At<u8**>(mgr, 0x30)[id])
+                    /* the select screens' copies borrow free ids, the parts cursor's this one: a byte of it read as "paused" on a console,
+                     * and players 5-8's assist buttons there counted twice (semsem, beta 6) */
+                    if (u8* page = At<u8**>(mgr, 0x30)[id]; page != nullptr && At<uintptr_t>(page, 0) == Base() + game::RacePageVtable)
                         return page;
             }
             return nullptr;
@@ -245,6 +248,11 @@ namespace mk8p::pause {
     }
 
     bool Paused() { return s_Paused; }
+    bool RacePaused() {
+        u8* race = RacePage();
+        return race != nullptr && PausedNow(race);
+    }
+    u8* CurrentRacePage() { return RacePage(); }
 
     static void Defaults() {   /* assist58 (testing): players 5-8 start with auto-accelerate on, too */
         static bool s_Done = false;
@@ -565,7 +573,7 @@ namespace mk8p::pause {
             return;
         }
         /* Not now (still racing the countdown / intro / finish, or the game's cooldown after the last resume): try again next tick. */
-        if (!RacingNow(race) || race[game::RacePauseOwner] != 0)
+        if (!RacingNow(race) || race[game::RacePauseOwner] != 0 || pace::CatchingUp())
             return;
         s_Pending = -1;
         /* Same call as the game's own event handler (5379B0) makes for slot 0's Plus: owner byte = slot + 1 = 1. */

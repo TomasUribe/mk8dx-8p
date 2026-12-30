@@ -26,7 +26,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.13.0-beta.6"
+#define MK8P_VERSION "0.13.0-beta.7"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -1372,6 +1372,7 @@ namespace {
             hwtest::Tick();
             if (config::Get().rumble58)
                 drive::RumbleWatchdog();
+            pace::LatePause(pause::CurrentRacePage());
             if (config::Get().pause58)
                 pause::Tick();
             if (config::Get().hud58)
@@ -2108,6 +2109,43 @@ namespace {
         }
     };
 
+    HOOK_DEFINE_TRAMPOLINE(KartVisibleHook) {
+        static void Callback(u8* kart, u32 on, u32 shadow, u32 ownToo) {
+            Orig(kart, on, shadow, ownToo);
+            share::KartVisible(kart, (on & 1) != 0, (shadow & 1) != 0, (ownToo & 1) != 0);
+        }
+    };
+    /* layers58: views 4-7 pick an opacity too, entry v - 4 (their pick is all zeros in the game: see-through models vanished for players 5-8). */
+    HOOK_DEFINE_TRAMPOLINE(ViewPickHook) {
+        static void Callback(u8* ctx, u32 view, u32 buffer) {
+            Orig(ctx, view, buffer);
+            u32 v = view & 0xFF;
+            if (v < 4 || v >= 8)
+                return;
+            f32 pick[4] = {v == 4 ? 1.0f : 0.0f, v == 5 ? 1.0f : 0.0f, v == 6 ? 1.0f : 0.0f, v == 7 ? 1.0f : 0.0f};
+            u8* blocks = At<u8*>(ctx, 0xB8);
+            for (u32 i = 0, n = At<u32>(ctx, 0xB0); i < n; i++) {
+                u8* b = blocks + i * 0x80;
+                reinterpret_cast<void (*)(u8*, u8*, u32, const void*, u32, u32)>(Base() + game::UniformWrite)(b + 8, At<u8*>(b, 0x18), 0x18, pick, 0, 1);
+            }
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(KartOpacityHook) {
+        static void Callback(u8* unit, f32 mine, f32 others) {
+            Orig(unit, mine, others);
+            share::KartOpacity(unit, mine, others);
+        }
+    };
+
+    HOOK_DEFINE_TRAMPOLINE(LapObjectsHook) {
+        static void Callback(u8* mgr) {
+            const s32* shown = reinterpret_cast<const s32*>(mgr + 0x18);
+            bool fresh = shown[0] < 0 && shown[1] < 0 && shown[2] < 0 && shown[3] < 0;
+            Orig(mgr);
+            share::LapObjects(mgr, fresh);
+        }
+    };
+
     HOOK_DEFINE_TRAMPOLINE(CamViewTargetHook) {
         static s32 Callback(u8* camMgr, u32 view) {
             if (share::NoClipFor(view))
@@ -2190,6 +2228,7 @@ namespace {
             Orig(user, asset, handle);
             if (off == nullptr)
                 return;
+            sounds::Started(user, handle == nullptr || handle[0] != 0);
             if (config::Get().sndlog)
                 LOG("snd: %p %s", user, name);
             if (!config::Get().wind58 || config::g_RequestedPlayers <= 4 || handle == nullptr || handle[0] == 0)
@@ -2290,8 +2329,20 @@ namespace {
                 }
             }
             Orig(mgr);
+            sounds::Report(static_cast<u8*>(mgr));
             if (config::Get().sndprobe)
                 ProbeSounds(static_cast<u8*>(mgr));
+        }
+    };
+    HOOK_DEFINE_TRAMPOLINE(VoicesUpdateHook) {
+        static void Callback(u8* voices, u32 arg) { sounds::VoicesUpdated(voices, [](u8* v, u32 a) { Orig(v, a); }, arg); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(VoiceAllocHook) {
+        static u8* Callback(u8* voices) {
+            u8* v = Orig(voices);
+            if (v == nullptr)
+                sounds::VoiceRefused();
+            return v;
         }
     };
 
@@ -2337,11 +2388,12 @@ namespace {
         static void Callback(u8* mgr) { Orig(mgr); sounds::AfterViews(mgr); }
     };
 
-    /* testitem=N: player 1's item boxes always give item N (5 = Blooper) */
+    /* testitem=N: the item boxes always give players 1 and 5-8 item N (5 = Blooper) */
     HOOK_DEFINE_TRAMPOLINE(ItemBoxGiveHook) {
         static void Callback(u8* owner, u32 slot, s32* item, u32 flag) {
             s32 mine = config::Get().testitem;
-            Orig(owner, slot, At<s32>(owner, game::ItemOwnerKart) == 0 ? &mine : item, flag);
+            s32 kart = At<s32>(owner, game::ItemOwnerKart);
+            Orig(owner, slot, kart == 0 || (kart >= 4 && kart < config::g_RequestedPlayers) ? &mine : item, flag);
         }
     };
 
@@ -2527,6 +2579,12 @@ namespace {
         }
         if (f.views58 || f.frametrace)
             CamMgrCalc::InstallAtOffset(game::CamMgrCalc.offset);
+        if (f.layers58 && f.views58) {
+            LapObjectsHook::InstallAtOffset(game::LapObjectsCalc.offset);
+            KartVisibleHook::InstallAtOffset(game::KartVisible.offset);
+            ViewPickHook::InstallAtOffset(game::ViewPick.offset);
+            KartOpacityHook::InstallAtOffset(game::KartOpacity.offset);
+        }
         if (f.hud58 && f.views58) {
             RaceViewList::InstallAtOffset(game::RaceViewList.offset);
             RaceUiSetup::InstallAtOffset(game::RaceUiSetup.offset);
@@ -2665,6 +2723,10 @@ namespace {
             SoundEmit::InstallAtOffset(game::SoundEmit.offset);
         if (f.wind58)
             WindVolumes::InstallAtOffset(game::KartSoundsCalc.offset);
+        if (f.wind58 && f.sound58) {
+            VoicesUpdateHook::InstallAtOffset(game::VoicesUpdate.offset);
+            VoiceAllocHook::InstallAtOffset(game::VoiceAlloc.offset);
+        }
         if (f.sndprobe && !f.wind58)
             KartSoundsProbe::InstallAtOffset(game::KartSoundsCalc.offset);
         if (f.items58)

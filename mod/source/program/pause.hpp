@@ -20,6 +20,8 @@ namespace mk8p::pause {
     void Tick();
     /* A pause is up (the Race page's owner byte says so). */
     bool Paused();
+    bool RacePaused();          /* asks the Race page, whoever paused */
+    u8* CurrentRacePage();      /* or null */
     /* the race state word (race page +0x2E8 -> +0x38: 6 racing, 7 finished), or null */
     u8* RaceState();
     void SetSmartSteering14(s32 k, bool on);   /* players 1-4, before the race loads (hwtest) */

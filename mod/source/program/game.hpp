@@ -255,6 +255,27 @@ namespace mk8p::game {
     /* View target accessors, hooked for noclip58 (only while ClipMgr::calc runs on its thread). */
     constexpr Site CamViewRacer         { "CameraMgr::viewRacer",     0xC9380,  0xD100C3FF };  /* (mgr, v) -> racer handle */
     constexpr Site CamViewTargetSite    { "CameraMgr::viewTarget",    0xC8F48,  0xF81E0FF3 };  /* (mgr, v) -> kart index */
+    /*
+     * Objects that are only there on some laps (+0x8: number of laps, +0x10: {u32 count, object**} a lap, +0x18: s32[4], the lap view v shows, -1 none yet): per frame and view 0-3
+     * the lap of the view's racer (racer info +0x7A); when it changes, the old lap's objects go and the new one's come, in that view (virtual +0x218: object, on, view).
+     */
+    constexpr Site LapObjectsCalc       { "LapObjects::calc",         0x112F5C, 0xD101C3FF };
+    constexpr ptrdiff_t ObjectLapVisible  = 0x218;
+    /*
+     * A kart that a Boo hides: (kart, on, keep its shadow, own view too): visible in views 0-3, or off in all but its own player's (unit +0xAC: 0-3, -1 for karts 5-8); and
+     * (unit, f32 own, f32 others): its opacity in its own player's view and in the others', views 0-3 only unless both are the same.
+     */
+    constexpr Site KartVisible          { "Kart::setVisible",         0x16D500, 0xA9BC5FF8 };
+    constexpr Site KartOpacity          { "DriverUnit::setOpacity",   0x17298C, 0xFC1C0FEA };
+    /*
+     * (a view's camera blocks: +0xB0 count, +0xB8 blocks of 0x80; view; buffer): starts the view's blocks for a picture: field 0x17 = the view's number, 0x18 = four floats, 1
+     * at the view's place. A see-through model's shader multiplies its 4 opacities (gsys_xlu_zprepass_alpha) with those, so in views 4-7 they came out as 0.
+     */
+    constexpr Site ViewPick             { "ViewContext::begin",       0x6FDAE4, 0xD10243FF };
+    constexpr uintptr_t UniformWrite = 0x63593C;                                                       /* (block, data, field, values, first, count) */
+    constexpr uintptr_t UnitViewShow = 0x173020, KartModelViewShow = 0xE0C14;                       /* (unit, on, view); (kart model, on, shadow, view) */
+    constexpr uintptr_t BodyOpacity = 0x121B6C, KartModelOpacity = 0xDD984, UnitFxOpacity = 0x116F54;  /* (unit +0x50 / kart model / unit +0x70, f32, view) */
+    constexpr uintptr_t SceneRoot         = 0x7E7434, RacerInfoOf = 0x800044;   /* () -> root; (racer handle) -> racer info */
     constexpr u32 InvalidRacerHandle      = 0xFFFFFFFF;  /* the u16 pair at F7337C */
     /*
      * ClipMgr::calc (112440, from 10B154): per view, the clip pattern of the ClipArea its target racer is in
@@ -401,6 +422,7 @@ namespace mk8p::game {
     constexpr Site FrontBuild           { "RaceViewFront::build",     0x548FD4, 0xA9BA6FFC };   /* (page, root part, view object) */
     constexpr u32 RacePageId              = 0x69;   /* 0x75 in mode 4 (406870) */
     constexpr u32 RacePageIdAlt           = 0x75;
+    constexpr uintptr_t RacePageVtable    = 0x1287160;   /* both ids' */
     /*
      * Race page panes (rc_RaceView_Cmn_00, onCreate 531CE0): the split-screen dividers P_Partition_x (horizontal,
      * 1280 x 2 at the centre, run 19) and P_Partition_y (vertical), found with findPane(racePage+0x320+0x30, SafeString) (8AD8E8) and shown
@@ -648,6 +670,12 @@ namespace mk8p::game {
     constexpr ptrdiff_t SoundEventVolume = 0x9C;
     constexpr Site KartSoundsCalc       { "KartSoundMgr::calc",       0x0AA16C, 0xA9BD57F6 };   /* (mgr): its lists of karts, see AudioHumanReg */
     /*
+     * The sound engine's voices (96): voices +8 (pointers), +0x10 in use, +0x20 at most, +0x24 dropped by the audio renderer (out of time) in this update.
+     * A voice: +0x28 live, +0xA4 priority. VoicesUpdate counts the drops; VoiceAlloc returns null when all are in use.
+     */
+    constexpr Site VoicesUpdate         { "VoiceManager::update",      0x5D9ED8, 0xF81C0FF7 };
+    constexpr Site VoiceAlloc           { "VoiceManager::alloc",       0x5D9F8C, 0xAA0003E8 };
+    /*
      * Wireless / LAN play with 2 players on this console (title select, button 0x29): the count goes to the settings, the player manager and the
      * network login (8544C8 -> +0x14). lan4 makes them 3 or 4, too: the Pia library and the session code hold 4 players per console (987D18, 9073C8).
      */
@@ -737,10 +765,10 @@ namespace mk8p::game {
         ViewFill, MenuViewFill, ViewSetup, ApplyLayout, RacerLoadPhase,
         RacerSetInfo, RacerSetInfoLoad, RacerSetInfoSwap, CamBindViews, RenderSyncCameras,
         KartCamCtor, InvokeDrawTV, DriverUnitCtor, ItemOwnerInput, AudioHumanReg, CamMgrCalc,
-        CamViewRacer, CamViewTargetSite, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
+        CamViewRacer, CamViewTargetSite, LapObjectsCalc, KartVisible, KartOpacity, ViewPick, ClipCalc, CalcFrame, FrameCalc, CalcCommand, DrawGate, LayerSetVisible,
         RaceViewList, RaceUiSetup, RaceViewCreate, ViewSlot, PageShow, PageHide, PageOpen, PageClose, PageUpdate, PageCalc, UiActivate, UiDeactivate, UiInputFree, RankPartInit, LapCoinReset, PadMgrUpdate, PartSetVisible, AnimSetFrame, AnimSetFrameAt, PanelColor, CharaPanelPlayer, PanelsCreate, UiCreatePage, UiOpenPage, UiPageRegistry, SelCalc, SceneUpdate, PageTick, GridCursorOn, SlotReady, GridActivateAll, SelSetup, GridMoveDone, CursorPage, GridPlaceCursors, GridDecide, LocalSlotGet, TriggerSlot, CellDecide, PartsFillReels, CellUndecide, SceneClose, UiClosePage, RenderMakeLayers, RenderBindScene, SceneInit, ModelViewAlloc, ModelCreate, ModelViewBlock, SceneJobCalc, ModelViewCalc, ModelDrawLists, RecordBegin, Layer3DPass, TextureSlotAlloc, GraphicsDriverInit, IconHolderInit, Layer3DPriority, DirectorInit, HeapCreate, KartPlayerInfo, KartUiNotify, KartViewMask, KartViewVis, RecordDriverSeLoad, RecordBodySeLoad,
         UiManager, RaceViewObjCtor, GameNew, GetViewConfig, FindPane, RacePause, CtrlSetMotion, HudColourIndex, RowSet, BtScoreInit, BtScoreMessage, FrontCreate, FrontBuild, ViewObjUpdate, ViewObjFinish, ViewObjHudOut, RacePageStateCalc, RoundupShow, RoundupHide, ViewObjRoundupShow, ViewObjRoundupHide, RaceSceneGet,
-        RumblePlayerCalc, PauseSwitchUpdate, PauseSwitchPress, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectUserView, EffectSetViews, EffectViewMask, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, KartSoundPos, KartSoundViews, RumbleKartCtrl, ControllerByIdx2, SoundEmit, JobWait, JobSubmit,
+        RumblePlayerCalc, PauseSwitchUpdate, PauseSwitchPress, PauseCreate, PauseSetup, PartGroupShow, PauseSwitchNew, EffectKartGroups, EffectUserView, EffectSetViews, EffectViewMask, EffectScreenGroups, EffectLayer2DDraw, KartScreenFxCalc, KartScreenFxArea, ItemBoxGive, PadsCreate, DriverMiiEntry, ItemBoxSide, ItemBoxBoo, BlooperInkCheck, BlooperCreate, BlooperAttackStart, BlooperCalc, LakituCreate, LakituSetView, PauseSwitchToggle, HudPanes, RaceViewPanes, FrontPanes, ButtonIconCalc, LocalSlotPlayer, IconCommit, MenuKartPicked, MenuKartUnpicked, MenuKartShow, MenuKartCtlUpdate, CalcGroupInit, KartAIInit, RacerSlotsInit, RaceSetupFinish, PlayersCommit, MapIconReset, MapParams, ProcCalc, TreeWalk, KartSoundsCalc, VoicesUpdate, VoiceAlloc, KartSoundPos, KartSoundViews, RumbleKartCtrl, ControllerByIdx2, SoundEmit, JobWait, JobSubmit,
         LanStoreCount, LanMgrCount, LanLoginCount, LanIsPair, LanPlayerPool, LanCountStored, TopRowInit, TopRowButtons, TopRowAnim, PageLinkSet, PageLinkNext, PageById, NetSetError, NetReport, LanInfoPack, LanPlayerRecord, LanPlayerUpdate, LanSecondMii, LanAlone, LanAloneRace, LanEnough, LanSessionInfo,
     };
 

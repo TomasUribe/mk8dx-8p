@@ -327,7 +327,8 @@ namespace mk8p::share {
 
     static bool s_StartCam[4] = {};   /* the race hasn't moved yet: player 5 + v's view does the start's camera sweep */
     static f32 s_StartBlend[4] = {};
-    static f32 s_StartPos[4][2][3];
+    static f32 s_StartPose[4][2][12];   /* karts v and v+4 on the grid */
+    static f32 s_StartLive[4][2];       /* 0: use that pose, 1: the kart has left, use its live one */
     static bool s_StartHave[4] = {};
 
     static void NewRaceCameras() {
@@ -335,6 +336,7 @@ namespace mk8p::share {
             s_StartCam[v] = true;
             s_StartBlend[v] = 1.0f;
             s_StartHave[v] = false;
+            s_StartLive[v][0] = s_StartLive[v][1] = 0.0f;
         }
     }
 
@@ -342,6 +344,8 @@ namespace mk8p::share {
      * Before the start the game sweeps players 1-4's cameras around their karts; players 5-8's stood still behind theirs (the sweep belongs to
      * the view). Until kart v or v+4 moves off the grid, view 4+v shows kart v+4 the way view v shows kart v: its camera carried over from one kart's
      * pose to the other's (kart +0x80: 3 x 4, axes in columns, translation +0xA4). Then it blends into the kart's own camera.
+     * The poses are the ones at the countdown's first frame: a kart trembles while its engine revs, and with the live ones the camera trembled too
+     * (view v's own camera doesn't), also player v+5's when only player v+1 held the accelerator.
      */
     static void StartSweep(u8* mgr, s32 v, u8* x) {
         if (v >= 4 || !s_StartCam[v])
@@ -373,16 +377,17 @@ namespace mk8p::share {
         }
         const f32* m0 = &At<f32>(kart[0], 0x80);
         const f32* mp = &At<f32>(kart[1], 0x80);
+        f32 (&still)[2][12] = s_StartPose[v];
         if (s_RaceLive && !s_StartHave[v]) {   /* the race's frames begin with the countdown */
             s_StartHave[v] = true;
-            std::memcpy(s_StartPos[v][0], m0 + 9, 12);
-            std::memcpy(s_StartPos[v][1], mp + 9, 12);
+            std::memcpy(still[0], m0, sizeof(still[0]));
+            std::memcpy(still[1], mp, sizeof(still[1]));
         }
         auto far = [](const f32* a, const f32* b, f32 r) {
             f32 dx = a[0] - b[0], dz = a[2] - b[2];
             return dx * dx + dz * dz > r * r;
         };
-        if (s_StartHave[v] && (far(m0 + 9, s_StartPos[v][0], 3.0f) || far(mp + 9, s_StartPos[v][1], 3.0f))) {
+        if (s_StartHave[v] && (far(m0 + 9, still[0] + 9, 3.0f) || far(mp + 9, still[1] + 9, 3.0f))) {
             s_StartBlend[v] -= 1.0f / 30.0f;
             if (s_StartBlend[v] <= 0.0f) {
                 s_StartCam[v] = false;
@@ -391,6 +396,19 @@ namespace mk8p::share {
         }
         if (far(from, m0 + 9, 300.0f))
             return;   /* the course's fly-over */
+        f32 pose[2][12];
+        if (s_StartHave[v]) {
+            const f32* now[2] = { m0, mp };
+            for (s32 k = 0; k < 2; k++) {   /* a kart that leaves gets its live pose back, in 5 frames; one that burns out jumps and trembles on the grid */
+                f32& live = s_StartLive[v][k];
+                if (far(now[k] + 9, still[k] + 9, 20.0f))
+                    live = live < 0.8f ? live + 0.2f : 1.0f;
+                for (s32 i = 0; i < 12; i++)
+                    pose[k][i] = still[k][i] + (now[k][i] - still[k][i]) * live;
+            }
+            m0 = pose[0];
+            mp = pose[1];
+        }
         auto move = [&](const f32* w, f32* out, bool dir) {
             f32 d[3], l[3];
             for (s32 i = 0; i < 3; i++)
@@ -1280,6 +1298,121 @@ namespace mk8p::share {
         for (s32 v = 0; v < 4; v++)
             if (!shared[v] && s_HiddenLayer[v] != nullptr)
                 ShowAgain(v);
+    }
+
+    /* The kart that extra view v follows. */
+    static s32 ExtraViewKart(s32 v) { return v < Extra() ? drive::ExtraKart(v) : s_SpareKart; }
+    static s32 ExtraViews() { return !s_RaceLive || !LayersMode() ? 0 : Extra() + (SpareCell() ? 1 : 0); }
+
+    /*
+     * A Boo's kart is gone in the other players' views and see-through in its own; the game does that for views 0-3, so players 5-8 lost sight of their own kart.
+     * A model's opacity has 4 entries (69D738: a view past them lands on the first) and view 4 + v draws with entry v, so views v and 4 + v share one: it takes the value of
+     * the view that is the kart's own, and the other view of the two gets the kart switched off once the Boo has hidden it.
+     */
+    static s32 OwnView(s32 k) {
+        if (k >= 0 && k < 4)
+            return k;
+        for (s32 v = 0; v < ExtraViews() && v < 4; v++)
+            if (ExtraViewKart(v) == k)
+                return 4 + v;
+        return -1;
+    }
+    static bool s_BooHidden[12] = {};
+
+    static void ShowKartIn(u8* unit, u8* model, s32 view, bool show, bool shadow) {
+        /* the drivers' part only touches the models its bits v, 4 + v and 8 + v name for view v; 4-7 there are views 0-3's second set: all on for the call, then back */
+        u8* drivers = view >= 4 ? At<u8*>(unit, 0x60) : nullptr;
+        u32 bits = drivers != nullptr ? At<u32>(drivers, 0xC) : 0;
+        if (drivers != nullptr)
+            At<u32>(drivers, 0xC) = bits | 0x111u << view;
+        reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + game::UnitViewShow)(unit, show, view);
+        if (drivers != nullptr)
+            At<u32>(drivers, 0xC) = bits;
+        reinterpret_cast<void (*)(u8*, u32, u32, u32)>(Base() + game::KartModelViewShow)(model, show, shadow, view);
+    }
+
+    void KartVisible(u8* kart, bool on, bool shadow, bool ownToo) {
+        u8* unit = kart != nullptr ? At<u8*>(kart, 8) : nullptr;
+        u8* model = kart != nullptr ? At<u8*>(kart, 0x10) : nullptr;
+        if (unit == nullptr || model == nullptr || ExtraViews() == 0)
+            return;
+        s32 k = At<s32>(kart, game::KartIndex), own = OwnView(k);
+        for (s32 v = 4; v < 4 + ExtraViews() && v < 8; v++) {
+            bool mine = v == own && !ownToo;
+            ShowKartIn(unit, model, v, on || mine, mine || shadow);
+        }
+        s32 twin = own < 0 ? -1 : own ^ 4;
+        if (on && k >= 0 && k < 12 && s_BooHidden[k] && twin >= 0 && twin < 4 + ExtraViews())
+            ShowKartIn(unit, model, twin, false, shadow);
+    }
+
+    void KartOpacity(u8* unit, f32 mine, f32 others) {
+        u8* kart = unit != nullptr ? At<u8*>(unit, 8) : nullptr;
+        s32 k = kart != nullptr ? At<s32>(kart, game::KartIndex) : -1;
+        if (k < 0 || k >= 12)
+            return;
+        bool split = ExtraViews() != 0 && mine != others && unit[0xE9] == 0;
+        s_BooHidden[k] = split && others < 0.25f;
+        s32 own = OwnView(k);
+        if (!split || own < 4)
+            return;   /* the game set the entry */
+        reinterpret_cast<void (*)(u8*, f32, s32)>(Base() + game::BodyOpacity)(At<u8*>(unit, 0x50), mine, own - 4);
+        reinterpret_cast<void (*)(u8*, f32, s32)>(Base() + game::KartModelOpacity)(At<u8*>(kart, 0x10), mine, own - 4);
+        reinterpret_cast<void (*)(u8*, f32, s32)>(Base() + game::UnitFxOpacity)(At<u8*>(unit, 0x70), mine, own - 4);
+    }
+
+    /* Kart k's lap as the lap objects count it, -1 if there is none. */
+    static s32 LapOf(s32 k) {
+        u8* p = reinterpret_cast<u8* (*)()>(Base() + game::SceneRoot)();
+        for (ptrdiff_t off : { 0x1B0, 0x218, 0x58 }) {
+            if (p == nullptr)
+                return -1;
+            p = At<u8*>(p, off);
+        }
+        if (p == nullptr || k < 0 || static_cast<u32>(k) >= At<u32>(p, 0x40) || At<u8*>(p, 0x48) == nullptr)
+            return -1;
+        u32 handle = At<u32>(At<u8*>(p, 0x48) + 0x78 * k, 0x18);
+        if (handle == game::InvalidRacerHandle)
+            return -1;
+        u8* info = reinterpret_cast<u8* (*)(u32)>(Base() + game::RacerInfoOf)(handle);
+        return info != nullptr ? At<s16>(info, 0x7A) : -1;
+    }
+
+    /*
+     * The course's objects of one lap (tour courses: ramps, boost panels, item boxes, plants) are switched for views 0-3 only and an object starts out visible in the others,
+     * so players 5-8 saw those of every lap at once. The same for views 4-7, with their own players' laps.
+     */
+    void LapObjects(u8* mgr, bool fresh) {
+        static s32 s_Lap[4] = { -1, -1, -1, -1 };
+        u32 laps = At<u32>(mgr, 8);
+        u8* lists = At<u8*>(mgr, 0x10);
+        if (lists == nullptr || laps == 0 || laps > 16)
+            return;
+        auto show = [&](s32 lap, bool on, s32 view) {
+            if (lap < 0 || static_cast<u32>(lap) >= laps)
+                return;
+            u32 n = At<u32>(lists + 0x10 * lap, 0);
+            u8** objects = At<u8**>(lists + 0x10 * lap, 8);
+            for (u32 i = 0; i < n && objects != nullptr; i++)
+                if (u8* o = objects[i])
+                    reinterpret_cast<void (*)(u8*, bool, s32)>(At<uintptr_t*>(o, 0)[game::ObjectLapVisible / 8])(o, on, view);
+        };
+        for (s32 v = 0; v < 4 && v < ExtraViews(); v++) {
+            if (fresh) {
+                s_Lap[v] = -1;
+                for (u32 lap = 0; lap < laps; lap++)
+                    show(lap, false, 4 + v);
+            }
+            s32 lap = LapOf(ExtraViewKart(v));
+            if (lap < 0 || lap == s_Lap[v])
+                continue;
+            show(s_Lap[v], false, 4 + v);
+            show(lap, true, 4 + v);
+            if (config::Get().verbose || config::Get().selprobe)
+                LOG("lap objects: view %d lap %d -> %d (%u / %u / %u objects on laps 1-3 of %u)", 4 + v, s_Lap[v], lap, At<u32>(lists, 0), laps > 1 ? At<u32>(lists, 0x10) : 0,
+                    laps > 2 ? At<u32>(lists, 0x20) : 0, laps);
+            s_Lap[v] = lap;
+        }
     }
 
     /*

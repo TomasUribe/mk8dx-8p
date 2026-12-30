@@ -1,5 +1,36 @@
 # Status log (newest first)
 
+## 2026-12-30 (0.13.0-beta.7, emulator): fixes from semsem's beta 6 report
+
+- **The cameras of players 5-8 wobbled in the countdown** (semsem). Not the auto-accelerate: it is enough that player v+1 holds the accelerator. `StartSweep` carries view v's
+  camera over from kart v to kart v+4 with both karts' poses, and a revving kart trembles. Filmed at 30 pictures/s with players 1-4 holding A, change of the background from picture to
+  picture: views 1-4 about 3, views 5 / 6 about 20; now 3-4. The poses are now those of the countdown's first frame. A kart gets its live pose back once it is 20 units away, so a kart
+  that burns out on the grid (player 2's tipped player 6's view over at GO) doesn't move the camera either.
+- **Burnout with auto-accelerate on:** the game's own rule. 173FE4 charges the start (unit +0x1E0) while A is held in the countdown and only looks at the auto-accelerate flag after GO, for
+  every player. With nothing held, players 5 / 6 start with charge 0.
+- **Blue cursors in the middle of the screen for about 0.7 s after VS Race** (semsem): players 5-8's cursors, shown before they had their places. They are hidden until 4 ticks after.
+- **Pause with only lights on grey** (semsem: "very dark sometimes"). The picture behind the menu is the last one drawn: the game pauses, draws once more, and the models are switched off a step
+  later. A catch-up step (`realspeed`) in between took them out of that last picture. So it needs a rate below 60, and it does not matter who pauses. 6 players at `fpscap=40`, 20 pauses: 4 bad with
+  player 5 pausing, 3 with player 1. A pause asked for in a catch-up step now waits for the picture's own step (`RacePauseHook`, `LatePause`), and nothing is caught up while it lasts. Again: 0 of 20
+  at 40 (player 5), 0 of 20 at 30 (player 1).
+- **Boo made players 5-8 invisible to themselves** (semsem). Three things stopped at view 3: the kart's own see-through opacity landed on entry 0 (69D738), its show / hide per view (16D500), and
+  the shader's pick of the view's opacity (6FDAE4, camera block +0x18, all zero for views 4-7). Karts 5-8 now share the entry of view v-4, with the kart hidden from that other view meanwhile.
+  24 pictures with 6 players: players 5 and 6 see their kart see-through like player 1, nobody else sees it. Anything else that fades now fades for players 5-8, too.
+- **Objects of all laps at once for players 5-8** (semsem, tour courses): the per-lap show / hide (112F5C) runs for views 0-3 only; now for 4-7 as well, by their own kart's lap (`LapObjects`).
+  **Not checked:** the emulator's game has no DLC courses and no course with such objects was found in it.
+- **Kart parts windows:** players 5-8's were fully drawn two pictures before the others faded in, in the wrong colours, and vanished 0.5 s before the others on the way back. They now take players
+  1-4's opacity and size every picture (`WideReels`), and go back when players 1-4's have closed (`s_BackPending`). Until they open they are
+  hidden by flag as well (`HideWhileClosed`): the first picture is drawn before `PerFrame` sees it. Filmed at 60 pictures/s with 6 players, and 8 going on to the rules.
+- **"Double press" on the parts screen's assists** (semsem): in the console's log every press switched twice, by `pause58` and 6 ms later by the parts screen. The select screens' copies borrow
+  free page ids, and the parts cursor's (page 14) is the race page's, 0x69: `RacePage()` took it for a race, and a byte of it read as "paused" on that console (129, not paused, in the emulator).
+  It now wants the race page's vtable (1287160, the only class). With that byte forced to 1: before, two switches per press as in the log; now one.
+- **Players 5 / 6 silent on the console (semsem, beta 6): open, not reproduced.** The console's log has both `sound58` lines, so they get their listeners there. In the emulator they are heard (player 5
+  Luigi, alone: 50-60 dB driving, 32 otherwise), and with all six karts driving themselves they start as many sounds (55, 59) as players 1-4 (46-90): engine, drift, boosts, landing, voices. No voice
+  refused or dropped, 29 of 96 in use at most. (With `autodrive14` karts 5-8 stand still: no use for this.) The log now has a `sounds:` report every 15 s of a race (12 at most) with 5-8 players:
+  voices used, refused and dropped with their priority, karts 1 and 5-8's listener and sounds started (kart 1's always 0: its sounds have another user), the listeners' volumes and mute flags.
+- **Tests on this build (emulator, strict):** races with 4, 5, 6 and 8 players (6 also from the parts screen back to the characters and in again, twice), a 6-player Balloon Battle, 6 players with
+  a pause, the results and Quit: all passed, 0 bad accesses. Unit tests and code sites. **Not on a console.**
+
 ## 2026-12-29 (0.13.0-beta.6, emulator): Quit after a race, 60 fps switch in the app, a pause that came back
 
 - **App:** Y (or a touch) switches `redraw60` in `mk8dx-8p/config.txt`, asked for by semsem on GBAtemp. It takes the `#` off or puts it back and changes nothing else in the file

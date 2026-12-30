@@ -130,14 +130,38 @@ namespace mk8p::pace {
             }
         }
 
+        bool s_InExtra = false;     /* in a catch-up step */
+        u8* s_LateRace = nullptr;   /* a pause that waits for the picture's own step */
+        u32 s_LateOwner = 0;
+
+        /*
+         * The picture behind the pause menu is the last one drawn: the game pauses, draws once more, switches the models off a step later and then stops drawing. With a
+         * catch-up step in between, the models were gone from that last picture: lights and particles on grey. So a pause starts in a picture's own step only, and
+         * nothing is caught up while it lasts.
+         */
+        HOOK_DEFINE_TRAMPOLINE(RacePauseHook) {
+            static void Callback(u8* race, u32 owner) {
+                if (s_InExtra) {
+                    if (s_LateRace == nullptr) {
+                        s_LateRace = race;
+                        s_LateOwner = owner;
+                    }
+                    return;
+                }
+                Orig(race, owner);
+            }
+        };
+
         void ExtraStep(u8* framework) {
             u8* root = At<u8*>(framework, game::FrameworkTreeMgr) + game::TreeMgrCalcRoot;
             u8* lock = At<u8*>(root, 0x78);
             if (lock != nullptr)
                 reinterpret_cast<void (*)(u8*)>(Base() + game::CsLock)(lock);
             s_Task = nullptr;
+            s_InExtra = true;
             Walk(root);
             GameJobs();
+            s_InExtra = false;
             if (lock != nullptr)
                 reinterpret_cast<void (*)(u8*)>(Base() + game::CsUnlock)(lock);
         }
@@ -305,6 +329,8 @@ namespace mk8p::pace {
                 s_Steps = 1;
                 if (race && config::Get().calcprof && !config::Get().realspeed && RealRace())
                     s_RacePictures++;
+                else if (race && config::Get().realspeed && pause::RacePaused())
+                    s_Debt = 0;
                 else if (race && config::Get().realspeed && RealRace()) {
                     s_RacePictures++;
                     s_Debt += passed - Step;                       /* this frame's own step covers one */
@@ -372,6 +398,17 @@ namespace mk8p::pace {
 
     void OnRaceStep() { s_RaceStep = true; }
 
+    bool CatchingUp() { return s_InExtra; }
+
+    void LatePause(u8* race) {
+        if (s_LateRace == nullptr || s_InExtra)
+            return;
+        bool same = s_LateRace == race;
+        s_LateRace = nullptr;
+        if (same && pause::RaceState() != nullptr && *reinterpret_cast<s32*>(pause::RaceState()) == 6)
+            reinterpret_cast<void (*)(u8*, u32)>(Base() + game::RacePause.offset)(race, s_LateOwner);
+    }
+
     Pass::Pass(s32 v, u32 p) : view(v), pass(p), from(s_Profile ? Now() : 0) {}
     Pass::~Pass() {
         if (from == 0 || view < 0 || view > 7 || pass > 10)
@@ -384,6 +421,7 @@ namespace mk8p::pace {
 
     void Install() {
         ProcCalc::InstallAtOffset(game::ProcCalc.offset);
+        RacePauseHook::InstallAtOffset(game::RacePause.offset);
         if (config::Get().calcprof) {
             ProfNode::InstallAtOffset(game::TreeWalk.offset);
             ProfWait::InstallAtOffset(game::JobWait.offset);

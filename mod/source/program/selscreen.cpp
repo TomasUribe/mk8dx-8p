@@ -45,6 +45,7 @@ namespace mk8p::selscreen {
         constexpr s32 KCursor = 5, KChara = 6, KParts = 7, KPCursor = 8;
         s32 s_Phase = 0;            /* 0 character screen, 1 kart parts */
         bool s_PartsStarted = false;
+    bool s_BackPending = false;   /* players 1-4 go back to the characters: the parts windows close first */
         u8* s_BPages[BCount] = {};
         u32 s_BSpare[BCount] = {};
         u8* s_ASaved[BCount] = {};
@@ -74,6 +75,7 @@ namespace mk8p::selscreen {
         }
         s32 s_Depth = 0;
         bool s_BStarted = false;
+        s32 s_CursorsIn = 0;   /* ticks since players 5-8's cursors got their places */
 
         /*
          * The menu scene and its pages stay in memory for the whole session, also during a race, and so do the copies: the race only needs
@@ -379,6 +381,7 @@ namespace mk8p::selscreen {
         }
     }
 
+    constexpr s32 CursorsReady = 4;
     static void ColourCursors58(u8* cursorPage) {
         s32 need = config::g_RequestedPlayers - 4;
         for (s32 k = 0; k < 4 && cursorPage != nullptr; k++) {
@@ -388,8 +391,11 @@ namespace mk8p::selscreen {
             if (root == nullptr)
                 continue;
             ColourCursorTree(root, k, 0);
-            if (k >= need)
-                root[game::PaneFlags] &= ~1;   /* a player 5-8 slot nobody plays: no cursor */
+            /* a player 5-8 slot nobody plays: no cursor. And none before they have their places (0.7 s, all in the middle of the screen until then) */
+            if (k >= need || s_CursorsIn < CursorsReady)
+                root[game::PaneFlags] &= ~1;
+            else if (s_CursorsIn == CursorsReady)
+                root[game::PaneFlags] |= 1;
         }
     }
 
@@ -916,6 +922,18 @@ namespace mk8p::selscreen {
         }
     }
 
+    /* An opacity set between two pictures counts from the next one on, the flag at once. Only what was hidden here is shown again. */
+    static bool s_SlotHidden[4] = {}, s_BoxHidden[4] = {};
+    static void HideWhileClosed(u8* pane, bool& hidden, bool closed) {
+        if (closed && (pane[game::PaneFlags] & 1) != 0) {
+            pane[game::PaneFlags] &= ~1;
+            hidden = true;
+        } else if (!closed && hidden) {
+            pane[game::PaneFlags] |= 1;
+            hidden = false;
+        }
+    }
+
     static void WideReels(u8* page, bool copy) {
         Strip* strips = s_Strips[copy ? 1 : 0];
         u8* root = RootPane(page);
@@ -933,6 +951,17 @@ namespace mk8p::selscreen {
             if (s.slot != nullptr) {
                 At<f32>(s.slot, game::PaneTranslate) = x;
                 At<f32>(s.slot, game::PaneTranslate + 4) = m.reelY;
+            }
+            /* the windows open and close (the slot's opacity and size) with players 1-4's, picture for picture */
+            u8* lead = s_Strips[0][0].slot;
+            if (copy && s_Phase == 1 && s_PartsStarted && s.slot != nullptr && lead != nullptr && s_StripPage[0] == RootPane(s_Orig)) {
+                s.slot[game::PaneAlpha] = lead[game::PaneAlpha];
+                At<f32>(s.slot, 0x48) = At<f32>(lead, 0x48);
+                At<f32>(s.slot, 0x4C) = At<f32>(lead, 0x4C);
+                s.slot[game::PaneFlags] |= game::PaneMtxDirty;
+                HideWhileClosed(s.slot, s_SlotHidden[k], lead[game::PaneAlpha] == 0);
+                if (s_BackPending && s.ready != nullptr && s.ready[game::PaneAlpha] > lead[game::PaneAlpha])
+                    s.ready[game::PaneAlpha] = lead[game::PaneAlpha];
             }
             if (s.ready != nullptr && s.window != nullptr) {
                 At<f32>(s.ready, game::PaneTranslate) = x;
@@ -1123,6 +1152,7 @@ namespace mk8p::selscreen {
         s_BStarted = false;
         s_Phase = 0;
         s_PartsStarted = false;
+        s_BackPending = false;
         s_BPages[0] = s_Copy;
         s_BSpare[0] = panelsSpare;
         u8* origs[BCount] = {};
@@ -1238,6 +1268,7 @@ namespace mk8p::selscreen {
         s_BStarted = false;
         s_Phase = 0;
         s_PartsStarted = false;
+        s_BackPending = false;
         std::memset(s_BPicks, 0xFF, sizeof(s_BPicks));
         s_BReady = true;
         LOG("dual8: the kept pages are back at ids %u-%u (panels %p, flow %p)", ids[0], ids[BCount - 1], s_Copy, bf);
@@ -1517,8 +1548,12 @@ namespace mk8p::selscreen {
             p[game::PaneAlpha] = s_NewShown[i].alpha;
             std::memcpy(p + game::PaneTranslate, s_NewShown[i].place, sizeof(s_NewShown[i].place));
         }
+        for (s32 k = 0; k < 4; k++)
+            if (s_Strips[1][k].slot != nullptr)
+                HideWhileClosed(s_Strips[1][k].slot, s_SlotHidden[k], false);
         s_Phase = 0;
         s_PartsStarted = false;
+        s_BackPending = false;
         /* the character screen's setup again for B (panels back in character mode, cursors placed), in B's context, then running with everyone un-confirmed */
         EnterB();
         Fn<void (*)(u8*)>(game::SelSetup)(bf);
@@ -1562,8 +1597,11 @@ namespace mk8p::selscreen {
                     LOG("dual8: transition of B's page %u blocked (target +%lx, from main+%lx)", BIds[k], static_cast<unsigned long>(target - self), static_cast<unsigned long>(caller));
                 return true;
             }
-        if (self == s_ASaved[KParts] && s_Phase == 1 && target - self == 0x1F8)
-            BackToCharaB();
+        if (self == s_ASaved[KParts] && s_Phase == 1 && target - self == 0x1F8) {
+            /* the windows close first (0.6 s): players 5-8's stay for it, without input (UpdateB) */
+            s_BackPending = true;
+            At<u8>(s_BPages[KParts], 0x158) = 0;
+        }
         if (target - self != 0x1D0)
             return false;
         bool chara = caller >= 0x4BA77C && caller < 0x4BAB14;
@@ -1588,6 +1626,7 @@ namespace mk8p::selscreen {
             }
             s_Phase = 1;
             s_PartsStarted = false;
+        s_BackPending = false;
         } else {
             LOG("dual8: all players' karts decided: on to the rules / course");
             s_Phase = 2;
@@ -1985,6 +2024,14 @@ namespace mk8p::selscreen {
         /* the selected-part boxes (cm_L_KPSlotCursor x4 of the parts cursor page): players 1-4's are shown by the menu flow; players 5-8's here */
         for (s32 k = 0; k < 4 && k < config::g_RequestedPlayers - 4; k++)
             reinterpret_cast<void (*)(u8*, u32, u32)>(Base() + 0x49AE1C)(s_BPages[KPCursor], static_cast<u32>(k), 1);
+        for (s32 k = 0; k < 4; k++) {   /* this picture is drawn before WideReels and PerFrame see it: whole windows in players 1-4's colours for 1/60 s */
+            if (s_Strips[1][k].slot != nullptr)
+                HideWhileClosed(s_Strips[1][k].slot, s_SlotHidden[k], true);
+            u8* o = At<u8*>(s_BPages[KPCursor], 0x1D0 + 8 * k);
+            u8* lay = o != nullptr ? At<u8*>(o + 0x30, 0x10) : nullptr;
+            if (u8* box = lay != nullptr ? At<u8*>(lay, 0x18) : nullptr)
+                HideWhileClosed(box, s_BoxHidden[k], true);
+        }
         At<s32>(s_BPages[KPCursor], 0x120) = At<s32>(s_ASaved[KPCursor], 0x120);
         At<u8>(s_BPages[KPCursor], 0x158) = 1;
         s32 pk = static_cast<s32>(s_BSpare[KPCursor]);
@@ -2040,6 +2087,12 @@ namespace mk8p::selscreen {
         if (!s_BReady || !s_Shown)
             return;
         AfterSceneUpdate();
+        /* players 1-4's parts flow on its way back: 6, 7 the windows close, 8 closed */
+        if (s_BackPending && (s_ASaved[KParts] == nullptr || (At<s32>(s_ASaved[KParts], 0x120) != 6 && At<s32>(s_ASaved[KParts], 0x120) != 7))) {
+            if (s_Phase == 1)
+                BackToCharaB();
+            s_BackPending = false;
+        }
         ReadBInput();
         EnterB();
         for (s32 k = 0; k < 4; k++)
@@ -2060,8 +2113,10 @@ namespace mk8p::selscreen {
             u8* b = s_BPages[KChara];
             static bool initDone = false;
             if (!s_BStarted)
-                initDone = false;
-            else if (!initDone && At<s32>(b, 0x904) == 3 && At<s32>(b, 0x90C) == 3 && At<s32>(b, 0x914) == 3 && At<s32>(b, 0x91C) == 3) {
+                initDone = false, s_CursorsIn = 0;
+            else if (initDone && s_CursorsIn < 1000)
+                s_CursorsIn++;
+            if (s_BStarted && !initDone && At<s32>(b, 0x904) == 3 && At<s32>(b, 0x90C) == 3 && At<s32>(b, 0x914) == 3 && At<s32>(b, 0x91C) == 3) {
                 initDone = true;
                 b[0x8C5] = 1;
                 Fn<void (*)(u8*)>(game::GridActivateAll)(At<u8*>(b, 0x1B0));
@@ -2481,10 +2536,19 @@ namespace mk8p::selscreen {
             if (s_BReady && s_BPages[KChara] != nullptr)
                 FacePodiums58(s_Copy, At<u8*>(s_BPages[KChara], 0x1B0), s_Phase <= 1 && !config::Get().podium8);   /* podium8: real 3D podiums instead */
             if (s_BReady && s_Phase == 1 && s_BPages[KPCursor] != nullptr)
-                for (s32 k = 0; k < 4; k++)
-                    if (u8* o = At<u8*>(s_BPages[KPCursor], 0x1D0 + 8 * k))
-                        if (u8* lay = At<u8*>(o + 0x30, 0x10))
-                            TintTree(At<u8*>(lay, 0x18), Hue58[k], 0);   /* players 5-8's selected-part boxes in their colours */
+                for (s32 k = 0; k < 4; k++) {
+                    u8* o = At<u8*>(s_BPages[KPCursor], 0x1D0 + 8 * k);
+                    u8* lay = o != nullptr ? At<u8*>(o + 0x30, 0x10) : nullptr;
+                    u8* box = lay != nullptr ? At<u8*>(lay, 0x18) : nullptr;
+                    if (box == nullptr)
+                        continue;
+                    TintTree(box, Hue58[k], 0);   /* players 5-8's selected-part boxes in their colours */
+                    if (!s_PartsStarted || s_Strips[1][k].slot == nullptr)
+                        continue;
+                    /* as visible as the window (seen: two pictures in the corner before it opened) */
+                    box[game::PaneAlpha] = s_Strips[1][k].slot[game::PaneAlpha];
+                    HideWhileClosed(box, s_BoxHidden[k], box[game::PaneAlpha] == 0);
+                }
             if (s_BReady)
                 ColourCursors58(s_BPages[KCursor]);
         }

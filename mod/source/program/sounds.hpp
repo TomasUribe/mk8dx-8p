@@ -11,4 +11,10 @@ namespace mk8p::sounds {
     extern void* g_SoloUser;   /* sndsolo (testing): the one kart whose sounds start */
     void AfterPosition(u8* kartSound);   /* after AEB88 */
     void AfterViews(u8* mgr);            /* after AA208 */
+
+    /* for the log, a few times a race: what karts 0 and 4-7 have started, and what became of the voices (players 5-6 silent on semsem's console) */
+    void Started(void* user, bool sounding);
+    void VoicesUpdated(u8* voices, void (*orig)(u8*, u32), u32 arg);
+    void VoiceRefused();
+    void Report(u8* mgr);
 }
