@@ -436,10 +436,28 @@ namespace mk8p::pause {
         bool ticked = s_PanelsTicked;
         s_PanelsTicked = false;
         u8* own = PageById(game::PausePageId);
+        if (config::Get().verbose && own != nullptr && s_Panels != nullptr) {   /* the two pages' states, whenever one changes */
+            static u32 s_Was = 0;
+            static u32 s_Frame = 0;
+            u32 now = (At<u32>(own, 0x120) & 0xFF) | (At<u32>(s_Panels, 0x120) & 0xFF) << 8 | own[0x158] << 16 | s_Panels[0x158] << 20 | s_PanelsIn << 24 | PausedNow(RacePage()) << 25;
+            s_Frame++;
+            if (now != s_Was)
+                LOG("pausepages: frame %u: state %d / %d, on the list %d / %d, in %d, paused %d", s_Frame, At<s32>(own, 0x120), At<s32>(s_Panels, 0x120), own[0x158], s_Panels[0x158], s_PanelsIn,
+                    PausedNow(RacePage()));
+            s_Was = now;
+        }
         if (s_PanelsIn && own != nullptr && s_Panels != nullptr && PageById(s_PanelId) == s_Panels) {   /* opens and closes with the game's page */
             auto up = [](u8* p) { return At<s32>(p, 0x120) >= 3 && At<s32>(p, 0x120) <= 5; };
-            if (up(own) != up(s_Panels) && (up(own) || At<s32>(own, 0x120) >= 6))
-                reinterpret_cast<void (*)(u8*, void*)>(Base() + (up(own) ? game::PageOpen.offset : game::PageClose.offset))(s_Panels, nullptr);
+            /*
+             * The game's page closes in two parts: "Resume" flashes for 10 frames, then its parts fade out (54FC24, second part, +0x128), 10 more. This one closed at once and without
+             * the fade (its +0x51E skips that): players 5-8's panels stood there until the race went on (semsem, 0.13.0-beta.9).
+             */
+            if (up(own) && !up(s_Panels)) {
+                reinterpret_cast<void (*)(u8*, void*)>(Base() + game::PageOpen.offset)(s_Panels, nullptr);
+            } else if (up(s_Panels) && (At<s32>(own, 0x120) >= 7 || (At<s32>(own, 0x120) == 6 && At<u32>(own, 0x128) != 0))) {
+                reinterpret_cast<void (*)(u8*, void*)>(Base() + game::PageClose.offset)(s_Panels, nullptr);
+                reinterpret_cast<void (*)(u8*)>(Base() + game::PartGroupHide.offset)(s_Panels + 0x1D0);
+            }
         }
         /* Closed (state 8) and the game's page gone: off the active list until the next pause, so that it can't lie above the results' menu. (semsem, 0.13.0-beta.4: a
          * pause, then stuck at "Next Race". Not reproduced in the emulator, with or without this, so not known to be the cause.) */

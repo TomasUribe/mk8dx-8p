@@ -330,12 +330,15 @@ namespace mk8p::share {
     static f32 s_StartPose[4][2][12];   /* karts v and v+4 on the grid */
     static f32 s_StartLive[4][2];       /* 0: use that pose, 1: the kart has left, use its live one */
     static bool s_StartHave[4] = {};
+    static s32 s_StartThere[4] = {};    /* frames the sweep has been at its end: view v shows its kart's own camera */
+    static bool s_StartSwept[4] = {}, s_StartLeave[4] = {};   /* it has been away from there: not the first moments, before the sweep */
 
     static void NewRaceCameras() {
         for (s32 v = 0; v < 4; v++) {
             s_StartCam[v] = true;
             s_StartBlend[v] = 1.0f;
-            s_StartHave[v] = false;
+            s_StartHave[v] = s_StartSwept[v] = s_StartLeave[v] = false;
+            s_StartThere[v] = 0;
             s_StartLive[v][0] = s_StartLive[v][1] = 0.0f;
         }
     }
@@ -387,7 +390,7 @@ namespace mk8p::share {
             f32 dx = a[0] - b[0], dz = a[2] - b[2];
             return dx * dx + dz * dz > r * r;
         };
-        if (s_StartHave[v] && (far(m0 + 9, still[0] + 9, 3.0f) || far(mp + 9, still[1] + 9, 3.0f))) {
+        if (s_StartHave[v] && (s_StartLeave[v] || far(m0 + 9, still[0] + 9, 3.0f) || far(mp + 9, still[1] + 9, 3.0f))) {
             s_StartBlend[v] -= 1.0f / 30.0f;
             if (s_StartBlend[v] <= 0.0f) {
                 s_StartCam[v] = false;
@@ -422,6 +425,20 @@ namespace mk8p::share {
         move(from, to, false);
         move(from + 3, to + 3, false);
         move(from + 6, to + 6, true);
+        /*
+         * The sweep has arrived behind the kart (about a second before "3"): on to the kart's own camera, before anybody moves. Held until GO, player 5 + v's view was pulled along by
+         * kart v's rocket start and jumped back (semsem, 0.13.0-beta.9).
+         */
+        if (s_StartHave[v] && !s_StartLeave[v]) {
+            const f32* own = &At<f32>(x, 0x38);
+            auto apart = [](const f32* a, const f32* b) { return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]); };
+            s_StartSwept[v] |= apart(to, own) > 400.0f;
+            s_StartThere[v] = s_StartSwept[v] && apart(to, own) < 9.0f && apart(to + 3, own + 3) < 25.0f ? s_StartThere[v] + 1 : 0;
+            if (s_StartThere[v] >= 10) {
+                s_StartLeave[v] = true;
+                LOG("startcam: player %d's own camera from here (%d mm away)", 5 + v, static_cast<s32>(100.0f * __builtin_sqrtf(apart(to, own))));
+            }
+        }
         if (config::Get().verbose || config::Get().selprobe) {
             static u32 s_N = 0;
             if (s_N++ % 60 == 0 && s_N < 3000)
@@ -822,6 +839,7 @@ namespace mk8p::share {
     /* podium8chars: what karts 4-7 were last asked to load, and which of players 5-8 were seen idle since (podium guard) */
     static u64 s_Asked[4] = { ~0ull, ~0ull, ~0ull, ~0ull };
     static s32 s_Seen = 0;
+    static u64 s_Pick[4] = {};   /* players 5-8's picks as they are now (s_Asked: the ones their karts were loaded for) */
 
     static u8* s_PlacedUnit[4] = {};   /* podium karts 5-8 whose model has been reset for the platform (PlatformKart) */
     static bool s_MenuKarts = false;   /* the last kart director built is the menu's 8-kart one */
@@ -928,7 +946,6 @@ namespace mk8p::share {
                     static s32 s_State[4] = { 3, 3, 3, 3 };
                     /* the whole pick, as one number; asked for once it has stood still a moment (3DECB4 waits 20 updates, too) */
                     u64 pick = static_cast<u64>(selscreen::BColour(k - 4, chara)) << 32 | (chara & 0xFF) | (body & 0xFF) << 8 | (tire & 0xFF) << 16 | (glider & 0xFF) << 24;
-                    static u64 s_Pick[4] = {};
                     static u32 s_Still[4] = {};
                     s_Still[k - 4] = pick == s_Pick[k - 4] ? s_Still[k - 4] + 1 : 0;
                     s_Pick[k - 4] = pick;
@@ -1021,9 +1038,17 @@ namespace mk8p::share {
     }
 
     static bool s_React[4] = {};
-    void PodiumReact(s32 v) {
-        if (v >= 0 && v < 4 && v < config::g_RequestedPlayers - 4)
-            s_React[v] = true;
+    static s32 s_ReactAge[4] = {};
+    void PodiumReact(s32 v, bool on) {
+        if (v < 0 || v >= 4 || v >= config::g_RequestedPlayers - 4)
+            return;
+        s_React[v] = on;
+        s_ReactAge[v] = 0;
+    }
+
+    /* The character on the podium is the one that was picked (not the one before, which was cut off in the middle of its wave: semsem, 0.13.0-beta.9). */
+    static bool PickLoaded(s32 v) {
+        return !config::Get().podium8chars || s_Pick[v] == 0 || (s_Pick[v] == s_Asked[v] && MenuKartIdle(4 + v));
     }
 
     void PlatformKart(s32 v, u8* kartV, u8* unit, u64 model) {
@@ -1044,8 +1069,10 @@ namespace mk8p::share {
         }
         reinterpret_cast<void (*)(u8*, const f32*)>(Base() + 0x172C58)(unit, pose);
         GliderView(v, ctlV);
-        if (s_React[v]) {
+        if (s_React[v] && ++s_ReactAge[v] > 2 && (PickLoaded(v) || s_ReactAge[v] > 600)) {
             s_React[v] = false;
+            if (s_ReactAge[v] > 3)
+                LOG("podium8chars: player %d's character was picked %d frames before it was there", 5 + v, s_ReactAge[v]);
             reinterpret_cast<void (*)(u64)>(Base() + 0xE1B34)(model);   /* the driver's gesture and voice */
         }
         At<f32>(unit, 0x11C) = 1.0f;   /* its size (14824C: 0.7 -> 1 while it pops up) */

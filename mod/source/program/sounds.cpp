@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 
 #include "config.hpp"
 #include "game.hpp"
@@ -84,6 +85,9 @@ namespace mk8p::sounds {
         }
     }
 
+    static std::atomic<u32> s_Moved[Extra];   /* sounds of others, placed for player 5 + k */
+    static std::atomic<u32> s_Near;           /* and sound sources that are nearer to them than to a listener */
+
     void Report(u8* mgr) {
         static u32 s_Calc = 0, s_Told = 0;
         static u8* s_Mgr = nullptr;
@@ -122,6 +126,7 @@ namespace mk8p::sounds {
                 e[0x1CB], e[0x1CC]);
         }
         LOG("sounds: listeners %s", buf);
+        LOG("sounds: heard from players 5-8's cameras: %u %u %u %u, sources nearer to them %u", s_Moved[0].exchange(0), s_Moved[1].exchange(0), s_Moved[2].exchange(0), s_Moved[3].exchange(0), s_Near.exchange(0));
         s_MostVoices = 0;
         s_Refused = s_Drops = s_Updates = 0;
         s_DropLow = 999;
@@ -190,6 +195,118 @@ namespace mk8p::sounds {
         }
     }
 
+    /* a point as an extra camera sees it (x to the right, y up, z towards the viewer, from its look-at point), put where listener l sees it the same way */
+    static bool MoveTo(const f32* eye, const u8* l, f32* p) {
+        f32 back[3] = { eye[0] - eye[3], eye[1] - eye[4], eye[2] - eye[5] }, right[3], up[3];
+        if (!Unit(back))
+            return false;
+        Cross(eye + 6, back, right);
+        if (!Unit(right))
+            return false;
+        Cross(back, right, up);
+        const f32 d[3] = { p[0] - eye[3], p[1] - eye[4], p[2] - eye[5] };   /* the game's listeners are where the cameras look at, turned like them */
+        const f32 seen[3] = { Dot(d, right), Dot(d, up), Dot(d, back) };
+        const f32* m = &At<const f32>(const_cast<u8*>(l), ListenerMatrix);
+        const f32* at = &At<const f32>(const_cast<u8*>(l), ListenerPos);
+        for (s32 i = 0; i < 3; i++)
+            p[i] = at[i] + seen[0] * m[i] + seen[1] * m[4 + i] + seen[2] * m[8 + i];
+        return true;
+    }
+
+    /*
+     * Everything that isn't a player's own kart (item boxes, items and hits, karts going by, the course) was heard from players 1-4's cameras only. What is nearer to the camera of
+     * one of players 5-8 than to any of the listeners is heard as it is from there. The distance is the same on both sides of the change, so the volume doesn't jump.
+     */
+    static s32 Nearest58(u8* list, const f32* p, bool flat, const f32*& from, f32& best, s32& slot) {   /* -> the listener it is to be heard through, -1: none of players 5-8 is nearer */
+        s32 count = list != nullptr ? At<s32>(list, ListenerCount) : 0;
+        if (count < 1 || count > 4)
+            return -1;
+        auto away = [&](const f32* a) { f32 d[3] = { p[0] - a[0], flat ? 0.0f : p[1] - a[1], p[2] - a[2] }; return Dot(d, d); };
+        best = -1.0f;
+        for (s32 i = 0; i < count; i++) {
+            if (list[i * ListenerSize + ListenerMuted] != 0)
+                continue;
+            f32 d = away(&At<f32>(list + i * ListenerSize, ListenerPos));
+            best = best < 0.0f || d < best ? d : best;
+        }
+        if (best < 0.0f)
+            return -1;
+        from = nullptr;
+        for (s32 k = 0; k < Extra; k++) {
+            const f32* eye;
+            if (!Racing58(k) || share::ExtraTarget(k, eye) < 0)
+                continue;
+            f32 d = away(eye + 3);
+            if (d < best) {
+                best = d;
+                from = eye;
+                slot = k;
+            }
+        }
+        return from != nullptr ? ListenerFor(list, slot, count) : -1;
+    }
+
+    static bool Nearer58(u8* list, f32* p) {
+        const f32* from;
+        f32 d;
+        s32 slot = 0, heard = Nearest58(list, p, false, from, d, slot);
+        if (heard < 0 || !MoveTo(from, list + heard * ListenerSize, p))
+            return false;
+        s_Moved[slot]++;
+        return true;
+    }
+
+    /*
+     * An object's sounds start only within its range (+0x110, squared) of a listener: +0xEC the squared distances to the four, +0x10C the shortest, once per calc (+0x11C against
+     * the audio's counter). Item boxes, items and so on around players 5-8 never got as far as HearFrom.
+     */
+    bool InRange(u8* source, bool (*orig)(u8*)) {
+        u8* clock = At<u8*>(source, 0x60);
+        bool fresh = config::g_RequestedPlayers > 4 && clock != nullptr && At<s32>(source, 0x11C) != At<s32>(clock, 0xFC);
+        bool r = orig(source);
+        if (!fresh)
+            return r;
+        struct Vec { f32 x, y, z; } at = reinterpret_cast<Vec (*)(u8*)>(At<uintptr_t*>(source, 0)[0x90 / 8])(source);
+        const f32 p[3] = { at.x, at.y, at.z };
+        const f32* from;
+        f32 d;
+        s32 slot = 0, heard = Nearest58(At<u8*>(source, Listeners), p, source[0x129] != 0, from, d, slot);
+        if (heard < 0 || d >= At<f32>(source, 0x10C))
+            return r;
+        At<f32>(source, 0x10C) = d;
+        At<f32>(source, 0xEC + 4 * heard) = d;
+        if (At<s32>(source, 0x120) == At<s32>(clock, 0xFC)) {   /* the distance and its change since the last calc (the pitch) have been taken from the old one */
+            f32 now = __builtin_sqrtf(d), change = At<f32>(source, 0xDC + 4 * heard) - now;
+            At<f32>(source, 0xCC + 4 * heard) = now;
+            At<f32>(source, 0xFC + 4 * heard) = change > -60.0f && change < 60.0f ? change : 0.0f;
+        }
+        s_Near++;
+        return d < At<f32>(source, 0x110);
+    }
+
+    u32 HearFrom(u8* voice, u8* result, u8* listener, u32 index, u32 arg, u32* why, HearFromFn orig) {
+        const f32* mtx = config::g_RequestedPlayers > 4 ? At<const f32*>(voice, 0x20) : nullptr;   /* 3 x 4, the place in the last column */
+        if (mtx != nullptr) {
+            f32 p[3] = { mtx[3], mtx[7], mtx[11] };
+            u8* sys = reinterpret_cast<u8* (*)()>(exl::util::modules::GetTargetStart() + game::AudioSystem)();
+            u8* list = sys != nullptr ? reinterpret_cast<u8* (*)(u8*)>(exl::util::modules::GetTargetStart() + game::AudioListeners)(sys) : nullptr;
+            if (Nearer58(list, p)) {
+                static f32 s_Mtx[64][12];   /* (not on the stack: whoever else looks at the voice meanwhile reads memory that stays) */
+                static std::atomic<u32> s_Next;
+                f32* own = s_Mtx[s_Next++ % 64];
+                std::memcpy(own, mtx, sizeof(s_Mtx[0]));
+                own[3] = p[0];
+                own[7] = p[1];
+                own[11] = p[2];
+                At<const f32*>(voice, 0x20) = own;
+                u32 r = orig(voice, result, listener, index, arg, why);
+                At<const f32*>(voice, 0x20) = mtx;
+                return r;
+            }
+        }
+        return orig(voice, result, listener, index, arg, why);
+    }
+
     void AfterPosition(u8* sound) {
         s32 kart = At<s32>(sound, Kart), slot = kart - FirstKart;
         if (config::Get().sndprobe)
@@ -215,6 +332,10 @@ namespace mk8p::sounds {
             }
         }
         const f32* eye;   /* position, look-at point, up */
+        if (kart >= static_cast<s32>(config::g_RequestedPlayers)) {   /* a computer player: with all its sounds near players 5-8, too */
+            Nearer58(At<u8*>(sound, Listeners), &At<f32>(sound, Position));
+            return;
+        }
         if (slot < 0 || slot >= Extra || share::ExtraTarget(slot, eye) != kart)
             return;
         u8* list = At<u8*>(sound, Listeners);
@@ -226,29 +347,16 @@ namespace mk8p::sounds {
             sound[Watched] = 0;
             return;
         }
-        /* the kart as its own camera sees it: x to the right, y up, z towards the viewer */
-        f32 back[3] = { eye[0] - eye[3], eye[1] - eye[4], eye[2] - eye[5] }, right[3], up[3];
-        if (!Unit(back))
-            return;
-        Cross(eye + 6, back, right);
-        if (!Unit(right))
-            return;
-        Cross(back, right, up);
         f32* p = &At<f32>(sound, Position);
-        f32 d[3] = { p[0] - eye[3], p[1] - eye[4], p[2] - eye[5] };   /* the game's listeners are where the cameras look at, turned like them */
-        f32 seen[3] = { Dot(d, right), Dot(d, up), Dot(d, back) };
-        /* and the place the listener has there */
-        u8* l = list + heard * ListenerSize;
-        const f32* m = &At<f32>(l, ListenerMatrix);
-        const f32* at = &At<f32>(l, ListenerPos);
-        for (s32 i = 0; i < 3; i++)
-            p[i] = at[i] + seen[0] * m[i] + seen[1] * m[4 + i] + seen[2] * m[8 + i];
+        f32 off[3] = { p[0] - eye[3], p[1] - eye[4], p[2] - eye[5] };
+        if (!MoveTo(eye, list + heard * ListenerSize, p))
+            return;
         sound[Watched] = 1;
         static s32 s_Told[Extra] = { -1, -1, -1, -1 };
         if (s_Told[slot] != heard) {
             s_Told[slot] = heard;
             LOG("sound58: player %d hears kart[%d] through listener %d of %d, %d away", 5 + slot, kart, heard + 1, count,
-                static_cast<s32>(__builtin_sqrtf(Dot(seen, seen))));
+                static_cast<s32>(__builtin_sqrtf(Dot(off, off))));
         }
     }
 

@@ -15,6 +15,11 @@ namespace mk8p::sounds {
      * on, and the last one stays on until they are through as well. */
     void MuteListener(u8* listeners, s32 kart, u32 frames, void (*orig)(u8*, s32, u32));
 
+    bool InRange(u8* source, bool (*orig)(u8*));   /* A689C: is a listener near enough for this object to sound at all? */
+    /* 75A0E8, once per calc and listener for every sound that has a place (+0x20, a 3 x 4 matrix) and isn't a player's own kart's: how loud and from where that listener hears it */
+    using HearFromFn = u32 (*)(u8* voice, u8* result, u8* listener, u32 index, u32 arg, u32* why);
+    u32 HearFrom(u8* voice, u8* result, u8* listener, u32 index, u32 arg, u32* why, HearFromFn orig);
+
     /* for the log, a few times a race: what karts 0 and 4-7 have started, and what became of the voices (players 5-6 silent on semsem's console) */
     void Started(void* user, bool sounding);
     void VoicesUpdated(u8* voices, void (*orig)(u8*, u32), u32 arg);

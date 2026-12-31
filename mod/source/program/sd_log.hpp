@@ -12,6 +12,10 @@ namespace mk8p::sdlog {
     /* Mounts the SD card and opens the log (keeping one previous log). Safe to call once fs works. */
     bool Open();
     bool IsOpen();
+    /* From here on a thread of its own writes the lines (the loggers no longer wait for the SD card). */
+    void GoAsync();
+    void Watch();   /* every frame: the writer stopped once in the emulator (0.13.0-beta.10's tests): then the loggers write again */
+    void Flush();   /* before the process ends by an abort */
     /* Milliseconds since boot, for log stamps. */
     u64 NowMs();
 }

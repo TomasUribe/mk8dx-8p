@@ -26,7 +26,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.13.0-beta.9"
+#define MK8P_VERSION "0.13.0-beta.10"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -608,6 +608,7 @@ namespace {
             LOG("  user exception info at %p (non-zero words; registers, then pc/far):", reinterpret_cast<void*>(ctx->X[5]));
             LogWords("info", reinterpret_cast<const void*>(ctx->X[5]), 0x140);
         }
+        sdlog::Flush();
     }
 
     HOOK_DEFINE_INLINE(AbortImplWithInfo) {
@@ -1403,6 +1404,10 @@ namespace {
                 selscreen::BeforeSceneUpdate();
             Orig(scene);
             config::BootGuardTick();
+            static u32 s_Frames = 0;
+            if (++s_Frames == 300)   /* what goes wrong while the game starts is on the card line by line */
+                sdlog::GoAsync();
+            sdlog::Watch();
             hwtest::Tick();
             if (config::Get().rumble58)
                 drive::RumbleWatchdog();
@@ -1866,6 +1871,8 @@ namespace {
         static void Callback(u8* ctl) {
             if (!OfPlayers58(ctl))
                 Orig(ctl);
+            else
+                share::PodiumReact(At<s32>(ctl, 0xC0), false);
         }
     };
 
@@ -2264,7 +2271,7 @@ namespace {
                 return;
             sounds::Started(user, handle == nullptr || handle[0] != 0);
             if (config::Get().sndlog)
-                LOG("snd: %p %s", user, name);
+                LOG("snd: %p %s%s", user, name, handle != nullptr && handle[0] == 0 ? " (not started)" : "");
             if (!config::Get().wind58 || config::g_RequestedPlayers <= 4 || handle == nullptr || handle[0] == 0)
                 return;
             for (WindSounds& w : s_Winds) {
@@ -2420,6 +2427,14 @@ namespace {
     };
     HOOK_DEFINE_TRAMPOLINE(KartSoundViewsHook) {
         static void Callback(u8* mgr) { Orig(mgr); sounds::AfterViews(mgr); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(SoundInRangeHook) {
+        static bool Callback(u8* source) { return sounds::InRange(source, [](u8* s) -> bool { return Orig(s); }); }
+    };
+    HOOK_DEFINE_TRAMPOLINE(SoundHeardByHook) {
+        static u32 Callback(u8* sound, u8* result, u8* listener, u32 index, u32 arg, u32* why) {
+            return sounds::HearFrom(sound, result, listener, index, arg, why, [](u8* s, u8* r, u8* l, u32 i, u32 a, u32* w) -> u32 { return Orig(s, r, l, i, a, w); });
+        }
     };
     HOOK_DEFINE_TRAMPOLINE(ListenerMuteHook) {
         static void Callback(u8* listeners, s32 kart, u32 frames) { sounds::MuteListener(listeners, kart, frames, [](u8* l, s32 k, u32 n) { Orig(l, k, n); }); }
@@ -2786,6 +2801,8 @@ namespace {
             KartSoundPosHook::InstallAtOffset(game::KartSoundPos.offset);
             KartSoundViewsHook::InstallAtOffset(game::KartSoundViews.offset);
             ListenerMuteHook::InstallAtOffset(game::ListenerMute.offset);
+            SoundHeardByHook::InstallAtOffset(game::SoundHeardBy.offset);
+            SoundInRangeHook::InstallAtOffset(game::SoundInRange.offset);
         }
         if (f.testitem >= 0)
             ItemBoxGiveHook::InstallAtOffset(game::ItemBoxGive.offset);

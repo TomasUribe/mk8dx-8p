@@ -1,5 +1,25 @@
 # Status log (newest first)
 
+## 2026-12-30 (0.13.0-beta.10, emulator): start camera, picked characters, pause lag and late panels (semsem's beta 9 report)
+
+semsem confirmed beta 9's four fixes (road arrows, horn, pause cursor, sounds after a finish) on a console. New points, from the log and four videos:
+
+- **Start camera of players 5-8.** `StartSweep` held view 4+v on view v's camera until GO, so kart v's rocket start pulled it along and it jumped back. Now it goes over to the kart's own camera (30 frames)
+  as soon as the sweep has arrived behind the kart, about a second before "3". Not before the sweep has been away from there: at the race's first frames both are the same.
+- **A character picked before its model was there** (players 5-8): the wave and voice (E1B34) went to the model still on the podium and were cut off by the change. They wait now until the kart was loaded
+  for the pick that counts and is idle (at most 600 frames); a pick taken back drops them.
+- **Lag at a pause / resume: the mod's own log.** Every line was written and flushed on the game's thread: 110-180 ms after a quiet moment, once 711 ms, in semsem's log. From the 300th frame on the lines
+  go into a ring in memory and a thread of its own writes them (`sd_log.cpp`, `GoAsync`); the abort hook flushes. A crash that isn't an nn::diag abort can lose the last 20 ms.
+  Once in the tests (a 6-player battle) that thread stopped for good while the game ran on; cause not found, not seen again in at least 6 starts. `Watch` (every frame) hands the writing back to the loggers when
+  nothing was written for 3 s, unless the writer is in the middle of a write; tried with a writer that ends on purpose: no line lost.
+- **Players 5-8's panels stayed a moment after "Resume" and stood there before the menu at the next pause.** Their page (+0x51E = 1) skips the game's fade (54FC24), which also left the group marked as
+  shown, so the next way-in didn't play either. It now closes with the second half of the game's page and fades with it.
+- **Sounds "a bit off" for players 5-6.** Checked with `sndlog`: karts 5-6 start the same sounds as karts 2-4, and the race's own (countdown, roulette, rank, lap, final lap, goal) play for them. What was missing:
+  everything around them that isn't a player's kart (item boxes, items and hits, computer players going by, the course). The game hears from players 1-4's cameras only. `HearFrom` (75A0E8, every playing
+  sound with a place, once per calc and listener) now puts a sound that is nearer to one of players 5-8's cameras than to any listener where a listener hears it the same way; computer players' karts get it for their position.
+  That alone was not enough: a source starts its sounds only within its range of a listener (A689C, squared distances +0xEC, the shortest +0x10C). `InRange` counts players 5-8's cameras there. Measured with players 1-4 parked
+  and 5-6 driving: such sounds at 0.72 of full volume instead of 0.27, and the item boxes they drive through start their sound now. `sndlog` marks a refused sound "(not started)".
+
 ## 2026-12-30 (0.13.0-beta.9, emulator): horn, pause cursor, sounds after a finish (semsem's beta 8 report)
 
 - **Horn together with the item (players 5-8).** The item button is the horn too; the game mutes it in the player's controller while an item is ready or in use (3FC70 sets the mark +0x370 bit 0:

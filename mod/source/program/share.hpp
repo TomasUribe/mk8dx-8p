@@ -27,7 +27,7 @@ namespace mk8p::share {
      * ParkKart: a kart whose player isn't in the game goes where the menu parks karts 1-4 (left at the scene's origin, on in every view, it
      * showed behind the rules page).
      */
-    void PodiumReact(s32 v);   /* player 5 + v's character waves and speaks (the player has picked) */
+    void PodiumReact(s32 v, bool on = true);   /* player 5 + v's character waves and speaks (the player has picked) */
     void PlatformKart(s32 v, u8* kartV, u8* unit, u64 model);
     void ParkKart(s32 v, u8* unit);
     void NewKartDirector(bool menu8);   /* podium58: a kart director was built; the menu's 8-kart one? */
