@@ -16,13 +16,17 @@ From semsem's console report on beta 10:
 
 - **Shaking the controller did nothing for players 5-8** (only R did tricks). The pad's shake detector (7C7F3C) sets four raw buttons, the game's controllers turn them into actions 4-7 and `HumanSource::fill`
   into input bits 0x20-0x100; players 5-8's input is filled by the mod, which left them out. `motion::Update` runs the pad's calc once per race step and maps them through player 1's table.
+  Checked: shakes in all four directions arrive for all four; with the bit pulsed for players 5-6 only, they did 2 tricks each over the same jumps where 7-8 did none.
 - **No star sound for players 5-8.** A human's own star is music (`BGM_ITM_STAR_STATE_PL`, 83C74), kept for four players; the sound others hear (`.._EN`, AF3E4) is left out for every human. Karts 5-8 had
-  neither. They start the second one now (`sounds::Star`), next to their listener like their other sounds.
+  neither. They start the second one now (`sounds::Star`), next to their listener like their other sounds. Checked with
+  `testitem=8 sndlog`, driven by the CPU and as players.
 
 From GitHub issue 3 (0.12.1, console, the crash report and the registers in log.prev.txt):
 
 - **A crash on the character screen: a bug of the game's own.** 74D70 starts a menu sound; for nine of them (the cursor, decide, the pause menu's) it then notes which one it started, without asking whether
   the sound engine took it. Refused = a read at address 8 (main+75008, x22 = 0). More players = more sounds at once. A refusal returns "no sound" now, as for every other sound (`UiSoundRefused`).
+  Checked by refusing on purpose at 74F10: A in the main menu stops the game with a read at 8 without the patch, and goes on with it.
+- Not explained from that report: player 7's stick and player 6's buttons "not working properly" (0.12.1); a console with 8 players had no controller trouble on beta 10.
 
 ## 2026-12-31 (0.13.0-beta.11, emulator): gliders on the kart parts screen (a console report on beta 10)
 
