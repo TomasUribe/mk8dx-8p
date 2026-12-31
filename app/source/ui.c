@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-const Area UiSwitch = { 72, 212, 488, 128 }, UiFps = { 72, 354, 488, 84 }, UiAction = { 60, 632, 190, 64 }, UiFpsAction = { 262, 632, 250, 64 }, UiExit = { 1080, 632, 140, 64 };
+const Area UiSwitch = { 72, 212, 488, 128 }, UiFps = { 72, 354, 488, 84 }, UiAction = { 60, 632, 190, 64 }, UiFpsAction = { 262, 632, 200, 64 }, UiUpdate = { 472, 632, 420, 64 }, UiExit = { 1080, 632, 140, 64 };
 
 /* the players' colours in the mod */
 static const uint32_t Player[8] = { 0xFFD21E, 0x2FD6E6, 0xFF7A8C, 0x7EE04E, 0xF0383C, 0x2C8CF0, 0xA24BEA, 0xFF8E3C };
@@ -23,6 +23,7 @@ static const uint32_t Sky[8] = { 0xF59A3C, 0x2F9FEA, 0xB874D6, 0x25A99A, 0x93408
 
 bool ui_can_switch(const Ui* u) { return u->state == MOD_ON || u->state == MOD_OFF; }
 bool ui_can_fps(const Ui* u) { return ui_can_switch(u) && u->fps >= 0; }
+bool ui_can_update(const Ui* u) { return u->state != MOD_FOREIGN && u->up != UP_CHECKING && u->up != UP_LOADING; }
 
 static void key(Canvas* c, float x, float cy, const char* k, const char* label, Color col) {
     circle(c, x + 18, cy, 18, col);
@@ -99,10 +100,33 @@ void ui_still(Canvas* c, const Ui* u) {
     if (ok) key(c, 72, 664, "A", u->state == MOD_ON ? "Turn off" : "Turn on", hex(INK, 1));
     if (ui_can_fps(u)) key(c, 274, 664, "Y", u->fps ? "60 fps off" : "60 fps on", hex(INK, 1));
     key(c, 1092, 664, "+", "Exit", hex(INK, 1));
+    if (u->state != MOD_FOREIGN) {
+        if (u->up == UP_FOUND) snprintf(buf, sizeof buf, "Update to %s", u->next);
+        else snprintf(buf, sizeof buf, "%s", u->up == UP_DONE ? "Restart app" : "Check for updates");
+        key(c, 484, 664, "X", buf, ui_can_update(u) ? hex(u->up == UP_FOUND || u->up == UP_DONE ? GOLD : INK, 1) : hex(0x6D659C, 1));
+    }
+    float mid = TX + TW / 2;
     if (u->version[0]) {
         snprintf(buf, sizeof buf, "Mod version %s", u->version);
-        text_center(c, TX + TW / 2, 600, 20, hex(SOFT, 1), buf);
+        text_center(c, mid, 586, 20, hex(SOFT, 1), buf);
     }
+    const char* say = NULL;
+    Color tone = hex(INK, 1);
+    switch (u->up) {
+    case UP_IDLE: break;
+    case UP_CHECKING: say = "Looking for a newer version..."; break;
+    case UP_NEWEST: say = "You have the newest version."; break;
+    case UP_FOUND: say = "A newer version is out. Your settings are kept."; tone = hex(GOLD, 1); break;
+    case UP_LOADING: snprintf(buf, sizeof buf, "Downloading %s: %d%%", u->next, u->percent); say = buf; break;
+    case UP_DONE: snprintf(buf, sizeof buf, "Updated to %s.%s", u->next, u->game_open ? " Restart the game too." : ""); say = buf; tone = hex(0x7EE8A0, 1); break;
+    case UP_OFFLINE: say = "Can't reach GitHub. Check the internet connection."; tone = hex(0xFF9AA5, 1); break;
+    case UP_FAILED:
+        tone = hex(0xFF9AA5, 1);
+        say = u->why == UPD_DAMAGED ? "The download was damaged. Nothing was changed." : u->why == UPD_MANUAL ? "This update has to be unzipped by hand, from GitHub." :
+              u->why == UPD_FOREIGN ? "Another mod uses the same files. Nothing was changed." : "The SD card refused the update. Is it full?";
+        break;
+    }
+    if (say) text_center(c, mid, 616, 21, tone, say);
 }
 
 static inline void span(Canvas* c, int y, float x0, float x1, uint32_t p) {

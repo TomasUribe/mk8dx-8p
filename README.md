@@ -60,6 +60,8 @@ Open **MK8DX 8 Players** in the homebrew menu and press **A**. With the mod off,
 **Y** switches 60 fps on for games with 3 or more players. It may need an overclocked console, so it is off by default.
 If the game is open, close it and start it again.
 
+Press **X** in the app to look for a newer version and install it. The app goes online only when you press X, and it keeps your settings.
+
 To remove the mod, delete the `exefs` folder's `subsdk9` and `main.npdm` (with `.off` at the end if the mod is off) in
 `atmosphere/contents/0100152000022000/`, and `switch/mk8dx-8p.nro`.
 

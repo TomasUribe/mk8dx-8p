@@ -1,7 +1,12 @@
-/* mk8dx-8p on and off: a homebrew app that renames the mod's two files. See files.h, ui.h. */
+/* mk8dx-8p on, off and up to date: a homebrew app that renames the mod's two files and fetches new releases when asked to. See files.h, update.h, ui.h. */
+#include <curl/curl.h>
 #include <math.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <switch.h>
+#include "net.h"
 #include "ui.h"
 
 #define GAME 0x0100152000022000ul
@@ -14,7 +19,72 @@ static bool game_open(void) {
 
 static bool in(const Area* a, float x, float y) { return x >= a->x && x < a->x + a->w && y >= a->y && y < a->y + a->h; }
 
-int main(void) {
+/* The network's part runs beside the picture. Nothing is asked of the network before the player presses X. */
+static struct {
+    pthread_t thread;
+    bool running, load;       /* load: fetch and lay out `release`; otherwise look for one */
+    volatile bool done;
+    NetProgress net;
+    Release release;
+    char installed[32], app[256];
+    UpState result;
+    UpdResult why;
+} s_Job;
+
+static void* job(void* unused) {
+    char* data = NULL;
+    size_t n = 0;
+    s_Job.result = UP_OFFLINE;
+    NifmInternetConnectionStatus status;
+    bool online = false;
+    if (R_SUCCEEDED(nifmInitialize(NifmServiceType_User))) {
+        online = R_SUCCEEDED(nifmGetInternetConnectionStatus(NULL, NULL, &status)) && status == NifmInternetConnectionStatus_Connected;
+        nifmExit();
+    }
+    if (online && R_SUCCEEDED(socketInitializeDefault())) {
+        curl_global_init(CURL_GLOBAL_DEFAULT);
+        bool ok = net_get(s_Job.load ? s_Job.release.url : UPD_LIST, s_Job.load ? UPD_ZIP_LIMIT : UPD_LIST_LIMIT, &data, &n, &s_Job.net);
+        curl_global_cleanup();
+        socketExit();
+        if (ok && !s_Job.load) {
+            int found = upd_pick(data, n, s_Job.installed, s_Job.installed[0] ? s_Job.installed : APP_VERSION, &s_Job.release);
+            s_Job.result = found > 0 ? UP_FOUND : found ? UP_OFFLINE : UP_NEWEST;
+        } else if (ok) {
+            s_Job.why = upd_stage(ROOT, data, n, &s_Job.release, s_Job.app);
+            s_Job.result = s_Job.why == UPD_OK ? UP_DONE : UP_FAILED;
+        }
+        free(data);
+    }
+    s_Job.done = true;
+    return unused;
+}
+
+static bool job_start(bool load, const char* installed) {
+    s_Job.load = load; s_Job.done = false; s_Job.net = (NetProgress){0};
+    snprintf(s_Job.installed, sizeof s_Job.installed, "%s", installed);
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setstacksize(&a, 256 << 10);
+    s_Job.running = !pthread_create(&s_Job.thread, &a, job, NULL);
+    pthread_attr_destroy(&a);
+    return s_Job.running;
+}
+
+static int apply(void) {
+    appletBeginBlockingHomeButton(0);
+    int r = upd_apply(ROOT);
+    fsdevCommitDevice("sdmc");
+    appletEndBlockingHomeButton();
+    return r;
+}
+
+int main(int argc, char** argv) {
+    /* where this app is on the card, below its root: the update replaces it there */
+    const char* self = argc > 0 && !strncmp(argv[0], ROOT, strlen(ROOT)) ? argv[0] + strlen(ROOT) : "";
+    size_t end = strlen(self);
+    snprintf(s_Job.app, sizeof s_Job.app, "%s", end > 4 && end < sizeof s_Job.app && !strcmp(self + end - 4, ".nro") ? self : "switch/mk8dx-8p.nro");
+    apply();   /* an update that was cut off by a power loss */
+
     PadState pad;
     padConfigureInput(8, HidNpadStyleSet_NpadStandard);
     padInitializeAny(&pad);
@@ -56,17 +126,46 @@ int main(void) {
         u64 down = padGetButtonsDown(&pad), now = armGetSystemTick();
         HidTouchScreenState touch = {0};
         hidGetTouchScreenStates(&touch, 1);
-        bool flip = down & HidNpadButton_A, fps = down & HidNpadButton_Y, quit = down & HidNpadButton_Plus;
+        bool flip = down & HidNpadButton_A, fps = down & HidNpadButton_Y, update = down & HidNpadButton_X, quit = down & HidNpadButton_Plus;
         if (touch.count) { touched = true; tx = touch.touches[0].x; ty = touch.touches[0].y; }
         else if (touched) {    /* lifted: acts where the finger last was */
             touched = false;
             flip |= in(&UiSwitch, tx, ty) || in(&UiAction, tx, ty);
             fps |= in(&UiFps, tx, ty) || in(&UiFpsAction, tx, ty);
+            update |= in(&UiUpdate, tx, ty);
             quit |= in(&UiExit, tx, ty);
         }
         if (quit) break;
 
-        if (flip && ui_can_switch(&ui)) {
+        if (update && ui_can_update(&ui)) {
+            if (ui.up == UP_DONE) {
+                char path[300];
+                snprintf(path, sizeof path, ROOT "%s", s_Job.app);
+                if (envHasNextLoad()) envSetNextLoad(path, path);
+                break;
+            }
+            bool load = ui.up == UP_FOUND;
+            ui.percent = 0;
+            ui.up = !job_start(load, ui.version) ? UP_OFFLINE : load ? UP_LOADING : UP_CHECKING;
+            still = true;
+        }
+        if (s_Job.running && s_Job.done) {
+            pthread_join(s_Job.thread, NULL);
+            s_Job.running = false;
+            ui.up = s_Job.result; ui.why = s_Job.why;
+            strcpy(ui.next, s_Job.release.version);
+            if (ui.up == UP_DONE && apply() != 1) { ui.up = UP_FAILED; ui.why = UPD_CARD; }
+            ui.state = mod_state(ROOT, ui.version, sizeof ui.version);
+            ui.fps = fps60_get(ROOT);
+            still = true;
+        }
+        if (ui.up == UP_LOADING && s_Job.release.size) {
+            int percent = s_Job.net.got * 100 / s_Job.release.size;
+            static u64 shown;   /* the whole still part is drawn again for it: twice a second is enough */
+            if (percent != ui.percent && armTicksToNs(now - shown) > 500000000ul) { ui.percent = percent; shown = now; still = true; }
+        }
+        bool busy = ui.up == UP_LOADING;   /* the files stay as they are while an update is laid out for them */
+        if (flip && !busy && ui_can_switch(&ui)) {
             appletBeginBlockingHomeButton(0);
             ui.error = mod_set(ROOT, ui.state == MOD_OFF);
             fsdevCommitDevice("sdmc");
@@ -74,7 +173,7 @@ int main(void) {
             ui.state = mod_state(ROOT, ui.version, sizeof ui.version);   /* what the card says now, not what was asked for */
             still = true;
         }
-        if (fps && ui_can_fps(&ui)) {
+        if (fps && !busy && ui_can_fps(&ui)) {
             appletBeginBlockingHomeButton(0);
             ui.error = fps60_set(ROOT, !ui.fps);
             fsdevCommitDevice("sdmc");
@@ -106,6 +205,7 @@ int main(void) {
         framebufferEnd(&fb);
     }
 
+    if (s_Job.running) { s_Job.net.stop = true; pthread_join(s_Job.thread, NULL); }   /* (what it laid out goes in at the next start) */
     if (height) framebufferClose(&fb);
     FT_Done_Face(face);
     FT_Done_FreeType(ft);

@@ -15,6 +15,10 @@ typedef enum {
 /* root ends in '/'. version (may be NULL) gets the mod's version, "" when unknown */
 ModState mod_state(const char* root, char* version, size_t len);
 
+/* does this file's read-only data say "mk8dx-8p <number>"? 1 = ours, 0 = not ours, -1 = can't read it */
+int mod_file_version(const char* path, char* version, size_t len);
+int file_move(const char* from, const char* to);   /* over an older file of that name; 0 or an errno */
+
 /* 0 = done; otherwise an errno, and the files are as they were */
 int mod_set(const char* root, int on);
 

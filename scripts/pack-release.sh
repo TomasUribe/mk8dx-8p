@@ -12,6 +12,7 @@ mkdir -p "$X" "$T/mk8dx-8p" "$T/switch"
 cp "$ROOT/mod/deploy/subsdk9" "$ROOT/mod/deploy/main.npdm" "$X/"
 cp "$ROOT/app/mk8dx-8p.nro" "$T/switch/"
 cp "$ROOT/configs/play-dual8.txt" "$T/mk8dx-8p/config.txt"
+cp "$ROOT/configs/play-dual8.txt" "$T/mk8dx-8p/config.default.txt"   # the app's updater compares with it: what did the player change?
 cp "$ROOT/LICENSE" "$T/mk8dx-8p/LICENSE.txt"
 cat > "$T/mk8dx-8p/README.txt" <<EOT
 mk8dx-8p $V: 5-8 player split screen for Mario Kart 8 Deluxe on the original Nintendo Switch.
@@ -23,6 +24,7 @@ You need: a Switch with Atmosphere, your own copy of the game, and its v23 updat
 3. Start the game: Multiplayer, 5 to 8 players.
 
 On and off: the app "MK8DX 8 Players" in the homebrew menu. With the mod off the game starts unmodified.
+Updates: press X in the app. It goes online only then, and keeps your settings.
 Remove it: delete subsdk9 and main.npdm (or subsdk9.off and main.npdm.off) from atmosphere/contents/0100152000022000/exefs,
 and switch/mk8dx-8p.nro.
 Problems: mk8dx-8p/log.txt says what the mod did.

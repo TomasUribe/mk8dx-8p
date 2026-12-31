@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -r "$T"' EXIT
 # FreeType's headers come from devkitPro's image, the library is the PC's own
 docker run --rm devkitpro/devkita64:latest tar -C /opt/devkitpro/portlibs/switch/include -c freetype2 | tar -C "$T" -x
-build() { gcc -std=gnu11 -Wall -Wextra "$@" -I"$T/freetype2" "$ROOT"/tests/app_test.c "$ROOT"/app/source/{files,draw,ui}.c -lm -l:libfreetype.so.6; }
+build() { gcc -std=gnu11 -Wall -Wextra -Wno-missing-field-initializers "$@" -I"$T/freetype2" "$ROOT"/tests/app_test.c "$ROOT"/app/source/{files,draw,ui}.c -lm -l:libfreetype.so.6; }
 build -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -o "$T/test"
 mkdir "$T/sd"
 "$T/test" files "$ROOT/mod/deploy/subsdk9" "$ROOT/mod/deploy/main.npdm" "$T/sd/" "$ROOT/configs/play-dual8.txt"

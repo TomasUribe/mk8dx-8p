@@ -126,11 +126,14 @@ static int shots(const char* font, const char* out) {
     font_set(face);
     static uint32_t px[1920 * 1080];
     for (int h = 720; h <= 1080; h += 360) spill(&(Canvas){ px, h * 16 / 9, h, h * 16 / 9, h / 720.f, 0, 0, 0, 0 });
-    struct { const char* n; ModState s; float on; int e, g, h; } S[] = { { "on", MOD_ON, 1, 0, 0, 720 }, { "off", MOD_OFF, 0, 0, 0, 720 }, { "half", MOD_ON, .5f, 0, 0, 720 },
+    struct { const char* n; ModState s; float on; int e, g, h; UpState up; UpdResult why; } S[] = { { "on", MOD_ON, 1, 0, 0, 720 }, { "off", MOD_OFF, 0, 0, 0, 720 }, { "half", MOD_ON, .5f, 0, 0, 720 },
         { "missing", MOD_MISSING, 0, 0, 0, 720 }, { "foreign", MOD_FOREIGN, 0, 0, 0, 720 }, { "incomplete", MOD_INCOMPLETE, 0, 0, 0, 720 },
-        { "error", MOD_OFF, 0, 5, 0, 720 }, { "open", MOD_ON, 1, 0, 1, 720 }, { "on1080", MOD_ON, 1, 0, 0, 1080 } };
+        { "error", MOD_OFF, 0, 5, 0, 720 }, { "open", MOD_ON, 1, 0, 1, 720 }, { "on1080", MOD_ON, 1, 0, 0, 1080 },
+        { "up_checking", MOD_ON, 1, 0, 0, 720, UP_CHECKING, 0 }, { "up_newest", MOD_ON, 1, 0, 0, 720, UP_NEWEST, 0 }, { "up_found", MOD_ON, 1, 0, 0, 720, UP_FOUND, 0 },
+        { "up_loading", MOD_OFF, 0, 0, 0, 720, UP_LOADING, 0 }, { "up_done", MOD_ON, 1, 0, 1, 1080, UP_DONE, 0 }, { "up_offline", MOD_ON, 1, 0, 0, 720, UP_OFFLINE, 0 },
+        { "up_card", MOD_MISSING, 0, 0, 0, 720, UP_FAILED, UPD_CARD }, { "up_manual", MOD_ON, 1, 0, 0, 720, UP_FAILED, UPD_MANUAL } };
     for (size_t i = 0; i < sizeof S / sizeof *S; i++) {
-        Ui u = { .state = S[i].s, .version = "0.13.0-beta.5", .error = S[i].e, .game_open = S[i].g, .on = S[i].on, .fps = S[i].h == 1080 || S[i].g, .fps_on = S[i].h == 1080 || S[i].g, .time = 3.3 };
+        Ui u = { .state = S[i].s, .version = "0.13.0-beta.12", .up = S[i].up, .why = S[i].why, .next = "0.13.0-beta.13", .percent = 47, .error = S[i].e, .game_open = S[i].g, .on = S[i].on, .fps = S[i].h == 1080 || S[i].g, .fps_on = S[i].h == 1080 || S[i].g, .time = 3.3 };
         if (S[i].s == MOD_MISSING || S[i].s == MOD_FOREIGN) u.version[0] = 0;
         Canvas c = { px, S[i].h * 16 / 9, S[i].h, S[i].h * 16 / 9, S[i].h / 720.f, 0, 0, 0, 0 };
         ui_still(&c, &u);

@@ -39,7 +39,7 @@ static int lz4(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
 }
 
 /* does the module's read-only data say "mk8dx-8p <number>"? 1 = ours, 0 = not ours, -1 = can't read it */
-static int is_ours(const char* path, char* version, size_t len) {
+int mod_file_version(const char* path, char* version, size_t len) {
     FILE* f = fopen(path, "rb");
     if (!f) return -1;
     int result = -1;
@@ -84,19 +84,19 @@ ModState mod_state(const char* root, char* version, size_t len) {
     if (version && len) version[0] = 0;
     /* the active files count first: a new release unzipped while the mod was off leaves both sets, and the new one is on */
     if (exists(sdk)) {
-        if (is_ours(sdk, version, len) != 1) return MOD_FOREIGN;
+        if (mod_file_version(sdk, version, len) != 1) return MOD_FOREIGN;
         return exists(npdm) ? MOD_ON : MOD_INCOMPLETE;
     }
     int have_sdk = exists(sdk_off), have_npdm = exists(npdm_off);
     if (!have_sdk && !have_npdm) return exists(npdm) ? MOD_FOREIGN : MOD_MISSING;
-    if (have_sdk && is_ours(sdk_off, version, len) != 1) return MOD_FOREIGN;
+    if (have_sdk && mod_file_version(sdk_off, version, len) != 1) return MOD_FOREIGN;
     /* only main.npdm active: beside our own switched-off pair it is another mod's; without one, a switch was cut short (power loss) */
     if (exists(npdm)) return have_sdk && !have_npdm ? MOD_OFF : MOD_FOREIGN;
     return have_sdk && have_npdm ? MOD_OFF : MOD_INCOMPLETE;
 }
 
 /* rename over an older file of that name (FAT refuses that by itself) */
-static int move(const char* from, const char* to) {
+int file_move(const char* from, const char* to) {
     if (exists(to) && remove(to)) return errno ? errno : EIO;
     return rename(from, to) ? (errno ? errno : EIO) : 0;
 }
@@ -110,9 +110,9 @@ int mod_set(const char* root, int on) {
     if (now != (on ? MOD_OFF : MOD_ON)) return EINVAL;
     /* the code never stands there without its npdm, not even if the console loses power in between: npdm first on, last off */
     const char *a = on ? npdm_off : sdk, *a2 = on ? npdm : sdk_off, *b = on ? sdk_off : npdm, *b2 = on ? sdk : npdm_off;
-    int moved = !on || exists(a), e = moved ? move(a, a2) : 0;   /* a cut-short switch left main.npdm in place already */
+    int moved = !on || exists(a), e = moved ? file_move(a, a2) : 0;   /* a cut-short switch left main.npdm in place already */
     if (e) return e;
-    e = move(b, b2);
+    e = file_move(b, b2);
     if (e && moved) rename(a2, a);
     return e;
 }
@@ -201,7 +201,7 @@ int fps60_set(const char* root, int on) {
     if (f && fwrite(t, 1, n, f) != n) e = errno ? errno : EIO;
     if (f && fclose(f) && !e) e = errno ? errno : EIO;
     free(t);
-    if (!e) e = move(next, path);
+    if (!e) e = file_move(next, path);
     if (e && exists(path)) remove(next);
     return e;
 }

@@ -46,6 +46,12 @@ back.
 `app/` is a homebrew app (`switch/mk8dx-8p.nro`). It renames `subsdk9` and `main.npdm` in the game's `exefs` folder to `subsdk9.off` and
 `main.npdm.off` and back; Atmosphère loads only the exact names, so with the mod off nothing of it runs. It recognises the mod by the version
 text inside `subsdk9` and never touches another mod's files. The picture is drawn by the processor (`draw.c`, `ui.c`), without game assets.
+**Updates** (X in the app; nothing goes online before that). `update.c` reads GitHub's list of this project's releases and takes the newest one above the installed version; betas are offered only to who has a beta.
+`net.c` fetches the zip over HTTPS (libcurl with the console's own TLS). It must have the size and SHA-256 that GitHub lists and hold a mod of that version; a zip with a file the app doesn't know is refused.
+All files are first laid out in `mk8dx-8p/update` and read back, then renamed into place, so an update cut off by a power loss is finished when the app starts again. A mod that is off stays off.
+The settings: `config.txt` stays the player's own. `config.default.txt` holds the release's settings as they came; words that are new in a release are added, words it dropped go, and whatever the player changed stays.
+`tests/run_update_test.sh <release.zip>` checks all that on the PC, with the power cut at every step; `NET=<version>` before it also asks GitHub and downloads.
+
 `tests/run_app_test.sh` checks the renaming on the PC (also interrupted and failing switches); `tests/run_app_test.sh shots <dir>` draws every screen.
 
 ## Settings

@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-12-31 (0.13.0-beta.12, emulator and PC): an updater in the app
+
+X in the app looks for a newer release and installs it (asked for on GBAtemp); how it works is in DETAILS.md. Checked:
+
+- On the PC (`tests/run_update_test.sh`): version order, GitHub's list, the settings file, a power cut at every step on the card, damaged and unknown zips, and a real download from GitHub over HTTPS.
+- In Eden: beta 10 to beta 11 with the mod on and off, settings kept, quitting in the middle of a download. The files came from a server on the PC over HTTP: this Eden build can't make TLS connections for homebrew
+  (`ISslConnection::SetSocketDescriptor` moves the socket into its backend, then finds none: 2123-0103).
+- **Not checked: the HTTPS connection on a console.**
+- `emu/menu.sh`: the emulator sometimes keeps the log's last lines back until the next line is written; the script waited for one of them at the main menu for good. It moves the cursor there now.
+
 ## 2026-12-31 (0.13.0-beta.11, emulator): gliders on the kart parts screen (a console report on beta 10)
 
 A GBAtemp user with 8 players on a console confirmed beta 10: no pause lag, no sound missing, all Joy-Cons work, 30 minutes with `redraw60` and an overclock without a crash. New:

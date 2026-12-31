@@ -19,6 +19,8 @@ for i in $(seq 1 240); do
     grep -a -q "show page 33 " "$L" 2>/dev/null && break
     key q+e
     seen "show page 33 " 2 && break
+    # the emulator sometimes keeps the log's last lines back until the next one is written (2026-12-31: the menu was up, both sides waited): moving the cursor writes one
+    [ $((i % 8)) = 0 ] && key Down Up
 done
 grep -a -q "show page 33 " "$L" || { echo "never reached the main menu"; exit 1; }
 sleep 2                                            # the menu ignores input while it fades in
