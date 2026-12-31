@@ -720,6 +720,8 @@ namespace mk8p::selscreen {
         return cell >= 0 && cell < 3 ? cell : -1;
     }
 
+    bool BPartsReady(s32 k) { return s_Phase == 1 && k >= 0 && k < 4 && s_BPages[KParts] != nullptr && At<s32>(s_BPages[KParts], 0x460 + 8 * k) == 3; }
+
     bool IsPanelsB(u8* page) { return page != nullptr && s_BReady && page == s_BPages[0]; }
     u32 BColour(s32 k, u32 chara) {
         if (k < 0 || k >= 4 || At<u32>(s_BPlayer[k], 0x10) != chara || !sel::HasColours(chara))

@@ -1,5 +1,15 @@
 # Status log (newest first)
 
+## 2026-12-31 (0.13.0-beta.11, emulator): gliders on the kart parts screen (a console report on beta 10)
+
+A GBAtemp user with 8 players on a console confirmed beta 10: no pause lag, no sound missing, all Joy-Cons work, 30 minutes with `redraw60` and an overclock without a crash. New:
+
+- **Players 5-8 on the glider column folded players 1-4's gliders out again**, also after their "Ready!". Players 5-8's copy of the screen called the menu karts' glider switch (14A038) for its slots 0-3, which are
+  karts 1-4. Those calls are dropped now (`MenuKartGliderHook`, as with "picked" / "unpicked"); players 5-8's own gliders go by `GliderView`.
+- **Players 5-8's gliders stayed out after "Ready!"**; players 1-4's fold in. `GliderView` asks for the parts flow's slot state (+0x460 + 8k = 3) too.
+- Checked with 8 players, by pictures: players 1-4 ready first, players 5-8 ready first, a "Ready!" taken back, back from the rules, back to the characters and in again.
+- Open from the same report: with 8 players at stock clocks views 1-4 fall below 30 pictures a second in heavy places while views 5-8 stay at 60.
+
 ## 2026-12-30 (0.13.0-beta.10, emulator): start camera, picked characters, pause lag and late panels (semsem's beta 9 report)
 
 semsem confirmed beta 9's four fixes (road arrows, horn, pause cursor, sounds after a finish) on a console. New points, from the log and four videos:

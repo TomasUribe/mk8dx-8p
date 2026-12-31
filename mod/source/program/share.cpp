@@ -1032,8 +1032,9 @@ namespace mk8p::share {
             c[0xD7] = 1;
             glider(false);
         }
-        if ((c[0xD7] != 0) != (col == 2) && At<s32>(kart, 0x358) == 3)   /* (3: its models are loaded) */
-            glider(col == 2);
+        bool out = col == 2 && !selscreen::BPartsReady(v);   /* "Ready!" puts it away, as for players 1-4 */
+        if ((c[0xD7] != 0) != out && At<s32>(kart, 0x358) == 3)   /* (3: its models are loaded) */
+            glider(out);
         reinterpret_cast<void (*)(u8*)>(Base() + 0x147AB4)(c);
     }
 

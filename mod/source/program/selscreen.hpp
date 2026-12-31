@@ -42,6 +42,7 @@ namespace mk8p::selscreen {
     void Swap();
     /* dual8: player 5+k's current character / body / tire / glider (B's copy of the race settings' pick tables), false when unknown */
     s32 BColumn(s32 k);   /* the parts column player 5+k is on: 0 body, 1 tires, 2 glider; -1 not choosing parts */
+    bool BPartsReady(s32 k);   /* player 5+k's kart is chosen ("Ready!") */
     u32 BColour(s32 k, u32 chara);   /* the colour player 5+k has for that character (0 = the first, or it has none) */
     u32 PressSerial(s32 k);    /* goes up with every new button press of player 5 + k on these screens */
     /* B's flows activate the panels (page 22, in their context players 5-8's copy) with another order than the mod did, and the game's own check only

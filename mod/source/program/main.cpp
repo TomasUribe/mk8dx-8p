@@ -26,7 +26,7 @@
 
 #include <nn/fs.hpp>
 
-#define MK8P_VERSION "0.13.0-beta.10"
+#define MK8P_VERSION "0.13.0-beta.11"
 
 namespace nn::fs {
     Result MountRom(char const* name, void* cache, unsigned long cacheSize);
@@ -1876,6 +1876,15 @@ namespace {
         }
     };
 
+    /* The parts screen's glider column. Players 5-8's copy of the screen folded players 1-4's gliders out and in again, also after their "Ready!" (console report on 0.13.0-beta.10);
+     * players 5-8's own go by share::GliderView. */
+    HOOK_DEFINE_TRAMPOLINE(MenuKartGliderHook) {
+        static void Callback(u8* ctl, u32 out, u32 atOnce) {
+            if (!OfPlayers58(ctl))
+                Orig(ctl, out, atOnce);
+        }
+    };
+
     /* Players 5-8's copy of the parts screen asks this for its four slots, too: with 5-7 players an empty one took player k+1's kart away. */
     HOOK_DEFINE_TRAMPOLINE(MenuKartShowHook) {
         static void Callback(s32 player, u32 on) {
@@ -2708,6 +2717,7 @@ namespace {
             KartViewMaskHook::InstallAtOffset(game::KartViewMask.offset);
             MenuKartPickedHook::InstallAtOffset(game::MenuKartPicked.offset);
             MenuKartUnpickedHook::InstallAtOffset(game::MenuKartUnpicked.offset);
+            MenuKartGliderHook::InstallAtOffset(game::MenuKartGlider.offset);
             MenuKartShowHook::InstallAtOffset(game::MenuKartShow.offset);
             MenuKartCtlHook::InstallAtOffset(game::MenuKartCtlUpdate.offset);
             BPageCalc::InstallAtOffset(game::PageCalc.offset);
