@@ -11,6 +11,9 @@ namespace mk8p::sounds {
     extern void* g_SoloUser;   /* sndsolo (testing): the one kart whose sounds start */
     void AfterPosition(u8* kartSound);   /* after AEB88 */
     void AfterViews(u8* mgr);            /* after AA208 */
+    /* AF3E4, each frame of a kart's star. A human's own star is music, which the game keeps for players 1-4 only (83C74), and the star sound that
+     * others hear is left out for every human. Karts 5-8 had neither: theirs is the one that others hear, next to a listener like their other sounds. */
+    void Star(u8* kartSound, void (*orig)(u8*));
     /* 76CD4: the game fades a listener out when its player is through. Players 5-8 are heard through the same four: they go to one that is still
      * on, and the last one stays on until they are through as well. */
     void MuteListener(u8* listeners, s32 kart, u32 frames, void (*orig)(u8*, s32, u32));

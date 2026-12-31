@@ -2445,6 +2445,9 @@ namespace {
             return sounds::HearFrom(sound, result, listener, index, arg, why, [](u8* s, u8* r, u8* l, u32 i, u32 a, u32* w) -> u32 { return Orig(s, r, l, i, a, w); });
         }
     };
+    HOOK_DEFINE_TRAMPOLINE(KartSoundStarHook) {
+        static void Callback(u8* sound) { sounds::Star(sound, [](u8* s) { Orig(s); }); }
+    };
     HOOK_DEFINE_TRAMPOLINE(ListenerMuteHook) {
         static void Callback(u8* listeners, s32 kart, u32 frames) { sounds::MuteListener(listeners, kart, frames, [](u8* l, s32 k, u32 n) { Orig(l, k, n); }); }
     };
@@ -2590,6 +2593,7 @@ namespace {
             WriteInst(game::Switch2GateBranch,
                       game::InstBranch(game::Switch2GateBranch.offset, game::Switch2GateNormalPath),
                       "5-8 players skip the Switch 2 dialog");
+        WriteInst(game::UiSoundRefused, game::InstBranch(game::UiSoundRefused.offset, game::UiSoundNone), "a refused menu sound no longer crashes the game");
         if (f.split4)
             WriteInst(game::SplitSetupBranch, game::InstNop, "5-8 players get the 3-4 player split setup");
 
@@ -2809,6 +2813,7 @@ namespace {
         }
         if ((f.sound58 && f.layers58) || f.sndsolo >= 0) {
             KartSoundPosHook::InstallAtOffset(game::KartSoundPos.offset);
+            KartSoundStarHook::InstallAtOffset(game::KartSoundStar.offset);
             KartSoundViewsHook::InstallAtOffset(game::KartSoundViews.offset);
             ListenerMuteHook::InstallAtOffset(game::ListenerMute.offset);
             SoundHeardByHook::InstallAtOffset(game::SoundHeardBy.offset);

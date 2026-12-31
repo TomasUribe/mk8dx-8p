@@ -46,8 +46,20 @@ namespace mk8p::motion {
             At<u32>(mgr, 0x28) = FirstBlock + Extra;
     }
 
-    bool Tilt(s32 slot, f32& x) {
-        u8* ctrl = slot >= 0 && slot < Extra ? Player1() : nullptr;
+    namespace {
+        bool s_Calced[Extra] = {};   /* Update ran in this race step and the controller has sensors */
+        constexpr ptrdiff_t Actions = 0x114;   /* pads: the raw buttons; controllers: the game's actions */
+        constexpr ptrdiff_t ActionMasks = 0x240;   /* controllers: the raw buttons of each action */
+        constexpr u32 ShakeBits = 0xF000000, FirstTrick = 4, Tricks = 4;   /* 7C7F3C: a shake one way or the other, on two axes, set for one calc */
+    }
+
+    /*
+     * The pad's own calc, once per race step: its shake detector counts calls. A shake is four raw buttons there; the game's controllers turn them into actions
+     * 4-7 (7CF8C8, masks +0x240) and HumanSource::fill (179940) into input bits 0x20-0x100: a trick without R.
+     */
+    u32 Update(s32 slot) {
+        s_Calced[slot] = false;
+        u8* ctrl = Player1();
         u8* pad = ctrl != nullptr ? At<u8*>(ctrl, 0x158) : nullptr;
         u8* owner = pad != nullptr && At<uintptr_t>(pad, 0) == *reinterpret_cast<uintptr_t*>(Base() + game::PadObjVtableGot) + 0x10
                   ? At<u8*>(pad, 0x140) : nullptr;
@@ -56,27 +68,37 @@ namespace mk8p::motion {
                 s_Logged[slot] = true;
                 LOG("motion58: player %d: no pad object (owner %p, built for %p)", 5 + slot, owner, s_Owner);
             }
-            return false;
+            return 0;
         }
         u8* mgr = Fn<u8* (*)(u8*, s32)>(game::ControllerDevice)(owner, 0xE);
         if (mgr == nullptr)
-            return false;
-        u8* block = mgr + (FirstBlock + slot) * PadBlock;
-        if (At<s32>(block, 0x80) < 1 || At<s64>(block, 0x98) < 1) {
-            if (!s_Logged[slot]) {
-                s_Logged[slot] = true;
-                LOG("motion58: player %d's controller gives no motion (%d sensors, sample %ld): the stick steers", 5 + slot, At<s32>(block, 0x80),
-                    At<s64>(block, 0x98));
-            }
-            return false;
-        }
+            return 0;
         u8* p = s_Pad[slot];
         Fn<void (*)(u8*, u32, u32)>(game::PadObjCalc)(p, 0, 0);
-        x = At<f32>(p, 0x120);
+        u8* block = mgr + (FirstBlock + slot) * PadBlock;
+        s_Calced[slot] = At<s32>(block, 0x80) >= 1 && At<s64>(block, 0x98) >= 1;
         if (!s_Logged[slot]) {
             s_Logged[slot] = true;
-            LOG("motion58: player %d steers with motion (%d sensors, tilt %d)", 5 + slot, At<s32>(block, 0x80), static_cast<s32>(x * 1000.0f));
+            LOG("motion58: player %d's controller: %d sensors, sample %ld%s", 5 + slot, At<s32>(block, 0x80), At<s64>(block, 0x98), s_Calced[slot] ? "" : ": the stick steers, no shaking");
+            for (u32 a = 0; config::Get().stateprobe && slot == 0 && a < 32; a += 8) {
+                u32* m = &At<u32>(ctrl, ActionMasks) + a;
+                LOG("motion58: player 1's actions %2u-: %x %x %x %x %x %x %x %x (of %d)", a, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], At<s32>(ctrl, 0x100));
+            }
         }
+        u32 raw = At<u32>(p, Actions) & ShakeBits, bits = 0;
+        for (u32 t = 0; raw != 0 && t < Tricks; t++)
+            if ((raw & (&At<u32>(ctrl, ActionMasks))[FirstTrick + t]) != 0)
+                bits |= 0x20u << t;
+        static u32 s_Shakes[Extra] = {};
+        if (raw != 0 && (s_Shakes[slot]++ == 0 || config::Get().stateprobe))
+            LOG("motion58: player %d shakes: %x -> input %x", 5 + slot, raw, bits);
+        return bits;
+    }
+
+    bool Tilt(s32 slot, f32& x) {
+        if (slot < 0 || slot >= Extra || !s_Calced[slot])
+            return false;
+        x = At<f32>(s_Pad[slot], 0x120);
         return true;
     }
 
@@ -98,7 +120,6 @@ namespace mk8p::motion {
             Pattern(slot) = NoPattern;
             Age(slot) = 0x14;
         }
-        Fn<void (*)(u8*, u32, u32)>(game::PadObjCalc)(s_Pad[slot], 0, 0);   /* which kind of controller it is */
         static bool s_Told[Extra] = {};
         if (!s_Told[slot]) {
             s_Told[slot] = true;

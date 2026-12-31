@@ -9,7 +9,7 @@ L="$EMU/xdg/data/eden/sdmc/mk8dx-8p/log.txt"
 E="bash $ROOT/emu/eden.sh"
 N="${1:-5}"
 G="${GAP:-0.7}"
-seen() { for i in $(seq 1 "${2:-120}"); do grep -a -q "$1" "$L" 2>/dev/null && return 0; sleep 0.5; done; return 1; }   # seen <regex> [half-seconds]
+seen() { local i; for i in $(seq 1 "${2:-120}"); do grep -a -q "$1" "$L" 2>/dev/null && return 0; sleep 0.5; done; return 1; }   # seen <regex> [half-seconds]
 count() { grep -a -c "$1" "$L" 2>/dev/null || echo 0; }
 key() { $E keys "$G" "$@"; }
 # dual8: players 5-8 pick on the same screens, with their own A (Eden key h)
@@ -19,8 +19,9 @@ for i in $(seq 1 240); do
     grep -a -q "show page 33 " "$L" 2>/dev/null && break
     key q+e
     seen "show page 33 " 2 && break
-    # the emulator sometimes keeps the log's last lines back until the next one is written (2026-12-31: the menu was up, both sides waited): moving the cursor writes one
-    [ $((i % 8)) = 0 ] && key Down Up
+    # Eden keeps the file's last write in its own buffer until the next one (2026-12-31): with the menu's lines all in one write, both sides waited
+    # for good. Moving the cursor writes a line
+    [ $((i % 3)) = 0 ] && key Down Up
 done
 grep -a -q "show page 33 " "$L" || { echo "never reached the main menu"; exit 1; }
 sleep 2                                            # the menu ignores input while it fades in

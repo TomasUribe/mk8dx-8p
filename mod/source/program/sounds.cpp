@@ -22,6 +22,7 @@ namespace mk8p::sounds {
         constexpr ptrdiff_t MgrViews = 0x10C, MgrKarts = 0x50;   /* its list of karts: node +8 the next, +0x10 the kart's sound */
         constexpr ptrdiff_t View = 0x1628;   /* the listener that is this kart's own, -1 none */
         /* set by the sound listener that follows the kart (76DFC): always all of its sounds, and those only its own player hears (tricks, the rescue ...) */
+        constexpr ptrdiff_t Human = 0x1640;
         constexpr ptrdiff_t Watched = 0x1641;
 
         f32 Dot(const f32* a, const f32* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -375,5 +376,16 @@ namespace mk8p::sounds {
             if (slot >= 0 && slot < Extra && count >= 1 && count <= 4 && share::ExtraTarget(slot, eye) == kart)
                 At<s32>(sound, View) = Racing58(slot) ? ListenerFor(list, slot, count) : -1;
         }
+    }
+
+    void Star(u8* sound, void (*orig)(u8*)) {
+        s32 kart = At<s32>(sound, Kart);
+        u8 human = sound[Human];
+        bool extra = human != 0 && kart >= FirstKart && kart < static_cast<s32>(config::g_RequestedPlayers);
+        if (extra)
+            sound[Human] = 0;
+        orig(sound);
+        if (extra)
+            sound[Human] = human;
     }
 }

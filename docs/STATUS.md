@@ -1,6 +1,6 @@
 # Status log (newest first)
 
-## 2026-12-31 (0.13.0-beta.12, emulator and PC): an updater in the app
+## 2026-12-31 (0.13.0-beta.12, emulator and PC): an updater in the app, shakes and stars of players 5-8, a crash
 
 X in the app looks for a newer release and installs it (asked for on GBAtemp); how it works is in DETAILS.md. Checked:
 
@@ -8,7 +8,21 @@ X in the app looks for a newer release and installs it (asked for on GBAtemp); h
 - In Eden: beta 10 to beta 11 with the mod on and off, settings kept, quitting in the middle of a download. The files came from a server on the PC over HTTP: this Eden build can't make TLS connections for homebrew
   (`ISslConnection::SetSocketDescriptor` moves the socket into its backend, then finds none: 2123-0103).
 - **Not checked: the HTTPS connection on a console.**
-- `emu/menu.sh`: the emulator sometimes keeps the log's last lines back until the next line is written; the script waited for one of them at the main menu for good. It moves the cursor there now.
+- `emu/menu.sh` stood at the main menu for good now and then (three test runs). Not the mod: Eden keeps the last write to a file in its own buffer until the next one, so when all the menu's lines
+  went out in one write the script never saw them, while the game waited for a key. Reproduced every time by letting the log writer run every 300 ms; the menu ran at 60 fps and answered. The script moves
+  the cursor there, which writes a line. (Its first version never did: `seen` changed the loop's counter.)
+
+From semsem's console report on beta 10:
+
+- **Shaking the controller did nothing for players 5-8** (only R did tricks). The pad's shake detector (7C7F3C) sets four raw buttons, the game's controllers turn them into actions 4-7 and `HumanSource::fill`
+  into input bits 0x20-0x100; players 5-8's input is filled by the mod, which left them out. `motion::Update` runs the pad's calc once per race step and maps them through player 1's table.
+- **No star sound for players 5-8.** A human's own star is music (`BGM_ITM_STAR_STATE_PL`, 83C74), kept for four players; the sound others hear (`.._EN`, AF3E4) is left out for every human. Karts 5-8 had
+  neither. They start the second one now (`sounds::Star`), next to their listener like their other sounds.
+
+From GitHub issue 3 (0.12.1, console, the crash report and the registers in log.prev.txt):
+
+- **A crash on the character screen: a bug of the game's own.** 74D70 starts a menu sound; for nine of them (the cursor, decide, the pause menu's) it then notes which one it started, without asking whether
+  the sound engine took it. Refused = a read at address 8 (main+75008, x22 = 0). More players = more sounds at once. A refusal returns "no sound" now, as for every other sound (`UiSoundRefused`).
 
 ## 2026-12-31 (0.13.0-beta.11, emulator): gliders on the kart parts screen (a console report on beta 10)
 

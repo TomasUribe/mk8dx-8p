@@ -226,6 +226,8 @@ namespace mk8p::drive {
                 if (item && (config::Get().verbose || config::Get().inputtrace))
                     LOG("items58: player %d presses the item button: %s", 5 + slot, horn ? "horn" : "item, no horn");
             }
+            if (real && config::Get().npad8)
+                bits |= motion::Update(slot);   /* shaking the controller: a trick, as for players 1-4 */
             bool drift = (b & DriftB) != 0;
             if (drift)
                 bits |= s_DriftHeld[slot] ? Drift : (Drift | Hop);
