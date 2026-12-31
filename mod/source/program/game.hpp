@@ -33,6 +33,12 @@ namespace mk8p::game {
      */
     constexpr Site ViewKeepBranch       { "view copy: b.ne return",   0xAFEE98, 0x54000FE1 };
     constexpr uintptr_t ViewKeepReturn = 0xAFF094;
+    /* The scene's copies (+0x4220): one entry a view, whose turn is the frame number modulo the period (2 with 3-4 views) it is drawn at; -1: always. */
+    constexpr ptrdiff_t SceneKeepCount  = 0x4228;
+    constexpr ptrdiff_t SceneKeepViews  = 0x4230;
+    constexpr ptrdiff_t SceneKeepPeriod = 0x4239;
+    constexpr ptrdiff_t KeepViewSize    = 0x410;
+    constexpr ptrdiff_t KeepViewTurn    = 0x409;
     constexpr Site SplitSetupBranch     { "split: b.gt skip",         0x4D9898, 0x5400048C };
     /* `str w21, [x8, #0x1fa4]`: local player count into the race settings (x8). Split mode is at +0x1fa8. */
     constexpr Site StorePlayerCount     { "store player count",       0x4D99A8, 0xB91FA515 };

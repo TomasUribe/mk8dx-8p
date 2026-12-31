@@ -1,5 +1,20 @@
 # Status log (newest first)
 
+## 2026-12-31 (0.13.0-beta.13, emulator): players 5-8's views take turns like players 1-4's
+
+With `redraw60` off the game draws players 1-4's views in turns, two a frame, and shows a copy of the others. Players 5-8's were drawn in every frame: six views a frame with 8 players. The game's
+function (3CD5C8) gives only views 0-3 a turn; the scene has entries for eight. `AlternateExtraViews` (share.cpp) sets the other four: four views a frame. Asked for by semsem; done because it makes
+the frame rate steadier. `full58` in the config brings the old way back. Measured, 8 players, the same course, one run each:
+
+| | new pictures/s, players 1-4 | players 5-8 | pictures/s without the emulator's limit, mean (lowest) |
+|---|---|---|---|
+| before | 34-35 | 55-57 | 51 (46) |
+| now | 36-38 | 36-37 | 61 (48) |
+
+(The counts include what the HUD and effects change over a copied view.) No shimmer: sharpness changes 1.4-1.6 % a frame in every view. 5 and 6 players: 32-35 new pictures/s and 0.4-1.0 % in every view.
+With `redraw60` all eight still get every picture (51-54/s). Strict runs passed: races with 4, 5, 6, 7 and 8, 8 with `redraw60`, a 6-player battle. **Not on a console.** The other idea, `mk8dx-8p` inside
+`config`, is left out: it makes nothing more stable.
+
 ## 2026-12-31 (0.13.0-beta.12, emulator and PC): an updater in the app, shakes and stars of players 5-8, a crash
 
 X in the app looks for a newer release and installs it (asked for on GBAtemp); how it works is in DETAILS.md. Checked:

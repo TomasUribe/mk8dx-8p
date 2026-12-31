@@ -539,6 +539,24 @@ namespace mk8p::share {
     /* Per frame, before syncCameras: base layer v = player v+1's cell, extra layer v = player v+5's cell. */
     static bool s_Placed = false;   /* PlaceLayers placed a race-layout slot this frame */
 
+    /*
+     * With 3 and more views the game draws players 1-4's in turns, two a frame, and shows a copy of the others (game.hpp ViewKeepBranch). 3CD5C8
+     * gives only views 0-3 their turn; 4-7 kept -1 = drawn in every frame, so 8 players cost six views a frame instead of four. They take turns
+     * like the game's own whenever those do. full58: drawn in every frame, as before 0.13.0-beta.13.
+     */
+    static void AlternateExtraViews() {
+        u8* s = s_Scene58;
+        if (s == nullptr || config::Get().full58 || At<u32>(s, game::SceneKeepCount) < 8 || At<u8*>(s, game::SceneKeepViews) == nullptr)
+            return;
+        bool turns = At<u8>(s, game::SceneKeepPeriod) == 2;
+        for (s32 k = 0; k < 4; k++)
+            At<s8>(At<u8*>(s, game::SceneKeepViews) + (4 + k) * game::KeepViewSize, game::KeepViewTurn) = turns ? static_cast<s8>(k & 1) : -1;
+        static bool s_Was = false;
+        if (turns != s_Was)
+            LOG("layers58: players 5-8's views are drawn %s", turns ? "in turns, like players 1-4's" : "in every frame");
+        s_Was = turns;
+    }
+
     static void PlaceLayers(u8* re) {
         s_Placed = false;
         static u32 probe = 0;
@@ -703,6 +721,8 @@ namespace mk8p::share {
                 shown[v] = true;
             }
         }
+        if (s_Placed)
+            AlternateExtraViews();
         if (!s_Placed && !s_RaceLive)
             return;   /* another render engine (no race layout): leave the extra layers as the race engine set them */
         /* (in a race with nothing placed, e.g. the course intro: view 0 full screen, views 1-3 hidden, the extra layers are hidden too) */

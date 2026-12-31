@@ -91,6 +91,7 @@ namespace mk8p::config {
         bool p1wild = false;    /* testing (hwtest): player 1 without smart steering, stuck at walls like on the console */
         bool nosndsteps = false; /* testing: catch-up steps without the sound jobs (0.11.4+ until 2026-12-24) */
         bool spread58 = false;  /* players 5-8's views are recorded on whichever core is free, not all after player 1's (layers58) */
+        bool full58 = false;    /* players 5-8's views are drawn in every frame even when players 1-4's take turns (share.cpp AlternateExtraViews) */
         bool redraw60 = false;  /* 3 and more views: each is drawn anew in every frame, not every other one (off: more work for the graphics chip) */
         s32 sndsolo = -1;      /* testing: only the sounds of this kart (0-9) start */
         bool nobgm = false;    /* testing: no music and no course sounds */
