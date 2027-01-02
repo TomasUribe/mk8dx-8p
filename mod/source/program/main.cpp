@@ -1066,9 +1066,9 @@ namespace {
                     }
                 }
             }
-            selscreen::PerFrame(re);
+            { pace::Part t(1); selscreen::PerFrame(re); }
             views::BeforeSyncCameras(re);
-            share::BeforeSyncCameras(re);
+            { pace::Part t(2); share::BeforeSyncCameras(re); }
             ftrace::Record(ftrace::SyncCams, share::LastRectHalf());
             ftrace::OnSync();
             Orig(re);

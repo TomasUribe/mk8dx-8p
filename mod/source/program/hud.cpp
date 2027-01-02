@@ -891,6 +891,14 @@ namespace mk8p::hud {
             }
             return nullptr;
         }
+        /*
+         * GridSides' panes: 6 names looked up in 8 players' pages in every step, three of them only in battles (so a race went through each page's
+         * whole tree for them). They are kept until the pages go; one player's are looked up again each step, should a page change under them.
+         */
+        struct Sides { u8* root; u8* pane[6]; };
+        Sides s_Sides[8] = {};
+        u32 s_SidesStep = 0;
+
         /* the row's layout root: row +0x30 -> +0x10 layout -> +0x18 root pane (ui::findPane on row +0x30 finds nothing here) */
         u8* RowPane(u8* row, const char* name) {
             u8* lay = At<u8*>(row + 0x30, 0x10);
@@ -930,6 +938,7 @@ namespace mk8p::hud {
      */
     void OnSceneClose(u8* scene) {
         s32 rows = 0, icons = 0;
+        std::memset(s_Sides, 0, sizeof(s_Sides));
         for (auto& r : s_Rows)
             if (r.row != nullptr && (r.scene == scene || r.scene == nullptr)) {
                 r = {};
@@ -1035,7 +1044,10 @@ namespace mk8p::hud {
         }
     }
 
-    void ForgetUnsquish() { s_NKept = s_KeptNext = 0; }
+    void ForgetUnsquish() {
+        s_NKept = s_KeptNext = 0;
+        std::memset(s_Sides, 0, sizeof(s_Sides));
+    }
 
     u8 BtMessageSide(u8* part, u8 left) {
         for (const auto& e : s_BtSide)
@@ -1115,6 +1127,7 @@ namespace mk8p::hud {
         u8* mgr = Manager();
         if (mgr == nullptr || cols < 3)
             return;
+        s_SidesStep++;
         f32 cw = 1.0f / static_cast<f32>(cols);
         f32 indent = (!spare && players < 2 * cols) ? cw * 0.5f * static_cast<f32>(2 * cols - players) : 0.0f;
         /* every player's view object (players 1-4's and hud58's for 5-8, kart = player - 1) has its page's layout root */
@@ -1170,8 +1183,14 @@ namespace mk8p::hud {
             if (s_Logs++ < 8)
                 LOG("grid58: player %d's HUD (view object %p) root %p (%s): item %p rank %p coins %p", p + 1, obj, root, right ? "right" : "left",
                     FindIn(root, set[0].name, 0), FindIn(root, set[1].name, 0), FindIn(root, set[2].name, 0));
+            Sides& kept = s_Sides[p];
+            if (kept.root != root || s_SidesStep % 8 == static_cast<u32>(p)) {
+                kept.root = root;
+                for (s32 i = 0; i < 6; i++)
+                    kept.pane[i] = FindIn(root, set[i].name, 0);
+            }
             for (auto& e : set) {
-                u8* pane = FindIn(root, e.name, 0);
+                u8* pane = kept.pane[&e - set];
                 if (pane == nullptr)
                     continue;
                 f32* t = reinterpret_cast<f32*>(pane + game::PaneTranslate);

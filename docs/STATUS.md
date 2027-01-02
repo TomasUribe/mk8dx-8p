@@ -1,5 +1,17 @@
 # Status log (newest first)
 
+## 2027-01-01 (after 0.13.0-beta.14, emulator): the two beta 13 logs; less work for the HUD in every step
+
+- **Logs of beta 13** (aaaaaaaaaaaaaaaaaaaa, stock clocks, 8 players, course 83; semsem, 7 players): no error, no refused or dropped sound, no lost log line. semsem's picture is the
+  character bug beta 14 fixes. `drive58: kart[4] is not a CPU kart` at a race's end is harmless: the menu's karts, in every healthy log too.
+- **At stock clocks 8 players leave little room**: 14.9 ms of 16.7 a step on average (118 catch-up steps in 5810 pictures). The Paris Promenade slowdown they describe is not in the log.
+- **The HUD's side panes were looked up by name in every step** (`GridSides`: 6 names x 8 players, three only found in battles, so a race searched the whole trees), on the main thread and in catch-up
+  steps too. Kept now until the pages go, one player's looked up again each step. In one race, both ways timed on the same steps: 198 -> 13 us; 48000 panes compared, none different.
+  That is the emulator on a PC; about 1-2 % of a step, so a small gain, not the end of the slow places.
+- `calcprof` counted the menus and the flight over the course as the race: it starts with the race now, and `pace::Part` times the mod's own work (1 = character screen, 2 = views and HUD).
+- Measuring trap: with the laptop on battery the same race runs at 33 pictures/s instead of 60. Compare within one run, or check that it is plugged in.
+- New scripts: `prof.sh` (a short race that is quit, for `calcprof`), `races.sh` (two races in a row).
+
 ## 2027-01-01 (0.13.0-beta.14, emulator): last characters, turning karts, HUD flicker with `redraw60`; Booster Courses
 
 Reported on beta 13 by aaaaaaaaaaaaaaaaaaaa and semsem (GBAtemp, both on a console):

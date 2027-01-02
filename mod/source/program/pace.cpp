@@ -269,6 +269,19 @@ namespace mk8p::pace {
 
         u64 s_ViewTime[8] = {}, s_CoreTime[4] = {}, s_PassTime[11] = {};
 
+        void ClearProfile() {
+            for (Stage& t : s_Stages)
+                t = {};
+            for (Timer& t : s_Timers)
+                t = {};
+            for (u64& t : s_ViewTime)
+                t = 0;
+            for (u64& t : s_CoreTime)
+                t = 0;
+            for (u64& t : s_PassTime)
+                t = 0;
+        }
+
         void LogViews() {
             char buf[200];
             s32 p = 0;
@@ -294,10 +307,7 @@ namespace mk8p::pace {
             for (s32 i = 0; i < 48 && s_RacePictures > 300; i++)
                 if (s_Stages[i].all != 0)
                     LOG("calcprof: stage %d: %5lu us, of them %5lu waiting  %s", i, s_Stages[i].all * 10 / 192 / s_RacePictures, s_Stages[i].wait * 10 / 192 / s_RacePictures, s_Stages[i].names);
-            for (Stage& t : s_Stages)
-                t = {};
-            for (Timer& t : s_Timers)
-                t = {};
+            ClearProfile();
         }
 
         u32 PerStep(u64 ticks, u32 n) { return n != 0 ? static_cast<u32>(ticks * 10 / 192 / n) : 0; }
@@ -353,7 +363,8 @@ namespace mk8p::pace {
                 else if (race && config::Get().realspeed && pause::RacePaused())
                     s_Debt = 0;
                 else if (race && config::Get().realspeed && RealRace()) {
-                    s_RacePictures++;
+                    if (s_RacePictures++ == 0)
+                        ClearProfile();                            /* the menus and the flight over the course */
                     s_Debt += passed - Step;                       /* this frame's own step covers one */
                     if (s_Debt < Jitter && s_Debt > -Jitter)
                         s_Debt -= s_Debt / 64;                     /* the screen isn't exactly 59.94: a small rest must not grow into a step */
@@ -429,6 +440,9 @@ namespace mk8p::pace {
         if (same && pause::RaceState() != nullptr && *reinterpret_cast<s32*>(pause::RaceState()) == 6)
             reinterpret_cast<void (*)(u8*, u32)>(Base() + game::RacePause.offset)(race, s_LateOwner);
     }
+
+    Part::Part(u32 id) : on(Profiling()) { if (on) Begin(Base() + id); }
+    Part::~Part() { if (on) End(); }
 
     Pass::Pass(s32 v, u32 p) : view(v), pass(p), from(s_Profile ? Now() : 0) {}
     Pass::~Pass() {
