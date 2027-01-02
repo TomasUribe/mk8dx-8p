@@ -152,7 +152,21 @@ namespace mk8p::pace {
             }
         };
 
+        /*
+         * The HUD's drawing data (constants of every pane) is in two buffers; each update of the HUD empties the one that is next, fills it and switches over
+         * (8BD990: 73A2BC, 8BDBC0). One update a picture, and the graphics chip has done with the other one in time. A catch-up step is a second update: it came
+         * back to the buffer that the last picture was still being drawn with, and places and item circles broke up for one frame (console report on
+         * 0.13.0-beta.13, 8 players with redraw60, 30-50 pictures a second). So every step of a picture fills the same buffer.
+         */
+        u8* HudBuffer() {
+            u8* ui = reinterpret_cast<u8* (*)()>(Base() + game::UiManager.offset)();
+            u8* data = ui != nullptr ? At<u8*>(ui, game::UiDrawData) : nullptr;
+            return data != nullptr ? data + game::UiDrawBuffer : nullptr;
+        }
+
         void ExtraStep(u8* framework) {
+            u8* hud = HudBuffer();
+            u8 buffer = hud != nullptr ? *hud : 0;
             u8* root = At<u8*>(framework, game::FrameworkTreeMgr) + game::TreeMgrCalcRoot;
             u8* lock = At<u8*>(root, 0x78);
             if (lock != nullptr)
@@ -162,6 +176,13 @@ namespace mk8p::pace {
             Walk(root);
             GameJobs();
             s_InExtra = false;
+            if (hud != nullptr && *hud != buffer) {
+                static bool s_Said = false;
+                if (!s_Said)
+                    LOG("realspeed: a catch-up step leaves the HUD's buffer %d to the picture's own step", buffer);
+                s_Said = true;
+                *hud = buffer;
+            }
             if (lock != nullptr)
                 reinterpret_cast<void (*)(u8*)>(Base() + game::CsUnlock)(lock);
         }

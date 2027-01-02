@@ -418,6 +418,8 @@ namespace mk8p::game {
     constexpr Site UiOpenPage           { "UiScene::openPage",        0x8B3CB0, 0xF81D0FF5 };
     constexpr Site UiPageRegistry       { "ui::pageRegistry()",       0x8BCC5C, 0xD0005248 };
     constexpr Site UiManager            { "ui::manager()",            0x8BDC8C, 0xB0005248 };
+    constexpr ptrdiff_t UiDrawData      = 0xB48;        /* the HUD's two drawing buffers, +0x1A8: which of them the next update fills (0, 1) */
+    constexpr ptrdiff_t UiDrawBuffer    = 0x1A8;
     constexpr Site RaceViewObjCtor      { "RaceViewObj::ctor",        0x54FCC4, 0xD10103FF };
     constexpr Site GameNew              { "operator new",             0x5FA960, 0xF81E0FF3 };
     constexpr Site GetViewConfig        { "viewConfig()",             0x8ACE60, 0xA9BF7BFD };
@@ -654,6 +656,7 @@ namespace mk8p::game {
     constexpr u32 IconRequest             = 0x4104A8;
     constexpr u32 IconIndex               = 0x40F884;    /* (holder, 0 kart / 2 glider, part, &character, colour) -> picture */
     constexpr u32 UiSetText               = 0x8ADC54;   /* (text box pane, const char16_t*): TextBox vtable +0x110 SetString(pane, s, 0, length) */
+    constexpr ptrdiff_t TextBoxString     = 0xE0;       /* its string, UTF-16 (SetString 596040 writes there) */
     constexpr u32 PartsVariant            = 0x41FFD8;
     /* A menu kart's UI controller update (1481C8(ctl = kart +0x30, unit = kart +0x8, kart +0x10), from the kart's calc 16EACC): its state machine
      * (+0x188) works on the kart of its player (+0xC0; -1 for podium58's karts 5-8) through the director and the menu presenter. */

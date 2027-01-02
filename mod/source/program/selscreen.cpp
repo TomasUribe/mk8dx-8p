@@ -440,10 +440,14 @@ namespace mk8p::selscreen {
                 continue;
             ColourCursorTree(root, k, 0);
             /* a player 5-8 slot nobody plays: no cursor. And none before they have their places (0.7 s, all in the middle of the screen until then) */
-            if (k >= need || s_CursorsIn < CursorsReady)
+            static bool s_Hidden[4] = {};   /* by us, not by the game: the same copy may serve 7 players first and then 8 (found by dmagal1252-cmyk) */
+            if (k >= need || s_CursorsIn < CursorsReady) {
                 root[game::PaneFlags] &= ~1;
-            else if (s_CursorsIn == CursorsReady)
+                s_Hidden[k] = true;
+            } else if (s_CursorsIn == CursorsReady || s_Hidden[k]) {
                 root[game::PaneFlags] |= 1;
+                s_Hidden[k] = false;
+            }
         }
     }
 
@@ -770,13 +774,36 @@ namespace mk8p::selscreen {
             /* its name: "----" (the parts screen writes it; the character screen kept the default character's name) */
             /* and until players 5-8's half has been set up (about a second after the screen comes): the layout's own sample text ("Peach Rosa Metálico") */
             bool empty = k >= config::g_RequestedPlayers - 4;
-            if (grp != nullptr && s_Phase == 0 && (empty || !s_BStarted)) {
+            static bool s_Dashes[4] = {};
+            static char16_t s_Name[4][32] = {};   /* what "----" went over: the game writes a name only when the cursor moves, and with one player more this one counts */
+            if (grp != nullptr && s_Phase == 0 && (empty || !s_BStarted || s_Dashes[k])) {
                 char ln[16];
                 std::snprintf(ln, sizeof(ln), "L_Name_%02d", k);
                 s32 n1 = 0, n2 = 0;
                 u8* name = FindDeep(grp, ln, n1);
-                if (u8* text = name != nullptr ? FindDeep(name, "T_Name_00", n2) : nullptr)
-                    reinterpret_cast<void (*)(u8*, const char16_t*)>(Base() + game::UiSetText)(text, empty ? u"----" : u"");
+                u8* text = name != nullptr ? FindDeep(name, "T_Name_00", n2) : nullptr;
+                const char16_t* now = text != nullptr ? At<const char16_t*>(text, game::TextBoxString) : nullptr;
+                if (now == nullptr)
+                    continue;
+                bool dashes = now[0] == u'-' && now[1] == u'-';
+                const char16_t* put = u"";
+                if (empty) {
+                    if (!dashes && now[0] != 0) {
+                        s32 i = 0;
+                        for (; i < 31 && now[i] != 0; i++)
+                            s_Name[k][i] = now[i];
+                        s_Name[k][i] = 0;
+                    }
+                    put = u"----";
+                } else if (s_BStarted) {
+                    s_Dashes[k] = false;
+                    if (!dashes)
+                        continue;
+                    put = s_Name[k];
+                }
+                if (empty)
+                    s_Dashes[k] = true;
+                reinterpret_cast<void (*)(u8*, const char16_t*)>(Base() + game::UiSetText)(text, put);
             }
         }
     }
@@ -1319,7 +1346,8 @@ namespace mk8p::selscreen {
         s_Phase = 0;
         s_PartsStarted = false;
         s_BackPending = false;
-        std::memset(s_BPicks, 0xFF, sizeof(s_BPicks));
+        /* s_BPicks stays as it was: the screen's setup puts each cursor on the last character, as for players 1-4. Cleared, players 5-8 started on Mario
+         * after every race (semsem, 0.13.0-beta.13). */
         s_BReady = true;
         LOG("dual8: the kept pages are back at ids %u-%u (panels %p, flow %p)", ids[0], ids[BCount - 1], s_Copy, bf);
         return true;
@@ -1658,6 +1686,12 @@ namespace mk8p::selscreen {
             }
         if (s_InB && IsBList(self))
             return false;   /* a colour list closes itself */
+        /* The copies' back buttons look their flow up when the screen comes: the first time they find the copy's, the next time players 1-4's. Its "leave" then looks page 46
+         * up, which is the copy's while players 5-8 are worked on: player 5's B with nothing picked left the copy in state 6 (on its way out) for good, no cursor moved any more. */
+        if (s_InB && (self == s_ASaved[KChara] || self == s_ASaved[KParts])) {
+            LOG("dual8: players 5-8's transition on players 1-4's page (target +%lx, from main+%lx) blocked", static_cast<unsigned long>(target - self), static_cast<unsigned long>(caller));
+            return true;
+        }
         if (s_InB && self == s_BPages[KChara])
             for (s32 k = 0; k < 4; k++)
                 if (target - self == 0x660 + 0x28 * k && s_BPages[1 + k] != nullptr && At<s32>(s_BPages[1 + k], 0x2A0) != 1) {   /* 1 = the user's Miis: kept to one */

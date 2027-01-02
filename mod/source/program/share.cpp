@@ -962,7 +962,7 @@ namespace mk8p::share {
                  */
                 u32 chara, body, tire, glider;
                 if (config::Get().podium8chars && racers::PodiumPick(k - 4, chara, body, tire, glider)
-                    && !racers::MiiMissing(chara)) {
+                    && !racers::MiiMissing(chara) && body < 0x100 && tire < 0x100) {   /* (-1: not chosen yet; a kart asked for with that never loads) */
                     static s32 s_State[4] = { 3, 3, 3, 3 };
                     /* the whole pick, as one number; asked for once it has stood still a moment (3DECB4 waits 20 updates, too) */
                     u64 pick = static_cast<u64>(selscreen::BColour(k - 4, chara)) << 32 | (chara & 0xFF) | (body & 0xFF) << 8 | (tire & 0xFF) << 16 | (glider & 0xFF) << 24;
@@ -1058,6 +1058,65 @@ namespace mk8p::share {
         reinterpret_cast<void (*)(u8*)>(Base() + 0x147AB4)(c);
     }
 
+    /*
+     * Which way player 5 + v's kart faces. Players 1-4's controllers keep an angle of their own (+0xDC): it stands still on the character screen, turns
+     * slowly on the parts screen (1495F4, state 10), and "Ready!" spins it round to the front once (149630, state 11: faster up to 0.3, slower over the
+     * last quarter). Copied from kart v, player 5's kart spun when player 1 pressed (console report on 0.13.0-beta.13).
+     */
+    struct Turn {
+        f32 angle, speed, left;
+        bool ready, turning, parts;
+    };
+    static Turn s_Turn[4] = {};
+    static f32 TurnStep(s32 v, f32 front) {
+        constexpr f32 Round = 6.2831855f;
+        Turn& t = s_Turn[v];
+        bool ready = selscreen::BPartsReady(v);
+        bool parts = ready || selscreen::BColumn(v) >= 0;
+        if (ready && !t.ready) {
+            t.left = Round - (t.angle - front);
+            if (t.left < 0.1745329f)
+                t.left += Round;
+            t.turning = true;
+        } else if (parts && !ready && (t.ready || !t.parts)) {
+            t.angle = front;
+            t.speed = 0.009f;
+            t.turning = false;
+        }
+        t.ready = ready;
+        t.parts = parts;
+        if (t.turning) {
+            t.speed = t.left > 1.5707964f ? std::min(t.speed + 0.05f, 0.3f) : std::max(t.speed - 0.025f, 0.001f);
+            t.left -= t.speed;
+            t.angle += t.speed;
+            if (t.left <= 0.0f) {
+                t.turning = false;
+                t.angle = front;
+            }
+        } else {
+            t.angle = parts && !ready ? t.angle + t.speed : front;
+        }
+        if (t.angle > Round)
+            t.angle -= Round;
+        return t.angle;
+    }
+
+    /* the pose turned about the vertical so that the kart faces "angle" (14824C: front = sin, 0, cos) */
+    static void FaceTo(f32* pose, f32 angle) {
+        auto sine = reinterpret_cast<f32 (*)(f32)>(Base() + 0xB52B40);
+        auto cosine = reinterpret_cast<f32 (*)(f32)>(Base() + 0xB52B50);
+        f32 x = pose[6], z = pose[8], len2 = x * x + z * z;
+        if (len2 < 0.01f)
+            return;
+        f32 len = __builtin_sqrtf(len2), s0 = x / len, c0 = z / len, s1 = sine(angle), c1 = cosine(angle);
+        f32 c = c1 * c0 + s1 * s0, s = s1 * c0 - c1 * s0;
+        for (s32 col = 0; col < 9; col += 3) {
+            f32 px = pose[col], pz = pose[col + 2];
+            pose[col] = px * c + pz * s;
+            pose[col + 2] = pz * c - px * s;
+        }
+    }
+
     static bool s_React[4] = {};
     static s32 s_ReactAge[4] = {};
     void PodiumReact(s32 v, bool on) {
@@ -1083,6 +1142,7 @@ namespace mk8p::share {
             return;
         f32 pose[12];   /* 3 x 4, column-major: the body's (181ED4 writes it at +8) */
         std::memcpy(pose, bodyV + 8, sizeof(pose));
+        FaceTo(pose, TurnStep(v, At<f32>(ctlV, 0x68) * (6.2831855f / 360.0f)));
         if (s_PlacedUnit[v] != unit) {   /* the first time: what 1481C8 does when a controller leaves the parked state (model reset, physics bones) */
             s_PlacedUnit[v] = unit;
             reinterpret_cast<void (*)(u64)>(Base() + 0xE1A9C)(model);

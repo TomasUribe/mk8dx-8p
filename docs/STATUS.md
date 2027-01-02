@@ -1,5 +1,31 @@
 # Status log (newest first)
 
+## 2027-01-01 (0.13.0-beta.14, emulator): last characters, turning karts, HUD flicker with `redraw60`; Booster Courses
+
+Reported on beta 13 by aaaaaaaaaaaaaaaaaaaa and semsem (GBAtemp, both on a console):
+
+- **Players 5-8 started on Mario after every race** (semsem), players 1-4 on their last character. The screen's setup (4B7AF0) puts each cursor on the pick in the settings (+0x1FB4); the mod cleared
+  players 5-8's when it put the kept pages back. They stay now, all of them: with only the characters kept, the karts were asked for with body and tires -1 and never loaded (caught in the test). A pick
+  with -1 in it is no longer asked for. `again.sh`: 8 players, a race, Quit, in again: same characters, names and karts; then one cell on.
+- **Players 5-8's menu karts turned when players 1-4 pressed "Ready!" or took it back.** Kart 4 + v got kart v's pose with its turn in it. The game keeps one angle per menu controller (+0xDC): still on the
+  character screen, 0.009 a step on the parts screen (1495F4), one quick round to the front on "Ready!" (149630). Players 5-8 have the same now, by their own choices (`TurnStep`, `FaceTo`).
+- **Places and item circles broke up for single frames, only with `redraw60`.** The HUD's drawing data is in two buffers and each HUD update empties and fills the next one (8BD990, switch at 8BDBC0). A
+  catch-up step (`realspeed`, only below 60 pictures a second) is a second update in one picture, so it came back to the buffer the last picture was still being drawn with. All steps of one picture fill
+  the same buffer now. Found by reading the code: **the emulator never showed the flicker, so only a console can say whether this was all of it.**
+- **The Booster Course Pass is in the emulator now** (the update has the courses, the DLC file only unlocks them). `booster.sh`: 8 players on Paris Promenade with `redraw60`, 0 bad accesses, 42-60 pictures/s.
+- Seen on a console, beta 13: the updater in the app works; 30 pictures a second with 8 players is steady apart from heavy places; with `redraw60` 30-50, also with an overclock.
+
+## 2027-01-01 (0.13.0-beta.14, emulator): character screen, players 5-8 stuck and player 8 without a square (GitHub issue 3)
+
+Both reported by dmagal1252-cmyk (console, beta 11), with the lines to look at. Reproduced on beta 13 with `iss3c.sh` (an A and a B key of their own for pads 5-8):
+
+- **Player 5's B with nothing picked stopped all cursors of players 5-8**, but only from the second time the screen was open; the log showed the copied character flow going from state 4 to 6 (leaving).
+  The copy's back button (437358) finds its flow when the screen comes: the copy's own the first time, players 1-4's after that. `HoldTransition` knew only the former. Players 1-4's "leave" state then
+  looks page 46 up, which is the copy's while players 5-8 are worked on. Now no transition of players 1-4's character or parts page goes through from there.
+- **No selection square for player 8 after a screen with 7** (the same for any place that fills up): hidden while nobody plays it, shown again only in one tick after the copy was started. Their fix.
+- **And that player's name stayed "----" until the cursor moved**: the game writes a name only then. The name under the dashes is kept and put back.
+- Not a bug of ours: when several players press A or B in the very same frame the game serves one (4BA71C returns after the first slot taken back). Seen with one key for pads 5-8.
+
 ## 2026-12-31 (0.13.0-beta.13, emulator): players 5-8's views take turns like players 1-4's
 
 With `redraw60` off the game draws players 1-4's views in turns, two a frame, and shows a copy of the others. Players 5-8's were drawn in every frame: six views a frame with 8 players. The game's
