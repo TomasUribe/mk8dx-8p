@@ -921,9 +921,10 @@ namespace mk8p::selscreen {
         f32 reel, reelCut, reelX, reelY;
         f32 winX, winY;     /* the "Ready!" window */
         f32 ready;
+        f32 stats;          /* the - / + window above the banner */
     };
-    constexpr Metrics Rows4 = { 0.5f, 395.0f, 280.0f, 158.0f, 1.52f, 0.55f, 464.0f, -21.0f, 1.35f, 0.78f, 1.15f };
-    constexpr Metrics Rows3 = { 0.565f, 384.0f, 240.0f, 209.0f, 1.40f, 0.85f, 441.0f, 53.0f, 1.35f, 1.21f, 1.034f };
+    constexpr Metrics Rows4 = { 0.5f, 395.0f, 280.0f, 158.0f, 1.52f, 0.55f, 464.0f, -21.0f, 1.35f, 0.78f, 1.15f, 0.75f };
+    constexpr Metrics Rows3 = { 0.565f, 384.0f, 240.0f, 209.0f, 1.40f, 0.85f, 441.0f, 53.0f, 1.35f, 1.21f, 1.034f, 0.92f };
     static const Metrics& Lay() { return config::g_RequestedPlayers <= 6 ? Rows3 : Rows4; }
     static f32 RowY(s32 row) { return Lay().row0 - static_cast<f32>(row) * Lay().step; }
     f32 RowStep2() { return 2.0f * Lay().step; }
@@ -1051,7 +1052,86 @@ namespace mk8p::selscreen {
         }
     }
 
+    /*
+     * The - / + window with a kart's values is taller than the step between four rows: the top one left the screen, the others covered the name above (GitHub issue 3; the
+     * sizes and the foot are dmagal1252-cmyk's, tried on a console). It shrinks towards the banner. What the pane holds is the layout's own place unless it is what was
+     * put there last, so a page made anew, or another number of rows, starts from the right one.
+     */
+    static void FitStats(u8* name, bool copy, s32 k) {
+        constexpr f32 Foot = 23.0f;   /* the window's lower edge, in the banner's units */
+        struct Place { f32 x, y, scale; bool operator==(const Place&) const = default; };
+        struct Fit { u8* pane; Place own, put; };
+        static Fit s_Fit[2][4] = {};
+        s32 nth = 0;
+        u8* pane = FindDeep(name, "N_Parameter_All_00", nth);
+        if (pane == nullptr)
+            return;
+        Fit& fit = s_Fit[copy][k];
+        Place now = { At<f32>(pane, game::PaneTranslate), At<f32>(pane, game::PaneTranslate + 4), At<f32>(pane, 0x48) };
+        if (fit.pane != pane || now != fit.put)
+            fit.pane = pane, fit.own = now;
+        f32 s = Lay().stats;
+        fit.put = { s * fit.own.x, Foot + s * (fit.own.y - Foot), s * fit.own.scale };
+        SetSrt(pane, fit.put.x, fit.put.y, fit.put.scale);
+    }
+
+    /*
+     * Players 1-4's page is the game's own and stays open for the next choice of players: with 1-4 players after 5-8 it kept the small panels, names and part strips over
+     * the karts. What Arrange moves on it is remembered before the first time and put back when it is shown to 4 players or fewer.
+     */
+    struct Placed { u8* pane; f32 x, y, sx, sy; };
+    static Placed s_Placed[32];
+    static s32 s_NPlaced = 0;
+    static u8* s_PlacedPage = nullptr;   /* its root pane */
+
+    static void KeepPlaces(u8* page) {
+        u8* root = RootPane(page);
+        if (root == nullptr || root == s_PlacedPage)
+            return;
+        s_PlacedPage = root;
+        s_NPlaced = 0;
+        auto keep = [](u8* pane) {
+            if (pane != nullptr && s_NPlaced < 32)
+                s_Placed[s_NPlaced++] = { pane, At<f32>(pane, game::PaneTranslate), At<f32>(pane, game::PaneTranslate + 4), At<f32>(pane, 0x48), At<f32>(pane, 0x4C) };
+        };
+        auto in = [](u8* p, const char* n) { s32 nth = 0; return p != nullptr ? FindDeep(p, n, nth) : nullptr; };
+        for (s32 k = 0; k < 4; k++) {
+            char n[24];
+            auto named = [&](const char* format) { std::snprintf(n, sizeof(n), format, k); return n; };
+            keep(Find(page, named("N_Player_%02d")));
+            u8* name = Find(page, named("L_Name_%02d"));
+            keep(name);
+            keep(in(name, "N_Parameter_All_00"));
+            u8* slot = in(root, named("L_KartSlot_%02d"));
+            keep(slot);
+            keep(in(slot, "N_KartSlctBase_00"));
+            u8* ready = in(root, named("L_KartPartsOKWin_%02d"));
+            keep(ready);
+            keep(in(ready, "N_Win_00"));
+        }
+    }
+
+    static void PutPlacesBack(u8* page) {
+        u8* root = RootPane(page);
+        if (root == nullptr || root != s_PlacedPage)
+            return;
+        CutStrips(root, false, 1.0f);
+        for (s32 i = 0; i < s_NPlaced; i++) {
+            const Placed& e = s_Placed[i];
+            At<f32>(e.pane, game::PaneTranslate) = e.x;
+            At<f32>(e.pane, game::PaneTranslate + 4) = e.y;
+            At<f32>(e.pane, 0x48) = e.sx;
+            At<f32>(e.pane, 0x4C) = e.sy;
+            e.pane[game::PaneFlags] |= game::PaneMtxDirty;
+        }
+        root[game::PaneFlags] |= game::PaneMtxDirty;
+        LOG("sel8: %d panes of players 1-4's page back in the game's places", s_NPlaced);
+        s_PlacedPage = nullptr;
+    }
+
     static void Arrange(u8* page, bool copy, s32 firstRow) {
+        if (!copy)
+            KeepPlaces(page);
         static const char* const Groups[4] = { "N_Player_00", "N_Player_01", "N_Player_02", "N_Player_03" };
         for (s32 k = 0; k < 4; k++) {
             s32 row = (k / 2) + firstRow;
@@ -1072,6 +1152,7 @@ namespace mk8p::selscreen {
             if (u8* name = Find(page, ln)) {
                 At<f32>(name, 0x48) = NameScale;
                 At<f32>(name, 0x4C) = NameScale;
+                FitStats(name, copy, k);
             }
         }
         WideReels(page, copy);
@@ -1108,6 +1189,7 @@ namespace mk8p::selscreen {
             return;
         s_Scene = scene;
         s_Layer = layer;
+        s_PlacedPage = s_StripPage[0] = nullptr;   /* a new page, maybe where the last one was */
         LOG("sel8: page 22 opened by scene %p, layer %d", scene, layer);
         s_Copy = nullptr;
         s_CopyId = 0;
@@ -2486,6 +2568,8 @@ namespace mk8p::selscreen {
     void OnShow(u8* page, s32 arg) {
         if (page != nullptr && At<u32>(page, game::PageId) == PanelsPage)
             LOG("sel8: page 22 shown (on %d, players %d)", On(), config::g_RequestedPlayers);
+        if (!On() && page != nullptr && At<u32>(page, game::PageId) == PanelsPage)
+            PutPlacesBack(page);
         if (!On() || page == nullptr || At<u32>(page, game::PageId) != PanelsPage)
             return;
         if (s_Copy == nullptr || PageById(Manager(), s_CopyId) != s_Copy)

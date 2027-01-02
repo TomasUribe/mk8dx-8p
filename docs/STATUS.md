@@ -1,5 +1,13 @@
 # Status log (newest first)
 
+## 2027-01-01 (after 0.13.0-beta.14, emulator): the stats window fits; 1-4 players after 5-8 get the game's own layout back
+
+- **The -/+ window was cut off with 7 and 8 players** (dmagal1252-cmyk, GitHub issue 3, with the sizes, tried on a console): `FitStats` shrinks `N_Parameter_All_00` towards the banner, 75 % with four rows,
+  92 % with three.
+- **With 1-4 players after 5-8 in the same session the small layout stayed**: names and part strips over the karts (found in the test of the window; nobody had reported it). Players 1-4's page is the game's
+  own and stays open. `KeepPlaces` remembers the 28 panes `Arrange` moves before the first time, `PutPlacesBack` puts them back when the page is shown to 4 or fewer.
+- `stats.sh "4 8 4 6 3"` (one session, character and parts screen, window open): 4 and 3 players look like the first 4, 0 bad accesses. `full3.sh` and `again.sh`: all passed.
+
 ## 2027-01-01 (after 0.13.0-beta.14, emulator): the two beta 13 logs; less work for the HUD in every step
 
 - **Logs of beta 13** (aaaaaaaaaaaaaaaaaaaa, stock clocks, 8 players, course 83; semsem, 7 players): no error, no refused or dropped sound, no lost log line. semsem's picture is the
